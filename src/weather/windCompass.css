@@ -1,0 +1,34 @@
+/* Reusable wind compass dial (weather 1/3 + full report). */
+.wind-compass { position: relative; }
+.wind-compass svg { display: block; }
+.wc__ring { fill: rgba(10, 16, 28, 0.5); stroke: var(--panel-stroke); stroke-width: 0.8; }
+.wc__ring--inner { fill: none; stroke: color-mix(in srgb, var(--team-accent) 30%, transparent); stroke-width: 0.5; }
+.wc__tick { stroke: var(--ink-faint); stroke-width: 0.6; }
+.wc__tick--major { stroke: var(--team-accent); stroke-width: 1.2; }
+.wc__needle { transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1); }
+.wc__needle-from { fill: var(--team-primary); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--team-primary) 70%, transparent)); }
+.wc__needle-to { fill: color-mix(in srgb, var(--team-accent) 55%, #1a2233); }
+.wc__hub { fill: #0a1018; stroke: var(--team-accent); stroke-width: 1; }
+.wc__labels span {
+  position: absolute;
+  font-family: var(--font-tech);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink-dim);
+}
+.wc__n { top: 2%; left: 50%; transform: translateX(-50%); }
+.wc__s { bottom: 2%; left: 50%; transform: translateX(-50%); }
+.wc__e { right: 3%; top: 50%; transform: translateY(-50%); }
+.wc__w { left: 3%; top: 50%; transform: translateY(-50%); }
+.wc__readout {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.wc__speed { font-family: var(--font-display); font-style: italic; font-size: 30px; line-height: 0.9; color: #fff; }
+.wc__unit { font-family: var(--font-tech); font-size: 11px; letter-spacing: 2px; color: var(--ink-dim); }
+.wc__dir { margin-top: 2px; font-family: var(--font-tech); font-weight: 700; font-size: 14px; letter-spacing: 2px; color: var(--team-accent); }

@@ -1,0 +1,130 @@
+/* Lower Third — Team ID. Readable over bright outdoor footage via layered
+   glass + shadow; team-colour edges; fast slash-in motion. */
+
+.lt {
+  position: absolute;
+  left: 90px;
+  bottom: 120px;
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+  filter: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.55));
+}
+.lt--right { left: auto; right: 90px; flex-direction: row-reverse; }
+.lt--compact { bottom: 90px; }
+
+.lt__slash {
+  position: absolute;
+  left: -40px;
+  bottom: 40px;
+  width: 120%;
+  height: 90px;
+  opacity: 0;
+  transform: rotate(-8deg);
+  background: linear-gradient(90deg, transparent, var(--team-primary) 40%, var(--team-accent) 60%, transparent);
+  box-shadow: 0 0 50px 4px color-mix(in srgb, var(--team-primary) 55%, transparent);
+  pointer-events: none;
+}
+
+.lt__photo {
+  width: 200px;
+  height: 200px;
+  flex: none;
+  margin-right: -18px;
+  z-index: 3;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 22px 100%);
+}
+.lt--right .lt__photo { margin: 0 -18px 0 0; clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%); }
+
+.lt__bar {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-height: 150px;
+  background: linear-gradient(100deg, var(--panel-dark) 0%, var(--panel-mid) 72%, color-mix(in srgb, var(--panel-mid) 60%, transparent) 100%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 40px) 100%, 0 100%);
+  overflow: hidden;
+}
+.lt--right .lt__bar { clip-path: polygon(40px 0, 100% 0, 100% 100%, 0 100%); }
+
+.lt__num {
+  display: flex;
+  align-items: center;
+  padding: 0 26px;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 88px;
+  color: var(--team-accent);
+  text-shadow: 0 0 28px color-mix(in srgb, var(--team-accent) 55%, transparent);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.25));
+  border-right: 2px solid color-mix(in srgb, var(--team-accent) 60%, transparent);
+}
+
+.lt__main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 18px 34px;
+  gap: 4px;
+}
+.lt__school {
+  font-family: var(--font-tech);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  color: var(--team-secondary);
+}
+.lt__team {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 62px;
+  line-height: 0.96;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.lt__team > span:first-child {
+  background: linear-gradient(180deg, #fff 28%, #c7d3e6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.lt__rocket {
+  font-family: var(--font-tech);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--ink);
+}
+
+.lt__meta {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 18px 30px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--team-primary) 30%, #0a0e16), color-mix(in srgb, var(--team-primary) 12%, #070a12));
+  border-left: 2px solid color-mix(in srgb, var(--team-accent) 50%, transparent);
+}
+.lt__meta > div {
+  font-family: var(--font-tech);
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.lt__meta > div:first-child { font-size: 30px; color: var(--team-secondary); }
+.lt__meta > div:last-child { font-size: 18px; color: var(--ink-dim); }
+
+/* compact variant — number + team only */
+.lt--compact .lt__bar { min-height: 110px; }
+.lt--compact .lt__num { font-size: 60px; padding: 0 18px; }
+.lt--compact .lt__team { font-size: 46px; }
+.lt--compact .lt__school { font-size: 18px; }
+.lt--compact .lt__rocket,
+.lt--compact .lt__meta { display: none; }

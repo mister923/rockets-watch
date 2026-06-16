@@ -1,0 +1,161 @@
+/* On Deck / Up Next Bug — small persistent corner bug. Compact, high-energy,
+   does not block the main camera. Default bottom-right; layout=left flips it.
+   Built to survive long on-screen periods (subtle pulsing dot during hold). */
+
+.odk {
+  position: absolute;
+  bottom: 70px;
+  display: flex;
+  align-items: stretch;
+  filter: drop-shadow(0 16px 34px rgba(0, 0, 0, 0.6));
+}
+.odk--right { right: 70px; flex-direction: row; }
+.odk--left { left: 70px; flex-direction: row-reverse; }
+
+/* glowing team-colour spine */
+.odk__edge {
+  position: relative;
+  width: 8px;
+  flex: none;
+  z-index: 3;
+  background: linear-gradient(180deg, var(--team-primary), var(--team-accent));
+  box-shadow: 0 0 22px 2px color-mix(in srgb, var(--team-accent) 70%, transparent);
+}
+.odk--right .odk__edge { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
+
+.odk__body {
+  position: relative;
+  min-width: 360px;
+  max-width: 460px;
+  padding: 16px 24px 18px;
+  overflow: hidden;
+  background: linear-gradient(105deg, var(--panel-dark) 0%, var(--panel-mid) 78%, color-mix(in srgb, var(--panel-mid) 55%, transparent) 100%);
+  border-top: 1px solid var(--panel-stroke);
+}
+.odk--right .odk__body { clip-path: polygon(0 0, 100% 0, calc(100% - 26px) 100%, 0 100%); }
+.odk--left .odk__body { clip-path: polygon(26px 0, 100% 0, 100% 100%, 0 100%); }
+
+/* faint technical scanlines for depth over footage */
+.odk__body::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.4;
+  background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 5px);
+}
+
+/* ---- label chip ---- */
+.odk__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 8px;
+  padding: 5px 16px 4px;
+  position: relative;
+  z-index: 2;
+  background: linear-gradient(95deg, var(--team-accent), color-mix(in srgb, var(--team-accent) 55%, #fff));
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--team-accent) 55%, transparent);
+}
+.odk__chip-label {
+  font-family: var(--font-tech);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: #061018;
+}
+.odk__dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #061018;
+  box-shadow: 0 0 8px rgba(6, 16, 24, 0.8);
+}
+
+/* ---- identity ---- */
+.odk__id {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  position: relative;
+  z-index: 2;
+}
+.odk__num {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 54px;
+  line-height: 0.84;
+  color: var(--team-accent);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--team-accent) 55%, transparent);
+}
+.odk__id-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.odk__name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 40px;
+  line-height: 0.9;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #fff 30%, #c7d3e6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.odk__uni {
+  font-family: var(--font-tech);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--team-secondary);
+  white-space: nowrap;
+}
+
+/* ---- meta row ---- */
+.odk__meta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+  padding-top: 11px;
+  position: relative;
+  z-index: 2;
+  border-top: 1px solid color-mix(in srgb, var(--team-accent) 28%, transparent);
+}
+.odk__meta > span {
+  font-family: var(--font-tech);
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.odk__meta-pad {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 26px;
+  color: var(--team-secondary);
+}
+.odk__meta-pad em { font-family: var(--font-tech); font-style: normal; font-size: 14px; letter-spacing: 3px; color: var(--ink-faint); }
+.odk__meta-rocket { font-size: 16px; color: var(--ink-dim); }
+.odk__meta-alt { margin-left: auto; font-size: 18px; color: var(--team-secondary); }
+
+.odk__sweep { z-index: 2; }
+
+/* ---- hot variants (at-pad / ready) ---- */
+.odk--hot .odk__chip {
+  background: linear-gradient(95deg, var(--team-secondary), color-mix(in srgb, var(--team-secondary) 50%, #fff));
+}
+.odk--hot .odk__body {
+  box-shadow: inset 0 0 40px color-mix(in srgb, var(--team-accent) 20%, transparent);
+}
+.odk--hot .odk__edge {
+  background: linear-gradient(180deg, var(--team-secondary), var(--team-accent));
+}

@@ -1,0 +1,35 @@
+/* Weather 1/3 view — side panel with temp, wind compass and conditions. */
+.wthird { position: absolute; top: 0; bottom: 0; width: 40%; display: flex; align-items: center; padding: 60px 56px; }
+.wthird--left { left: 0; }
+.wthird--right { right: 0; justify-content: flex-end; }
+
+.wthird__panel {
+  position: relative;
+  width: 100%;
+  padding: 34px 40px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, var(--panel-dark), var(--panel-mid));
+  border: 1px solid var(--panel-stroke);
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
+}
+.wthird__head { margin-bottom: 18px; }
+.wthird__loc { margin-top: 12px; font-family: var(--font-display); font-style: italic; font-size: 40px; color: #fff; text-transform: uppercase; }
+.wthird__station { font-family: var(--font-mono); font-size: 15px; letter-spacing: 1px; color: var(--ink-faint); }
+
+.wthird__main { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin: 10px 0 22px; }
+.wthird__temp { display: flex; align-items: flex-start; }
+.wthird__temp .big {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 120px;
+  line-height: 0.9;
+  background: linear-gradient(180deg, #fff 24%, var(--team-secondary) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 30px color-mix(in srgb, var(--glow-color) 35%, transparent));
+}
+.wthird__temp .unit { font-family: var(--font-tech); font-size: 30px; color: var(--team-secondary); margin-top: 14px; }
+.wthird__cond { margin-top: 4px; font-family: var(--font-tech); font-size: 20px; letter-spacing: 3px; color: var(--ink-dim); text-transform: uppercase; }
+.wthird__rows { margin-top: 8px; }

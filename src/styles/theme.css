@@ -1,0 +1,157 @@
+/* ==========================================================================
+   ROCKETS.watch — tool-surface theme tokens
+   --------------------------------------------------------------------------
+   Visually a sibling of the Advanced Propulsion Association analysis tools
+   (analysis.advancedpropulsion.org): Inter UI font, JetBrains Mono for data,
+   a single gold highlight, high-contrast surfaces, and sharp 2px corners.
+
+   These tokens are consumed ONLY by the operator/tool UI surfaces
+   (.ctl, .in-*, .sp-*, .portal-*, .comp, .fv-*, .devp, .control-page,
+   .gate-*, .landing-*). The on-air broadcast graphics in src/templates/* and
+   the overlay package (panels.css / overlay.css / graphicsBase.css) use their
+   own --team-* / --panel-* / --font-* tokens and are deliberately untouched.
+
+   Light is the base; dark is opt-in via <html data-theme="dark">. Public
+   surfaces default light, operator consoles default dark — see src/lib/theme.ts.
+   ========================================================================== */
+
+:root {
+  /* surfaces */
+  --bg: #f7f5ef;
+  --bg-raised: #ffffff;
+  --bg-elevated: #faf7ee;
+  --bg-row-alt: #f1ede2;
+  --bg-sunken: #efeadd;
+
+  /* lines */
+  --border: #d9d3c2;
+  --border-strong: #b3aa92;
+
+  /* text */
+  --text: #1a1a1a;
+  --text-secondary: #444444;
+  --text-muted: #777777;
+
+  /* gold highlight */
+  --gold: #8d6e1f;
+  --gold-soft: #6e5316;
+  --gold-hover: #5a4310;
+  --gold-tint-strong: rgba(141, 110, 31, 0.13);
+  --gold-tint-soft: rgba(141, 110, 31, 0.05);
+  --gold-tint-pill: rgba(141, 110, 31, 0.10);
+
+  /* status / data tones — green good, amber mid, red bad */
+  --upper: #2f7a51;
+  --mid: #a47e2d;
+  --lower: #9a4242;
+  --upper-soft: rgba(47, 122, 81, 0.12);
+  --lower-soft: rgba(154, 66, 66, 0.12);
+
+  /* live / on-air signal (kept readable in both themes) */
+  --live: #c2392f;
+  --live-soft: rgba(194, 57, 47, 0.14);
+
+  /* type */
+  --ui-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
+
+  /* geometry — sharp corners */
+  --radius: 2px;
+  --radius-sm: 1px;
+  --radius-pill: 999px;
+
+  /* elevation */
+  --shadow-pop: 0 12px 40px rgba(20, 16, 4, 0.18);
+  --shadow-card: 0 1px 2px rgba(20, 16, 4, 0.06);
+}
+
+:root[data-theme="dark"] {
+  --bg: #0a0a0a;
+  --bg-raised: #141414;
+  --bg-elevated: #1c1c1c;
+  --bg-row-alt: #181818;
+  --bg-sunken: #050505;
+
+  --border: #2a2a2a;
+  --border-strong: #3a3a3a;
+
+  --text: #f0f0f0;
+  --text-secondary: #c2c2c2;
+  --text-muted: #888888;
+
+  --gold: #d4af37;
+  --gold-soft: #b8962e;
+  --gold-hover: #f4e4bc;
+  --gold-tint-strong: rgba(212, 175, 55, 0.10);
+  --gold-tint-soft: rgba(212, 175, 55, 0.04);
+  --gold-tint-pill: rgba(212, 175, 55, 0.08);
+
+  --upper: #4ea876;
+  --mid: #c8a14a;
+  --lower: #b85a5a;
+  --upper-soft: rgba(78, 168, 118, 0.14);
+  --lower-soft: rgba(184, 90, 90, 0.14);
+
+  --live: #ff3b30;
+  --live-soft: rgba(255, 59, 48, 0.16);
+
+  --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.6);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* ==========================================================================
+   Shared theme toggle — segmented two-option control, fixed top-right.
+   Rendered once by <ThemeController> (src/lib/theme.tsx). Sharp-edged pill.
+   ========================================================================== */
+
+.theme-switch {
+  position: fixed;
+  top: 12px;
+  right: 14px;
+  z-index: 4000;
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--bg);
+  box-shadow: var(--shadow-card);
+  font-family: var(--ui-sans);
+}
+
+.theme-switch-opt {
+  background: transparent;
+  border: 0;
+  padding: 0.3rem 0.8rem;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease;
+}
+.theme-switch-opt:hover { color: var(--text-secondary); }
+.theme-switch-opt.is-active {
+  background: var(--gold-tint-pill);
+  color: var(--gold);
+}
+
+/* On dense operator consoles, let the switch tuck into the header row. */
+.theme-switch--inline {
+  position: static;
+  box-shadow: none;
+}
+
+/* ==========================================================================
+   Shared tool-surface utilities (opt-in classes; no global element styling so
+   the broadcast overlay/template rendering stays completely untouched).
+   ========================================================================== */
+
+.tool-eyebrow {
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--gold);
+}

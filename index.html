@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ROCKETS.watch</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <!-- Pre-paint theme: avoid a flash by setting <html data-theme> before CSS.
+         Public surfaces default light, operator consoles default dark; a saved
+         override wins. Keep the operator list in sync with src/lib/theme.tsx. -->
+    <script>
+      (function () {
+        try {
+          var op = ['controller', 'control', 'input', 'dev-preview', 'companion', 'field-voice'];
+          var seg = (location.pathname.split('/')[1] || '');
+          if (seg === 'overlay') return; // transparent broadcast output — never themed
+          var saved = localStorage.getItem('rockets.theme');
+          var theme = saved === 'light' || saved === 'dark'
+            ? saved
+            : (op.indexOf(seg) !== -1 ? 'dark' : 'light');
+          if (theme === 'dark') document.documentElement.dataset.theme = 'dark';
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

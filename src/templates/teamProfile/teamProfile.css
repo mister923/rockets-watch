@@ -1,0 +1,209 @@
+/* Team Profile Card — premium athlete-profile storytelling. Big imagery on
+   the left, identity + stat chips + fun-fact + roster on a glass panel to the
+   right. Two-thirds-screen footprint, team colours drive every accent. */
+
+.tprof {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 68%;
+  padding: 72px 0 72px 96px;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  filter: drop-shadow(0 22px 54px rgba(0, 0, 0, 0.55));
+}
+
+.tprof__slash {
+  position: absolute;
+  left: -40px;
+  top: 26%;
+  width: 110%;
+  height: 110px;
+  opacity: 0;
+  transform: rotate(-7deg);
+  background: linear-gradient(90deg, transparent, var(--team-primary) 38%, var(--team-accent) 62%, transparent);
+  box-shadow: 0 0 64px 5px color-mix(in srgb, var(--team-primary) 55%, transparent);
+  pointer-events: none;
+}
+
+/* ---- photos ---- */
+.tprof__photos {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 14px;
+  z-index: 2;
+}
+.tprof__photo {
+  width: 440px;
+  height: 100%;
+  flex: none;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 40px) 100%, 0 100%);
+}
+.tprof--split .tprof__photo { width: 280px; }
+.tprof--split .tprof__photo--rocket { clip-path: polygon(40px 0, 100% 0, 100% 100%, 0 100%); }
+
+/* team-colour rim on the photos */
+.tprof__photos::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 8%;
+  bottom: 8%;
+  width: 10px;
+  z-index: 3;
+  background: linear-gradient(180deg, var(--team-primary), var(--team-accent));
+  box-shadow: 0 0 30px 3px color-mix(in srgb, var(--team-accent) 60%, transparent);
+}
+
+/* ---- panel ---- */
+.tprof__panel {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 22px;
+  margin-left: -42px;
+  padding: 48px 56px 48px 70px;
+  background: linear-gradient(125deg, var(--panel-dark) 0%, var(--panel-mid) 78%, color-mix(in srgb, var(--panel-mid) 55%, transparent) 100%);
+  border-top: 1px solid var(--panel-stroke);
+  border-bottom: 1px solid var(--panel-stroke);
+  clip-path: polygon(42px 0, 100% 0, 100% 100%, 0 100%);
+  z-index: 1;
+}
+.tprof__panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 5px);
+  opacity: 0.5;
+}
+.tprof__panel > * { position: relative; z-index: 2; }
+
+/* ---- identity ---- */
+.tprof__identity { display: flex; flex-direction: column; gap: 6px; }
+.tprof__kicker { align-self: flex-start; }
+.tprof__namerow { display: flex; align-items: baseline; gap: 18px; margin-top: 4px; }
+.tprof__num {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 56px;
+  color: var(--team-accent);
+  text-shadow: 0 0 26px color-mix(in srgb, var(--team-accent) 55%, transparent);
+}
+.tprof__name {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 84px;
+  line-height: 0.9;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #fff 26%, #c7d3e6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.4));
+}
+.tprof__sweep { -webkit-background-clip: border-box; }
+.tprof__school {
+  font-family: var(--font-tech);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 6px;
+  text-transform: uppercase;
+  color: var(--team-secondary);
+}
+.tprof__loc {
+  font-family: var(--font-tech);
+  font-size: 21px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.tprof__rocket {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 34px;
+  text-transform: uppercase;
+  color: #fff;
+}
+.tprof__rocket-tag {
+  font-family: var(--font-tech);
+  font-style: normal;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: #08110a;
+  padding: 4px 12px;
+  background: linear-gradient(95deg, var(--team-accent), color-mix(in srgb, var(--team-accent) 55%, white));
+  transform: skewX(-10deg);
+}
+.tprof__rocket-tag { display: inline-block; }
+
+/* ---- stat chips ---- */
+.tprof__chips { display: flex; flex-wrap: wrap; gap: 14px; }
+.tprof__chips .stat-chip { padding: 10px 20px; }
+.tprof__chips .stat-chip__value { font-size: 24px; color: var(--team-secondary); }
+
+/* ---- fun fact ---- */
+.tprof__fact {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 22px;
+  border-left: 4px solid var(--team-accent);
+  background: color-mix(in srgb, var(--team-primary) 14%, transparent);
+}
+.tprof__fact-tag {
+  font-family: var(--font-tech);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: var(--team-accent);
+}
+.tprof__fact-text {
+  font-family: var(--font-tech);
+  font-size: 22px;
+  line-height: 1.42;
+  color: var(--ink);
+}
+
+/* ---- roster ---- */
+.tprof__members { display: flex; flex-wrap: wrap; gap: 12px; }
+.tprof__member {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 18px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--panel-light), var(--panel-mid));
+  border: 1px solid var(--panel-stroke);
+  border-bottom: 2px solid color-mix(in srgb, var(--team-accent) 60%, transparent);
+}
+.tprof__member-name {
+  font-family: var(--font-tech);
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.tprof__member-role {
+  font-family: var(--font-tech);
+  font-size: 15px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}

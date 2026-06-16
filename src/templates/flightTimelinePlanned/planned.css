@@ -1,0 +1,257 @@
+/* Planned Flight Timeline — ~1/3-screen side panel charting the simulated
+   altitude profile with labelled flight events along the curve. Premium glass
+   surface, drawn SVG trajectory, team-coloured. Left/right anchored. */
+
+.ftp {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 36%;
+  min-width: 560px;
+  padding: 58px 48px;
+  display: flex;
+  align-items: center;
+  color: var(--ink);
+  font-family: var(--font-tech);
+}
+.ftp--left { left: 0; justify-content: flex-start; }
+.ftp--right { right: 0; justify-content: flex-end; }
+
+/* team-colour edge spine */
+.ftp__edge {
+  position: absolute;
+  top: 12%;
+  bottom: 12%;
+  width: 9px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--team-primary), var(--team-accent));
+  box-shadow: 0 0 28px 3px color-mix(in srgb, var(--team-accent) 60%, transparent);
+}
+.ftp--left .ftp__edge { left: 24px; }
+.ftp--right .ftp__edge { right: 24px; }
+
+/* glass panel */
+.ftp__panel {
+  position: relative;
+  width: 100%;
+  padding: 30px 34px 28px;
+  border-radius: 16px;
+  background: linear-gradient(158deg, var(--panel-dark) 0%, var(--panel-mid) 100%);
+  border: 1px solid var(--panel-stroke);
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
+}
+.ftp__panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 6px);
+  opacity: 0.5;
+}
+.ftp__scan { z-index: 1; }
+
+/* ---- header ---- */
+.ftp__header { position: relative; z-index: 2; margin-bottom: 18px; }
+.ftp__kicker { margin-bottom: 12px; }
+.ftp__title {
+  position: relative;
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 50px;
+  line-height: 0.9;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  overflow: hidden;
+  background: linear-gradient(180deg, #fff 26%, #c7d3e6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.ftp__title span {
+  -webkit-text-fill-color: var(--team-accent);
+  color: var(--team-accent);
+  text-shadow: 0 0 28px color-mix(in srgb, var(--team-accent) 50%, transparent);
+}
+.ftp__sweep { mix-blend-mode: screen; }
+.ftp__team {
+  margin-top: 8px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: var(--team-secondary);
+}
+
+/* ---- plot ---- */
+.ftp__plot {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 320px;
+  margin-bottom: 22px;
+}
+.ftp__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ftp__grid line {
+  stroke: var(--hud-line);
+  stroke-width: 1;
+  stroke-dasharray: 4 8;
+  vector-effect: non-scaling-stroke;
+}
+.ftp__axis {
+  stroke: var(--hud-line-strong);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.ftp__curve {
+  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--team-accent) 55%, transparent))
+    drop-shadow(0 0 5px color-mix(in srgb, var(--team-secondary) 45%, transparent));
+}
+
+/* ---- event nodes (positioned in % of the plot) ---- */
+.ftp__nodes { position: absolute; inset: 0; z-index: 3; }
+.ftp__node {
+  position: absolute;
+  left: var(--nx, 50%);
+  top: var(--ny, 50%);
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.ftp__node-dot {
+  position: relative;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--team-accent) 70%);
+  border: 2px solid color-mix(in srgb, var(--team-accent) 85%, #fff);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--team-accent) 70%, transparent);
+}
+.ftp__burst {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid var(--team-secondary);
+  pointer-events: none;
+}
+.ftp__node-label {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  white-space: nowrap;
+  text-align: center;
+}
+.ftp__node-label b {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 14px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+.ftp__node-label i {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  color: var(--ink-dim);
+}
+
+/* apogee node — bigger, gold-emphasised, label sits below to clear the peak */
+.ftp__node--apogee .ftp__node-dot {
+  width: 20px;
+  height: 20px;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--team-secondary) 70%);
+  border-color: var(--team-secondary);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--team-secondary) 75%, transparent);
+}
+.ftp__node--apogee .ftp__node-label { bottom: auto; top: calc(100% + 9px); }
+.ftp__node--apogee .ftp__node-label b { color: var(--team-secondary); font-size: 15px; }
+.ftp__node-label em {
+  font-style: normal;
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--team-secondary);
+  text-shadow: 0 0 16px color-mix(in srgb, var(--team-secondary) 55%, transparent);
+}
+
+/* floating apogee callout */
+.ftp__apogee-call {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel-dark) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--team-secondary) 50%, transparent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--team-secondary) 22%, transparent);
+}
+.ftp__apogee-tag {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.ftp__apogee-val {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 30px;
+  line-height: 1;
+  color: var(--team-secondary);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--team-secondary) 50%, transparent);
+}
+
+/* ---- chips ---- */
+.ftp__chips {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ftp__chip--key {
+  border-color: color-mix(in srgb, var(--team-secondary) 55%, transparent);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--team-secondary) 22%, transparent);
+}
+.ftp__chip--key .stat-chip__value { color: var(--team-secondary); }
+
+/* ---- pending state ---- */
+.ftp__pending {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 280px;
+  text-align: center;
+}
+.ftp__pending-icon { font-size: 54px; filter: drop-shadow(0 0 18px color-mix(in srgb, var(--team-accent) 55%, transparent)); }
+.ftp__pending-title {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 30px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--team-accent);
+}
+.ftp__pending-sub { font-size: 17px; color: var(--ink-dim); }

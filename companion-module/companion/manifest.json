@@ -1,0 +1,28 @@
+{
+	"$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
+	"type": "connection",
+	"id": "rocket-broadcast",
+	"name": "rocket-broadcast",
+	"shortname": "Rocket BG",
+	"description": "Control the ROCKETS.watch broadcast overlay for collegiate rocketry: cue templates to independent layers, lock persistent bugs, drive weather/lineup/results, with live on-air feedback.",
+	"version": "1.0.0",
+	"license": "MIT",
+	"repository": "git+https://github.com/example/rocket-broadcast-graphics.git",
+	"bugs": "https://github.com/example/rocket-broadcast-graphics/issues",
+	"maintainers": [
+		{
+			"name": "Rocket Broadcast",
+			"email": "broadcast@example.com"
+		}
+	],
+	"runtime": {
+		"type": "node22",
+		"api": "nodejs-ipc",
+		"apiVersion": "0.0.0",
+		"entrypoint": "../src/main.js"
+	},
+	"legacyIds": [],
+	"manufacturer": "Rocket Broadcast",
+	"products": ["Rocket Broadcast Graphics"],
+	"keywords": ["broadcast", "graphics", "overlay", "rocketry", "obs"]
+}

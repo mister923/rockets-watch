@@ -1,0 +1,320 @@
+/* Pad Status Card — launch-control single-pad feature. A HUGE pad letter
+   anchors the card; status drives a distinct visual treatment via
+   [data-status]. Left/right anchored, plus a wide lower-third layout. */
+
+.padcard {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44%;
+  padding: 60px 56px;
+  display: flex;
+  align-items: center;
+  filter: drop-shadow(0 18px 44px rgba(0, 0, 0, 0.55));
+}
+.padcard--left { left: 0; }
+.padcard--right { right: 0; justify-content: flex-end; }
+.padcard--lower-third {
+  top: auto;
+  bottom: 96px;
+  width: auto;
+  left: 90px;
+  right: 90px;
+  padding: 0;
+}
+
+.padcard__slash {
+  position: absolute;
+  left: -30px;
+  top: 18%;
+  width: 120%;
+  height: 88px;
+  opacity: 0;
+  transform: rotate(-7deg);
+  background: linear-gradient(90deg, transparent, var(--team-primary) 40%, var(--team-accent) 60%, transparent);
+  box-shadow: 0 0 56px 4px color-mix(in srgb, var(--team-primary) 55%, transparent);
+  pointer-events: none;
+}
+
+.padcard__edge {
+  position: absolute;
+  top: 14%;
+  bottom: 14%;
+  width: 10px;
+  background: linear-gradient(180deg, var(--team-primary), var(--team-accent));
+  box-shadow: 0 0 30px 3px color-mix(in srgb, var(--team-accent) 60%, transparent);
+}
+.padcard--left .padcard__edge { left: 28px; }
+.padcard--right .padcard__edge { right: 28px; }
+.padcard--lower-third .padcard__edge { display: none; }
+
+/* ---- panel ---- */
+.padcard__panel {
+  position: relative;
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 38px;
+  align-items: stretch;
+  padding: 38px 44px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, var(--panel-dark) 0%, var(--panel-mid) 100%);
+  border: 1px solid var(--panel-stroke);
+  overflow: hidden;
+}
+.padcard--lower-third .padcard__panel {
+  align-items: center;
+  padding: 26px 40px;
+  gap: 44px;
+}
+
+/* status-driven inner glow rim */
+.padcard__panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-color, var(--team-accent)) 28%, transparent),
+    inset 0 0 60px color-mix(in srgb, var(--status-color, var(--team-accent)) 14%, transparent);
+}
+
+.padcard__flash {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(70% 120% at 22% 50%, color-mix(in srgb, var(--status-color, #fff) 75%, white), transparent 70%);
+  mix-blend-mode: screen;
+}
+
+/* ignition streak for launched */
+.padcard__streak {
+  position: absolute;
+  left: -20%;
+  top: 30%;
+  width: 70%;
+  height: 120px;
+  z-index: 4;
+  opacity: 0;
+  transform: rotate(-6deg);
+  background: linear-gradient(90deg, transparent, var(--team-secondary) 45%, #fff 55%, transparent);
+  filter: blur(2px);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+/* ---- pad letter anchor ---- */
+.padcard__anchor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 240px;
+  padding-right: 38px;
+  border-right: 1px solid var(--panel-stroke);
+}
+.padcard--lower-third .padcard__anchor { min-width: 180px; padding-right: 30px; }
+
+.padcard__letter {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 280px;
+  line-height: 0.74;
+  background: linear-gradient(180deg, #fff 20%, var(--status-color, var(--team-secondary)) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 44px color-mix(in srgb, var(--status-color, var(--team-accent)) 50%, transparent));
+}
+.padcard--lower-third .padcard__letter { font-size: 168px; }
+
+.padcard__kicker { z-index: 2; }
+.padcard__padword {
+  font-family: var(--font-tech);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 7px;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.padcard--lower-third .padcard__kicker,
+.padcard--lower-third .padcard__padword { display: none; }
+
+/* loading scan bar under the pad letter */
+.padcard__scanbar {
+  position: relative;
+  width: 80%;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+}
+.padcard__scanbar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent, var(--status-color, var(--team-accent)), transparent);
+  box-shadow: 0 0 14px var(--status-color, var(--team-accent));
+  animation: padcard-scan 1.6s ease-in-out infinite;
+}
+@keyframes padcard-scan {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(360%); }
+}
+
+/* ---- info column ---- */
+.padcard__info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  min-width: 0;
+}
+.padcard__statusline { display: flex; align-items: center; }
+
+.padcard__team { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.padcard__num {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  letter-spacing: 2px;
+  color: var(--team-accent);
+}
+.padcard__teamname {
+  position: relative;
+  margin: 2px 0 0;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 58px;
+  line-height: 0.94;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #fff 28%, #c7d3e6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.padcard--lower-third .padcard__teamname { font-size: 46px; }
+.padcard__sweep { -webkit-background-clip: border-box; }
+.padcard__uni {
+  font-family: var(--font-tech);
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  color: var(--team-secondary);
+}
+.padcard--lower-third .padcard__uni { font-size: 19px; }
+
+.padcard__meta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+.padcard__chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--panel-light), var(--panel-mid));
+  border: 1px solid var(--panel-stroke);
+  white-space: nowrap;
+}
+.padcard__chip-label {
+  font-family: var(--font-tech);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--ink-faint);
+}
+.padcard__chip-value {
+  font-family: var(--font-tech);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--ink);
+}
+
+.padcard__empty { display: flex; flex-direction: column; gap: 6px; }
+.padcard__empty-line {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 44px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.padcard__empty-sub {
+  font-family: var(--font-tech);
+  font-size: 19px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.padcard__queue {
+  margin-top: 8px;
+  padding: 12px 18px;
+  border-left: 3px solid var(--status-color, var(--team-accent));
+  background: color-mix(in srgb, var(--status-color, var(--team-primary)) 12%, transparent);
+  font-family: var(--font-tech);
+  font-size: 19px;
+  letter-spacing: 1px;
+  color: var(--ink);
+}
+
+/* =================================================================== */
+/* STATUS TREATMENTS — each status gets a distinct broadcast feel.     */
+/* --status-color is the per-status hue the whole card tints with.     */
+/* =================================================================== */
+
+.padcard[data-status='open'] { --status-color: #7e8aa3; }
+.padcard[data-status='open'] .padcard__panel { opacity: 0.82; }
+
+.padcard[data-status='assigned'] { --status-color: #36b3ff; }
+
+.padcard[data-status='loading'] { --status-color: #ff8a3d; }
+
+.padcard[data-status='ready'] {
+  --status-color: #21d07a;
+}
+.padcard[data-status='ready'] .padcard__panel {
+  animation: padcard-ready-glow 2.1s ease-in-out infinite;
+}
+@keyframes padcard-ready-glow {
+  0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, #21d07a 30%, transparent), 0 0 30px color-mix(in srgb, #21d07a 28%, transparent); }
+  50% { box-shadow: 0 0 0 1px color-mix(in srgb, #21d07a 55%, transparent), 0 0 64px color-mix(in srgb, #36b3ff 45%, transparent); }
+}
+
+.padcard[data-status='hold'] {
+  --status-color: #ffb020;
+}
+.padcard[data-status='hold'] .padcard__panel {
+  animation: padcard-hold-caution 1.3s ease-in-out infinite;
+}
+@keyframes padcard-hold-caution {
+  0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, #ffb020 35%, transparent), 0 0 26px color-mix(in srgb, #ffb020 26%, transparent); }
+  50% { box-shadow: 0 0 0 2px color-mix(in srgb, #ffb020 70%, transparent), 0 0 50px color-mix(in srgb, #ffb020 50%, transparent); }
+}
+
+.padcard[data-status='launched'] {
+  --status-color: #ff3b30;
+}
+.padcard[data-status='launched'] .padcard__letter {
+  filter: drop-shadow(0 0 60px color-mix(in srgb, #ff3b30 65%, transparent));
+}
+
+.padcard[data-status='scrubbed'] {
+  --status-color: #ff4d4d;
+}
+.padcard[data-status='scrubbed'] .padcard__panel {
+  filter: grayscale(0.7) brightness(0.82);
+}
+.padcard[data-status='scrubbed'] .padcard__teamname,
+.padcard[data-status='scrubbed'] .padcard__letter {
+  filter: grayscale(0.8) brightness(0.9);
+}

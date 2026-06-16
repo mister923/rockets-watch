@@ -1,0 +1,1097 @@
+import { useMemo, useState, type CSSProperties } from 'react';
+import { useEventState } from '../eventData/useEventState';
+import { MediaService, PortalService, TeamSelfService, type TeamLaunchStatus } from '../eventData/services';
+import { extractOrk } from '../ork';
+import { padsByGroup } from '../eventData/pads';
+import type { PortalOrkUpload } from '../eventData/types';
+import { OrkPaintEditor } from '../graphics3d/OrkPaintEditor';
+import { putFile } from '../lib/fileStore';
+import type {
+  MediaType,
+  PortalSubmissionFields,
+  PortalSubmissionMedia,
+  TeamMember,
+  Team,
+  Rocket,
+  LaunchPad,
+  PadGroup,
+} from '../eventData/types';
+import '../styles/teamPortal.css';
+
+// ---------------------------------------------------------------------------
+// Local form state — mirrors PortalSubmissionFields plus media + claim target.
+// ---------------------------------------------------------------------------
+
+const EMPTY_FIELDS: PortalSubmissionFields = {
+  primaryColor: '#2979ff',
+  secondaryColor: '#e3f2ff',
+  accentColor: '#00e5ff',
+  social: {},
+  members: [],
+};
+
+/** Read + validate one image File → a PortalSubmissionMedia, or null on reject. */
+async function readMedia(file: File, role: MediaType): Promise<PortalSubmissionMedia | null> {
+  const err = MediaService.validate({ type: file.type, size: file.size });
+  if (err) {
+    window.alert(err);
+    return null;
+  }
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+  return {
+    id: crypto.randomUUID(),
+    role,
+    fileName: file.name,
+    mimeType: file.type,
+    byteSize: file.size,
+    dataUrl,
+  };
+}
+
+type PortalMode = 'submit' | 'manage';
+type SubmitTab = 'team' | 'rocket' | 'review';
+
+// ===========================================================================
+// Top-level page: choose Submit (new/claim) vs Manage (code-gated self-service)
+// ===========================================================================
+
+export function TeamPortalPage() {
+  const [mode, setMode] = useState<PortalMode>('submit');
+  return (
+    <div className="portal-page">
+      <header className="portal-hero">
+        <div className="portal-hero-inner">
+          <p className="portal-kicker">ROCKETS.WATCH · TEAM PORTAL</p>
+          <h1>Your team on the broadcast</h1>
+          <p className="portal-lede">
+            Submit your team for review, or — once you're approved — manage your live info and launch status with your team code.
+          </p>
+          <div className="portal-modeswitch">
+            <button className={mode === 'submit' ? 'on' : ''} onClick={() => setMode('submit')}>
+              Submit / claim a team
+            </button>
+            <button className={mode === 'manage' ? 'on' : ''} onClick={() => setMode('manage')}>
+              Manage your team
+            </button>
+          </div>
+        </div>
+      </header>
+      {mode === 'submit' ? <SubmitFlow /> : <ManageFlow />}
+    </div>
+  );
+}
+
+// ===========================================================================
+// SUBMIT FLOW — new submission / claim, tabbed Team info | Rocket info | Review
+// ===========================================================================
+
+function SubmitFlow() {
+  const state = useEventState();
+  const [tab, setTab] = useState<SubmitTab>('team');
+  const [fields, setFields] = useState<PortalSubmissionFields>({ ...EMPTY_FIELDS });
+  const [media, setMedia] = useState<PortalSubmissionMedia[]>([]);
+  const [targetTeamId, setTargetTeamId] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [ork, setOrk] = useState<PortalOrkUpload | null>(null);
+  const [orkError, setOrkError] = useState<string | null>(null);
+  const [orkBusy, setOrkBusy] = useState(false);
+
+  // OpenRocket upload (required) — parse client-side + prefill the rocket fields
+  const onOrk = async (file: File | null) => {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.ork')) {
+      setOrkError('Please upload an OpenRocket .ork file.');
+      return;
+    }
+    setOrkBusy(true);
+    setOrkError(null);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const extract = extractOrk(bytes, file.name);
+      const stored = await putFile(file, file.name, 'ork');
+      setOrk({ fileName: file.name, sizeBytes: file.size, extract, fileKey: stored?.key, fileUrl: stored?.url });
+      setFields((f) => ({
+        ...f,
+        rocketName: extract.rocket.name || f.rocketName,
+        expectedAltitude: extract.flight ? `${Math.round(extract.flight.summary.apogeeFt).toLocaleString()} FT` : f.expectedAltitude,
+        motorClass: extract.rocket.motor?.motorClass ?? f.motorClass,
+        motorType: [extract.rocket.motor?.manufacturer, extract.rocket.motor?.designation].filter(Boolean).join(' ') || f.motorType,
+      }));
+    } catch (e) {
+      setOrk(null);
+      setOrkError(e instanceof Error ? e.message : 'Could not read that .ork file.');
+    } finally {
+      setOrkBusy(false);
+    }
+  };
+
+  const set = <K extends keyof PortalSubmissionFields>(key: K, value: PortalSubmissionFields[K]) =>
+    setFields((f) => ({ ...f, [key]: value }));
+  const setSocial = (key: keyof NonNullable<PortalSubmissionFields['social']>, value: string) =>
+    setFields((f) => ({ ...f, social: { ...f.social, [key]: value } }));
+
+  const members: TeamMember[] = fields.members ?? [];
+  const setMember = (i: number, patch: Partial<TeamMember>) =>
+    setFields((f) => {
+      const next = [...(f.members ?? [])];
+      next[i] = { ...next[i], ...patch };
+      return { ...f, members: next };
+    });
+  const addMember = () => setFields((f) => ({ ...f, members: [...(f.members ?? []), { name: '', role: '' }] }));
+  const removeMember = (i: number) => setFields((f) => ({ ...f, members: (f.members ?? []).filter((_, j) => j !== i) }));
+
+  const onUpload = async (file: File | null, role: MediaType) => {
+    if (!file) return;
+    const m = await readMedia(file, role);
+    if (!m) return;
+    setMedia((list) => (role === 'other' ? [...list, m] : [...list.filter((x) => x.role !== role), m]));
+  };
+  const removeMedia = (id: string) => setMedia((list) => list.filter((m) => m.id !== id));
+  const mediaFor = (role: MediaType) => media.find((m) => m.role === role);
+  const others = media.filter((m) => m.role === 'other');
+
+  const paintOrk = (componentId: string, hex: string) => {
+    setOrk((prev) => {
+      if (!prev) return prev;
+      const c = prev.extract.rocket.components.find((x) => x.id === componentId);
+      if (c) c.appearance = { color: hex, shine: c.appearance?.shine ?? 0.35 };
+      return { ...prev };
+    });
+  };
+
+  const reset = () => {
+    setFields({ ...EMPTY_FIELDS, members: [] });
+    setMedia([]);
+    setTargetTeamId('');
+    setOrk(null);
+    setOrkError(null);
+    setTab('team');
+  };
+
+  const hasSelfie = !!mediaFor('rep_selfie');
+
+  const onSubmit = () => {
+    if (!fields.teamName || !fields.teamName.trim()) {
+      window.alert('Please enter your team name (Team info tab) before submitting.');
+      setTab('team');
+      return;
+    }
+    if (!hasSelfie) {
+      window.alert('A team-rep selfie with your event badge clearly in the shot is required. Add it under Team info → Verification.');
+      setTab('team');
+      return;
+    }
+    if (!ork) {
+      window.alert('An OpenRocket (.ork) file is required — upload it under Rocket info.');
+      setTab('rocket');
+      return;
+    }
+    const cleanMembers = (fields.members ?? []).filter((m) => m.name.trim());
+    const social = fields.social ?? {};
+    const cleanSocial: NonNullable<PortalSubmissionFields['social']> = {};
+    (['twitter', 'instagram', 'website', 'tiktok'] as const).forEach((k) => {
+      const v = social[k];
+      if (v && v.trim()) cleanSocial[k] = v.trim();
+    });
+    PortalService.submit({
+      fields: { ...fields, members: cleanMembers, social: cleanSocial },
+      media,
+      targetTeamId: targetTeamId || undefined,
+      ork: ork ?? undefined,
+    });
+    setSubmitted(true);
+    reset();
+  };
+
+  if (submitted) {
+    return (
+      <main className="portal-main">
+        <div className="portal-success">
+          <div className="portal-check">✓</div>
+          <h1>Submitted for review — thank you!</h1>
+          <p>
+            We'll review your information before anything appears on the broadcast. Once approved, you'll get
+            an email with your <strong>team code</strong> — use it under <strong>“Manage your team”</strong> to update
+            your live status and info any time.
+          </p>
+          <button className="portal-btn primary" onClick={() => setSubmitted(false)}>
+            Submit another team
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const selfie = mediaFor('rep_selfie');
+
+  return (
+    <main
+      className="portal-main"
+      style={
+        {
+          '--p-primary': fields.primaryColor,
+          '--p-secondary': fields.secondaryColor,
+          '--p-accent': fields.accentColor,
+        } as CSSProperties
+      }
+    >
+      <div className="portal-banner">
+        <strong>Reviewed before broadcast.</strong> Everything you submit is checked first. Nothing goes
+        on air automatically.
+      </div>
+
+      <nav className="portal-tabs">
+        <button className={tab === 'team' ? 'on' : ''} onClick={() => setTab('team')}>
+          1 · Team info
+        </button>
+        <button className={tab === 'rocket' ? 'on' : ''} onClick={() => setTab('rocket')}>
+          2 · Rocket info
+        </button>
+        <button className={tab === 'review' ? 'on' : ''} onClick={() => setTab('review')}>
+          3 · Review &amp; submit
+        </button>
+      </nav>
+
+      {/* ============================ TEAM INFO ============================ */}
+      {tab === 'team' && (
+        <>
+          {/* Verification selfie (required) */}
+          <section className="portal-card portal-verify">
+            <h2>
+              Verification selfie <span className="portal-req">REQUIRED</span>
+            </h2>
+            <p className="portal-help">
+              To claim a team we need a quick selfie of a team rep with their <strong>event badge clearly visible in
+              the shot</strong>. This confirms a real team member is making the submission.
+            </p>
+            <div className="portal-upload">
+              {selfie ? (
+                <div className="portal-preview">
+                  <img src={selfie.dataUrl} alt="Team rep selfie with badge" />
+                  <button type="button" className="portal-btn ghost" onClick={() => removeMedia(selfie.id)}>
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <div className="portal-placeholder">No selfie yet — badge must be readable</div>
+              )}
+              <input type="file" accept="image/*" capture="user" onChange={(e) => onUpload(e.target.files?.[0] ?? null, 'rep_selfie')} />
+            </div>
+          </section>
+
+          {/* Claim existing team */}
+          <section className="portal-card">
+            <h2>Claiming an existing team?</h2>
+            <p className="portal-help">
+              If your team is already on the roster, pick it here so your update attaches to it. Otherwise leave as “New
+              team”.
+            </p>
+            <label className="portal-field">
+              <span>Existing team</span>
+              <select value={targetTeamId} onChange={(e) => setTargetTeamId(e.target.value)}>
+                <option value="">New team (not on roster yet)</option>
+                {state.teams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.teamNumber ? `#${t.teamNumber} ` : ''}
+                    {t.teamName} — {t.universityName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </section>
+
+          {/* Team */}
+          <section className="portal-card">
+            <h2>Team</h2>
+            <div className="portal-grid">
+              <label className="portal-field">
+                <span>Team name *</span>
+                <input value={fields.teamName ?? ''} onChange={(e) => set('teamName', e.target.value)} placeholder="e.g. Skyward" />
+              </label>
+              <label className="portal-field">
+                <span>Team number</span>
+                <input value={fields.teamNumber ?? ''} onChange={(e) => set('teamNumber', e.target.value)} placeholder="e.g. 142" />
+              </label>
+              <label className="portal-field">
+                <span>University / organisation</span>
+                <input value={fields.universityName ?? ''} onChange={(e) => set('universityName', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>City</span>
+                <input value={fields.city ?? ''} onChange={(e) => set('city', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>State / region</span>
+                <input value={fields.state ?? ''} onChange={(e) => set('state', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>Country</span>
+                <input value={fields.country ?? ''} onChange={(e) => set('country', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>Division</span>
+                <input value={fields.division ?? ''} onChange={(e) => set('division', e.target.value)} placeholder="e.g. 30K COTS" />
+              </label>
+              <label className="portal-field">
+                <span>Category</span>
+                <input value={fields.category ?? ''} onChange={(e) => set('category', e.target.value)} />
+              </label>
+            </div>
+          </section>
+
+          {/* Colours */}
+          <section className="portal-card">
+            <h2>Team colours</h2>
+            <p className="portal-help">These drive the colours behind your team on the broadcast.</p>
+            <div className="portal-colors">
+              {(
+                [
+                  ['primaryColor', 'Primary'],
+                  ['secondaryColor', 'Secondary'],
+                  ['accentColor', 'Accent'],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="portal-color">
+                  <span>{label}</span>
+                  <span className="portal-swatch" style={{ background: fields[key] }} />
+                  <input type="color" value={fields[key] ?? '#000000'} onChange={(e) => set(key, e.target.value)} />
+                  <code>{fields[key]}</code>
+                </label>
+              ))}
+            </div>
+          </section>
+
+          {/* Story */}
+          <section className="portal-card">
+            <h2>Your story</h2>
+            <label className="portal-field">
+              <span>Fun fact</span>
+              <input value={fields.funFact ?? ''} onChange={(e) => set('funFact', e.target.value)} placeholder="Something the commentators can mention" />
+            </label>
+            <label className="portal-field">
+              <span>Team bio</span>
+              <textarea value={fields.bio ?? ''} onChange={(e) => set('bio', e.target.value)} rows={4} />
+            </label>
+          </section>
+
+          {/* Contacts & access (the important one) */}
+          <section className="portal-card portal-contacts">
+            <h2>Team contacts &amp; who can manage your team</h2>
+            <div className="portal-callout">
+              <p>
+                <strong>This is how your team stays live on the broadcast.</strong> Everyone you list below is emailed
+                your team code the moment you're approved.
+              </p>
+              <p>
+                With that code they can sign in under <strong>“Manage your team”</strong> and update your{' '}
+                <strong>live launch status</strong> — in queue, on the pad, launched, recovered — plus your pad
+                assignment and profile. That's exactly what the commentators read out and what{' '}
+                <strong>friends &amp; family following the spectator page see in real time</strong>, so add the people
+                who'll actually be at the pad and downrange.
+              </p>
+            </div>
+
+            <h3 className="portal-subhead">Primary contact</h3>
+            <p className="portal-help">Your main point of contact for the organizers. Add an email so you get the code.</p>
+            <div className="portal-grid">
+              <label className="portal-field">
+                <span>Contact name</span>
+                <input value={fields.contactName ?? ''} onChange={(e) => set('contactName', e.target.value)} placeholder="e.g. Jordan Lee (team lead)" />
+              </label>
+              <label className="portal-field">
+                <span>Contact email</span>
+                <input type="email" value={fields.contactEmail ?? ''} onChange={(e) => set('contactEmail', e.target.value)} placeholder="you@university.edu" />
+              </label>
+            </div>
+
+            <h3 className="portal-subhead">Team members who can manage status</h3>
+            <p className="portal-help">
+              Add anyone who should be able to update your status. <strong>Each needs an email</strong> — that's how
+              they receive the team code. Family and friends don't need to be listed; they just watch the spectator
+              page.
+            </p>
+            <div className="portal-memberhead">
+              <span>Name</span>
+              <span>Role</span>
+              <span>Email (gets the team code)</span>
+              <span />
+            </div>
+            {members.map((m, i) => (
+              <div className="portal-member three" key={i}>
+                <input placeholder="Name" value={m.name} onChange={(e) => setMember(i, { name: e.target.value })} />
+                <input placeholder="Role (optional)" value={m.role ?? ''} onChange={(e) => setMember(i, { role: e.target.value })} />
+                <input placeholder="name@email.com" type="email" value={m.email ?? ''} onChange={(e) => setMember(i, { email: e.target.value })} />
+                <button type="button" className="portal-btn ghost" onClick={() => removeMember(i)}>
+                  Remove
+                </button>
+              </div>
+            ))}
+            <button type="button" className="portal-btn" onClick={addMember}>
+              + Add member
+            </button>
+          </section>
+
+          {/* Social links */}
+          <section className="portal-card">
+            <h2>Social links</h2>
+            <p className="portal-help">Optional — shown on your team graphics so viewers can follow you.</p>
+            <div className="portal-grid">
+              <label className="portal-field">
+                <span>Website</span>
+                <input value={fields.social?.website ?? ''} onChange={(e) => setSocial('website', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>Twitter / X</span>
+                <input value={fields.social?.twitter ?? ''} onChange={(e) => setSocial('twitter', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>Instagram</span>
+                <input value={fields.social?.instagram ?? ''} onChange={(e) => setSocial('instagram', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>TikTok</span>
+                <input value={fields.social?.tiktok ?? ''} onChange={(e) => setSocial('tiktok', e.target.value)} />
+              </label>
+            </div>
+          </section>
+
+          {/* Images */}
+          <section className="portal-card">
+            <h2>Images</h2>
+            <p className="portal-help">PNG, JPG, WebP or GIF, up to 8 MB each.</p>
+            <div className="portal-uploads">
+              {(
+                [
+                  ['team_photo', 'Team photo'],
+                  ['rocket_photo', 'Rocket photo'],
+                  ['logo', 'Logo'],
+                ] as const
+              ).map(([role, label]) => {
+                const m = mediaFor(role);
+                return (
+                  <div className="portal-upload" key={role}>
+                    <span className="portal-upload-label">{label}</span>
+                    {m ? (
+                      <div className="portal-preview">
+                        <img src={m.dataUrl} alt={label} />
+                        <button type="button" className="portal-btn ghost" onClick={() => removeMedia(m.id)}>
+                          Remove
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="portal-placeholder">No image chosen</div>
+                    )}
+                    <input type="file" accept="image/*" onChange={(e) => onUpload(e.target.files?.[0] ?? null, role)} />
+                  </div>
+                );
+              })}
+              <div className="portal-upload">
+                <span className="portal-upload-label">Additional images</span>
+                {others.length === 0 ? (
+                  <div className="portal-placeholder">None added</div>
+                ) : (
+                  <div className="portal-other-grid">
+                    {others.map((m) => (
+                      <div className="portal-preview small" key={m.id}>
+                        <img src={m.dataUrl} alt={m.fileName} />
+                        <button type="button" className="portal-btn ghost" onClick={() => removeMedia(m.id)}>
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <input type="file" accept="image/*" onChange={(e) => onUpload(e.target.files?.[0] ?? null, 'other')} />
+              </div>
+            </div>
+          </section>
+
+          <div className="portal-navrow">
+            <span />
+            <button className="portal-btn primary" onClick={() => setTab('rocket')}>
+              Next: Rocket info →
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* ============================ ROCKET INFO ============================ */}
+      {tab === 'rocket' && (
+        <>
+          <section className="portal-card portal-ork">
+            <h2>
+              OpenRocket file <span className="portal-req">REQUIRED</span>
+            </h2>
+            <p className="portal-help">
+              Upload your <strong>.ork</strong> design. We read the geometry, motor, mass and the flight simulation
+              straight from it — that drives your stat cards, the 3D cutaway/anatomy and the flight timeline.
+            </p>
+            <label className="portal-orkdrop">
+              <input type="file" accept=".ork" onChange={(e) => void onOrk(e.target.files?.[0] ?? null)} />
+              <span className="portal-orkdrop__icon">🚀</span>
+              <span>{orkBusy ? 'Reading flight data…' : ork ? `${ork.fileName} ✓ — choose a different file` : 'Choose your OpenRocket .ork file'}</span>
+            </label>
+            {orkError && <p className="portal-orkerr">⚠ {orkError}</p>}
+            {ork && (
+              <div className="portal-orksummary">
+                <div className="portal-orksummary__h">{ork.extract.rocket.name}</div>
+                <div className="portal-orkstats">
+                  {ork.extract.flight && <span><b>{Math.round(ork.extract.flight.summary.apogeeFt).toLocaleString()} ft</b> sim apogee</span>}
+                  {ork.extract.rocket.motor && <span><b>{ork.extract.rocket.motor.motorClass}</b> · {ork.extract.rocket.motor.designation}</span>}
+                  <span><b>{ork.extract.rocket.lengthM.toFixed(2)} m</b> long</span>
+                  <span><b>{Math.round(ork.extract.rocket.maxDiameterMm)} mm</b> dia</span>
+                  <span><b>{ork.extract.rocket.massKg.toFixed(1)} kg</b> liftoff</span>
+                  <span><b>{ork.extract.rocket.components.length}</b> components</span>
+                  <span><b>{ork.extract.rocket.recovery.length}</b> recovery</span>
+                  {ork.extract.flight && <span><b>{ork.extract.flight.events.length}</b> flight events</span>}
+                </div>
+                <p className="portal-help">
+                  {ork.extract.rocket.components.some((c) => c.appearance)
+                    ? 'We read the paint from your design. Tweak any section below, or leave it as-is.'
+                    : 'No paint job in the file — give your rocket its colours: drag to rotate, click a section, pick a colour.'}
+                </p>
+                <OrkPaintEditor extract={ork.extract} accent={fields.accentColor || '#00e5ff'} onPaint={paintOrk} />
+              </div>
+            )}
+          </section>
+
+          <section className="portal-card">
+            <h2>Rocket details</h2>
+            <p className="portal-help">Most of these auto-fill from your .ork — adjust anything that isn't right.</p>
+            <div className="portal-grid">
+              <label className="portal-field">
+                <span>Rocket name</span>
+                <input value={fields.rocketName ?? ''} onChange={(e) => set('rocketName', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>Expected altitude</span>
+                <input value={fields.expectedAltitude ?? ''} onChange={(e) => set('expectedAltitude', e.target.value)} placeholder="e.g. 30,000 FT" />
+              </label>
+              <label className="portal-field">
+                <span>Motor class</span>
+                <input value={fields.motorClass ?? ''} onChange={(e) => set('motorClass', e.target.value)} placeholder="e.g. O" />
+              </label>
+              <label className="portal-field">
+                <span>Motor type</span>
+                <input value={fields.motorType ?? ''} onChange={(e) => set('motorType', e.target.value)} placeholder="e.g. Solid / APCP" />
+              </label>
+              <label className="portal-field">
+                <span>Length</span>
+                <input value={fields.length ?? ''} onChange={(e) => set('length', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>Diameter</span>
+                <input value={fields.diameter ?? ''} onChange={(e) => set('diameter', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>Weight</span>
+                <input value={fields.weight ?? ''} onChange={(e) => set('weight', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>Propellant mass</span>
+                <input value={fields.propellantMass ?? ''} onChange={(e) => set('propellantMass', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>Recovery system</span>
+                <input value={fields.recoverySystem ?? ''} onChange={(e) => set('recoverySystem', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>Avionics</span>
+                <input value={fields.avionics ?? ''} onChange={(e) => set('avionics', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>Payload</span>
+                <input value={fields.payload ?? ''} onChange={(e) => set('payload', e.target.value)} />
+              </label>
+              <label className="portal-field">
+                <span>Staging</span>
+                <input value={fields.staging ?? ''} onChange={(e) => set('staging', e.target.value)} />
+              </label>
+            </div>
+          </section>
+
+          <div className="portal-navrow">
+            <button className="portal-btn" onClick={() => setTab('team')}>
+              ← Back: Team info
+            </button>
+            <button className="portal-btn primary" onClick={() => setTab('review')}>
+              Next: Review &amp; submit →
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* ============================ REVIEW ============================ */}
+      {tab === 'review' && (
+        <>
+          <section className="portal-card">
+            <h2>Review &amp; submit</h2>
+            <ul className="portal-checklist">
+              <li className={fields.teamName?.trim() ? 'ok' : 'bad'}>
+                {fields.teamName?.trim() ? '✓' : '○'} Team name {fields.teamName ? `· ${fields.teamName}` : '(required)'}
+              </li>
+              <li className={hasSelfie ? 'ok' : 'bad'}>
+                {hasSelfie ? '✓' : '○'} Verification selfie with badge {hasSelfie ? '' : '(required)'}
+              </li>
+              <li className={ork ? 'ok' : 'bad'}>
+                {ork ? '✓' : '○'} OpenRocket file {ork ? `· ${ork.fileName}` : '(required)'}
+              </li>
+              <li className="ok">✓ {media.length} image{media.length === 1 ? '' : 's'} attached</li>
+            </ul>
+
+            <label className="portal-field">
+              <span>Anything else for the broadcast team?</span>
+              <textarea
+                value={fields.freeform ?? ''}
+                onChange={(e) => set('freeform', e.target.value)}
+                rows={4}
+                placeholder="Anything that doesn't fit the fields above"
+              />
+            </label>
+
+            <p className="portal-help">
+              By submitting you confirm this can be shown on the ROCKETS.watch broadcast after review. Once approved
+              you'll get an email with your <strong>team code</strong> to manage everything yourself.
+            </p>
+          </section>
+
+          <div className="portal-navrow">
+            <button className="portal-btn" onClick={() => setTab('rocket')}>
+              ← Back: Rocket info
+            </button>
+            <button className="portal-btn primary big" onClick={onSubmit}>
+              Submit for review
+            </button>
+          </div>
+        </>
+      )}
+    </main>
+  );
+}
+
+// ===========================================================================
+// MANAGE FLOW — code-gated. Team info | Rocket info | Team status.
+// ===========================================================================
+
+type ManageTab = 'team' | 'rocket' | 'status';
+
+function ManageFlow() {
+  const state = useEventState();
+  const [teamId, setTeamId] = useState<string | null>(null);
+  const [num, setNum] = useState('');
+  const [code, setCode] = useState('');
+  const [authErr, setAuthErr] = useState<string | null>(null);
+  const [tab, setTab] = useState<ManageTab>('status');
+
+  // live team — re-derived from state every render so edits/sync show through
+  const team = teamId ? state.teams.find((t) => t.id === teamId) ?? null : null;
+
+  const tryAuth = () => {
+    const t = TeamSelfService.authenticate(num, code);
+    if (!t) {
+      setAuthErr('That team number + code didn’t match. Check your approval email.');
+      return;
+    }
+    setAuthErr(null);
+    setTeamId(t.id);
+  };
+
+  if (!team) {
+    return (
+      <main className="portal-main">
+        <section className="portal-card portal-gate">
+          <h2>Manage your team</h2>
+          <p className="portal-help">
+            Enter your team number and the two-word <strong>team code</strong> from your approval email. With it you can
+            update your live status, pad, profile and photos any time.
+          </p>
+          <div className="portal-grid">
+            <label className="portal-field">
+              <span>Team number</span>
+              <input value={num} onChange={(e) => setNum(e.target.value)} placeholder="e.g. 142" />
+            </label>
+            <label className="portal-field">
+              <span>Team code</span>
+              <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. carrot-clock" />
+            </label>
+          </div>
+          {authErr && <p className="portal-orkerr">⚠ {authErr}</p>}
+          <button className="portal-btn primary" onClick={tryAuth}>
+            Unlock my team
+          </button>
+        </section>
+      </main>
+    );
+  }
+
+  const rocket = state.rockets.find((r) => r.teamId === team.id) ?? null;
+
+  return (
+    <main
+      className="portal-main"
+      style={
+        {
+          '--p-primary': team.primaryColor,
+          '--p-secondary': team.secondaryColor,
+          '--p-accent': team.accentColor,
+        } as CSSProperties
+      }
+    >
+      <div className="portal-banner ok">
+        <strong>{team.teamName}</strong> · #{team.teamNumber} — you're managing your live broadcast info.{' '}
+        <button className="portal-link" onClick={() => setTeamId(null)}>
+          Sign out
+        </button>
+      </div>
+
+      <nav className="portal-tabs">
+        <button className={tab === 'team' ? 'on' : ''} onClick={() => setTab('team')}>
+          Team info
+        </button>
+        <button className={tab === 'rocket' ? 'on' : ''} onClick={() => setTab('rocket')}>
+          Rocket info
+        </button>
+        <button className={tab === 'status' ? 'on' : ''} onClick={() => setTab('status')}>
+          Team status
+        </button>
+      </nav>
+
+      {tab === 'status' && <ManageStatus team={team} pads={state.pads} state={state} />}
+      {tab === 'team' && <ManageTeamInfo team={team} />}
+      {tab === 'rocket' && <ManageRocketInfo team={team} rocket={rocket} />}
+    </main>
+  );
+}
+
+// --- Team status (where are we at) ----------------------------------------
+
+const STATUS_STEPS: { key: TeamLaunchStatus; label: string; hint: string }[] = [
+  { key: 'queued', label: 'In queue', hint: 'Waiting in the launch lineup' },
+  { key: 'on_deck', label: 'On deck', hint: 'Next up — heading to the pad' },
+  { key: 'at_pad', label: 'At pad', hint: 'Set up on your assigned pad' },
+  { key: 'launched', label: 'Launched', hint: 'You flew!' },
+  { key: 'recovered', label: 'Recovered', hint: 'Rocket recovered safely' },
+];
+
+const PAD_GROUP_LABEL: Record<PadGroup, string> = { solid: 'Solids', hybrid: 'Hybrids', multistage: 'Multi-stage' };
+
+function ManageStatus({ team, pads, state }: { team: Team; pads: LaunchPad[]; state: ReturnType<typeof useEventState> }) {
+  const [padId, setPadId] = useState<string>('');
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const assignment = state.assignments.find((a) => a.teamId === team.id);
+  const currentPad = pads.find((p) => p.currentTeamId === team.id);
+  const flight = state.flights.find((f) => f.teamId === team.id);
+
+  // map current assignment status → which step we're on
+  const current: TeamLaunchStatus | null = useMemo(() => {
+    if (flight?.status === 'recovered') return 'recovered';
+    if (flight?.status === 'launched' || assignment?.status === 'launched') return 'launched';
+    if (assignment?.status === 'assigned_to_pad' || currentPad) return 'at_pad';
+    if (assignment?.status === 'on_deck') return 'on_deck';
+    if (assignment?.status === 'queued' || assignment?.status === 'waiting') return 'queued';
+    return null;
+  }, [assignment, currentPad, flight]);
+
+  const apply = (status: TeamLaunchStatus) => {
+    const r = TeamSelfService.setLaunchStatus(team.id, status, status === 'at_pad' ? padId || currentPad?.id : undefined);
+    setMsg(r.ok ? `Status updated — ${STATUS_STEPS.find((s) => s.key === status)?.label}.` : r.error ?? 'Could not update.');
+  };
+
+  const grouped = padsByGroup(pads);
+
+  return (
+    <>
+      <section className="portal-card">
+        <h2>Where are we at?</h2>
+        <p className="portal-help">Tap your current status. This is what announcers and the broadcast graphics show.</p>
+
+        <div className="portal-statusline">
+          {STATUS_STEPS.map((s, i) => (
+            <div key={s.key} className={`portal-step ${current === s.key ? 'on' : ''} ${stepReached(current, s.key) ? 'done' : ''}`}>
+              <span className="portal-step-dot">{i + 1}</span>
+              <span className="portal-step-label">{s.label}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="portal-statusbtns">
+          {STATUS_STEPS.map((s) => (
+            <button
+              key={s.key}
+              className={`portal-btn ${current === s.key ? 'primary' : ''}`}
+              onClick={() => apply(s.key)}
+              title={s.hint}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+        {msg && <p className="portal-savemsg">{msg}</p>}
+      </section>
+
+      <section className="portal-card">
+        <h2>Your pad</h2>
+        <p className="portal-help">
+          {currentPad ? (
+            <>You're assigned to <strong>{currentPad.displayName}</strong>.</>
+          ) : (
+            'Pick your pad, then set your status to “At pad”.'
+          )}
+        </p>
+        <div className="portal-padpick">
+          {(['solid', 'hybrid', 'multistage'] as PadGroup[]).map((g) => {
+            const banks = grouped[g];
+            if (!banks || Object.keys(banks).length === 0) return null;
+            return (
+              <div key={g} className="portal-padgroup">
+                <h3>{PAD_GROUP_LABEL[g]}</h3>
+                {Object.entries(banks).map(([bank, list]) => (
+                  <div key={bank} className="portal-padbank">
+                    {bank !== '—' && <span className="portal-padbank-label">Bank {bank}</span>}
+                    <div className="portal-padgrid">
+                      {list.map((p) => {
+                        const takenByOther = !!p.currentTeamId && p.currentTeamId !== team.id;
+                        const mine = p.currentTeamId === team.id;
+                        const sel = padId === p.id;
+                        return (
+                          <button
+                            key={p.id}
+                            className={`portal-pad ${mine ? 'mine' : ''} ${sel ? 'sel' : ''} ${takenByOther ? 'taken' : ''}`}
+                            disabled={takenByOther}
+                            onClick={() => setPadId(p.id)}
+                            title={takenByOther ? 'Taken' : p.displayName}
+                          >
+                            {p.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+        <button
+          className="portal-btn primary"
+          disabled={!padId && !currentPad}
+          onClick={() => apply('at_pad')}
+        >
+          {padId ? `Assign me to ${pads.find((p) => p.id === padId)?.label} & set “At pad”` : 'Confirm pad & set “At pad”'}
+        </button>
+      </section>
+    </>
+  );
+}
+
+function stepReached(current: TeamLaunchStatus | null, step: TeamLaunchStatus): boolean {
+  const order: TeamLaunchStatus[] = ['queued', 'on_deck', 'at_pad', 'launched', 'recovered'];
+  if (!current) return false;
+  return order.indexOf(step) < order.indexOf(current);
+}
+
+// --- Team info editor ------------------------------------------------------
+
+function ManageTeamInfo({ team }: { team: Team }) {
+  const [draft, setDraft] = useState<Partial<Team>>({});
+  const [saved, setSaved] = useState(false);
+  const v = <K extends keyof Team>(k: K): Team[K] => (k in draft ? (draft[k] as Team[K]) : team[k]);
+  const set = <K extends keyof Team>(k: K, val: Team[K]) => {
+    setDraft((d) => ({ ...d, [k]: val }));
+    setSaved(false);
+  };
+  const save = () => {
+    TeamSelfService.updateProfile(team.id, draft);
+    setDraft({});
+    setSaved(true);
+  };
+
+  return (
+    <>
+      <section className="portal-card">
+        <h2>Team info</h2>
+        <div className="portal-grid">
+          <label className="portal-field">
+            <span>Team name</span>
+            <input value={String(v('teamName') ?? '')} onChange={(e) => set('teamName', e.target.value)} />
+          </label>
+          <label className="portal-field">
+            <span>University / organisation</span>
+            <input value={String(v('universityName') ?? '')} onChange={(e) => set('universityName', e.target.value)} />
+          </label>
+          <label className="portal-field">
+            <span>City</span>
+            <input value={String(v('city') ?? '')} onChange={(e) => set('city', e.target.value)} />
+          </label>
+          <label className="portal-field">
+            <span>State / region</span>
+            <input value={String(v('state') ?? '')} onChange={(e) => set('state', e.target.value)} />
+          </label>
+          <label className="portal-field">
+            <span>Country</span>
+            <input value={String(v('country') ?? '')} onChange={(e) => set('country', e.target.value)} />
+          </label>
+          <label className="portal-field">
+            <span>Division</span>
+            <input value={String(v('division') ?? '')} onChange={(e) => set('division', e.target.value)} />
+          </label>
+        </div>
+        <label className="portal-field">
+          <span>Fun fact</span>
+          <input value={String(v('funFact') ?? '')} onChange={(e) => set('funFact', e.target.value)} />
+        </label>
+        <label className="portal-field">
+          <span>Team bio</span>
+          <textarea value={String(v('bio') ?? '')} onChange={(e) => set('bio', e.target.value)} rows={4} />
+        </label>
+        <div className="portal-colors">
+          {(
+            [
+              ['primaryColor', 'Primary'],
+              ['secondaryColor', 'Secondary'],
+              ['accentColor', 'Accent'],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} className="portal-color">
+              <span>{label}</span>
+              <span className="portal-swatch" style={{ background: String(v(key) ?? '#000') }} />
+              <input type="color" value={String(v(key) ?? '#000000')} onChange={(e) => set(key, e.target.value)} />
+            </label>
+          ))}
+        </div>
+        <div className="portal-navrow">
+          {saved && <span className="portal-savemsg">Saved ✓</span>}
+          <button className="portal-btn primary" disabled={Object.keys(draft).length === 0} onClick={save}>
+            Save team info
+          </button>
+        </div>
+      </section>
+
+      <ManagePhotos team={team} />
+    </>
+  );
+}
+
+// --- Rocket info editor ----------------------------------------------------
+
+function ManageRocketInfo({ team, rocket }: { team: Team; rocket: Rocket | null }) {
+  const [draft, setDraft] = useState<Partial<Rocket>>({});
+  const [saved, setSaved] = useState(false);
+  if (!rocket) {
+    return (
+      <section className="portal-card">
+        <h2>Rocket info</h2>
+        <p className="portal-help">No rocket record yet — submit your .ork through “Submit / claim a team” first.</p>
+      </section>
+    );
+  }
+  const v = <K extends keyof Rocket>(k: K): Rocket[K] => (k in draft ? (draft[k] as Rocket[K]) : rocket[k]);
+  const set = <K extends keyof Rocket>(k: K, val: Rocket[K]) => {
+    setDraft((d) => ({ ...d, [k]: val }));
+    setSaved(false);
+  };
+  const save = () => {
+    TeamSelfService.updateRocket(team.id, draft);
+    setDraft({});
+    setSaved(true);
+  };
+
+  return (
+    <section className="portal-card">
+      <h2>Rocket info</h2>
+      <p className="portal-help">Geometry &amp; flight sim come from your .ork. These descriptive fields are yours to edit.</p>
+      <div className="portal-grid">
+        <label className="portal-field">
+          <span>Rocket name</span>
+          <input value={String(v('rocketName') ?? '')} onChange={(e) => set('rocketName', e.target.value)} />
+        </label>
+        <label className="portal-field">
+          <span>Expected altitude</span>
+          <input value={String(v('expectedAltitude') ?? '')} onChange={(e) => set('expectedAltitude', e.target.value)} />
+        </label>
+        <label className="portal-field">
+          <span>Motor class</span>
+          <input value={String(v('motorClass') ?? '')} onChange={(e) => set('motorClass', e.target.value)} />
+        </label>
+        <label className="portal-field">
+          <span>Motor type</span>
+          <input value={String(v('motorType') ?? '')} onChange={(e) => set('motorType', e.target.value)} />
+        </label>
+        <label className="portal-field">
+          <span>Recovery system</span>
+          <input value={String(v('recoverySystem') ?? '')} onChange={(e) => set('recoverySystem', e.target.value)} />
+        </label>
+        <label className="portal-field">
+          <span>Avionics</span>
+          <input value={String(v('avionics') ?? '')} onChange={(e) => set('avionics', e.target.value)} />
+        </label>
+        <label className="portal-field">
+          <span>Payload</span>
+          <input value={String(v('payload') ?? '')} onChange={(e) => set('payload', e.target.value)} />
+        </label>
+        <label className="portal-field">
+          <span>Staging</span>
+          <input value={String(v('staging') ?? '')} onChange={(e) => set('staging', e.target.value)} />
+        </label>
+      </div>
+      <div className="portal-navrow">
+        {saved && <span className="portal-savemsg">Saved ✓</span>}
+        <button className="portal-btn primary" disabled={Object.keys(draft).length === 0} onClick={save}>
+          Save rocket info
+        </button>
+      </div>
+    </section>
+  );
+}
+
+// --- Photo uploads (self-service) ------------------------------------------
+
+function ManagePhotos({ team }: { team: Team }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  const upload = async (file: File | null, role: MediaType) => {
+    if (!file) return;
+    const m = await readMedia(file, role);
+    if (!m) return;
+    setBusy(true);
+    try {
+      await putFile(file, file.name, 'image'); // best-effort durable copy
+    } catch {
+      /* fall back to inline data URL */
+    }
+    TeamSelfService.addPhoto(team.id, { type: role, url: m.dataUrl, fileName: m.fileName, mimeType: m.mimeType, byteSize: m.byteSize });
+    setBusy(false);
+    setNote('Uploaded — pending review before broadcast.');
+  };
+
+  return (
+    <section className="portal-card">
+      <h2>Photos</h2>
+      <p className="portal-help">
+        Add or replace your team photo, rocket photo or logo. New images go live only after they're approved.
+      </p>
+      <div className="portal-uploads">
+        {(
+          [
+            ['team_photo', 'Team photo'],
+            ['rocket_photo', 'Rocket photo'],
+            ['logo', 'Logo'],
+          ] as const
+        ).map(([role, label]) => (
+          <div className="portal-upload" key={role}>
+            <span className="portal-upload-label">{label}</span>
+            <input type="file" accept="image/*" disabled={busy} onChange={(e) => void upload(e.target.files?.[0] ?? null, role)} />
+          </div>
+        ))}
+      </div>
+      {note && <p className="portal-savemsg">{note}</p>}
+    </section>
+  );
+}

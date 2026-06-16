@@ -1,0 +1,63 @@
+/* ================================================================== */
+/* Broadcast design tokens — the shared visual language for all        */
+/* graphics templates. Team presets override --team-* live.            */
+/* ================================================================== */
+
+:root {
+  /* team brand (overridden per-team at runtime) */
+  --team-primary: #ff2a00;
+  --team-secondary: #ffd166;
+  --team-accent: #00e5ff;
+  --glow-color: #00e5ff;
+  --key-color: #00ff00;
+
+  /* neutral HUD palette */
+  --ink: #f3f7ff;
+  --ink-dim: #aebbd4;
+  --ink-faint: #6f7d99;
+  --hud-line: rgba(120, 200, 255, 0.22);
+  --hud-line-strong: rgba(140, 215, 255, 0.5);
+
+  /* glass surfaces — layered, semi-transparent, broadcast-safe */
+  --panel-dark: rgba(8, 11, 20, 0.9);
+  --panel-mid: rgba(18, 24, 38, 0.82);
+  --panel-light: rgba(46, 58, 84, 0.66);
+  --panel-glass: rgba(14, 20, 34, 0.55);
+  --panel-stroke: rgba(150, 180, 230, 0.18);
+
+  /* depth */
+  --shadow-soft: 0 18px 48px rgba(0, 0, 0, 0.5);
+  --shadow-panel: 0 12px 40px rgba(0, 0, 0, 0.55);
+  --shadow-pop: 0 0 28px;
+
+  /* radii / rhythm */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 16px;
+
+  /* typography */
+  --font-display: 'Archivo Black', Impact, Haettenschweiler, 'Arial Narrow Bold',
+    'Liberation Sans Narrow', sans-serif;
+  --font-tech: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow',
+    'Liberation Sans Narrow', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', 'Roboto Mono', ui-monospace, monospace;
+}
+
+/* gradient helpers reused across templates */
+.tx-metal {
+  background: linear-gradient(180deg, #ffffff 24%, #c7d3e6 58%, #8fa3c0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.45))
+    drop-shadow(0 0 26px color-mix(in srgb, var(--glow-color) 36%, transparent));
+}
+
+.tx-accent {
+  background: linear-gradient(180deg, #fff 18%, var(--team-secondary) 62%, color-mix(in srgb, var(--team-secondary) 50%, #3a2a00) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.5))
+    drop-shadow(0 0 30px color-mix(in srgb, var(--glow-color) 45%, transparent));
+}

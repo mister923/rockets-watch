@@ -1,0 +1,38 @@
+{
+  // Single Cloudflare Worker: serves the built SPA (static assets) AND the API
+  // + WebSocket cue relay (Durable Object), backed by D1 (event DB + uploaded
+  // .ork files/images). See docs/DEPLOY_CLOUDFLARE.md.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rocket-broadcast-graphics",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [{ "pattern": "app.rockets.watch", "custom_domain": true }],
+
+  // Built SPA. not_found_handling=single-page-application serves index.html for
+  // client routes (/controller, /overlay, …); the Worker intercepts /api + /cues.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+
+  "observability": { "enabled": true },
+
+  // Event database. Create with: wrangler d1 create rocket-broadcast
+  // then paste the returned database_id here.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rocket-broadcast",
+      "database_id": "ae360975-aa6f-454c-bb9e-77813c6f82e5",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Cue-relay WebSocket fan-out.
+  "durable_objects": { "bindings": [{ "name": "RELAY", "class_name": "CueRelay" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CueRelay"] }]
+}

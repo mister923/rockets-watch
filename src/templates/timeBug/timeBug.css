@@ -1,0 +1,68 @@
+/* World-clock time bug — sweeps Local → PT → UTC → cities around the globe. */
+
+.tb {
+  position: absolute;
+  bottom: 56px;
+  right: 72px;
+}
+.tb--left { right: auto; left: 72px; }
+.tb--top-right { bottom: auto; top: 56px; right: 72px; }
+.tb--top-left { bottom: auto; top: 56px; right: auto; left: 72px; }
+
+.tb__panel {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 26px 16px 18px;
+  background: linear-gradient(110deg, var(--panel-dark) 0%, var(--panel-mid) 100%);
+  border: 1px solid var(--panel-stroke);
+  border-radius: 12px;
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 22px 100%);
+}
+.tb__panel::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 6px;
+  background: linear-gradient(180deg, var(--team-accent), var(--team-primary));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--team-accent) 60%, transparent);
+}
+
+.tb__globe {
+  font-size: 40px;
+  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--team-accent) 55%, transparent));
+  animation: tb-spin 18s linear infinite;
+}
+@keyframes tb-spin { to { transform: rotate(360deg); } }
+
+.tb__body { position: relative; min-width: 230px; }
+.tb__label {
+  position: relative;
+  display: inline-block;
+  font-family: var(--font-tech);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: var(--team-accent);
+  overflow: hidden;
+}
+.tb__time {
+  font-family: var(--font-mono);
+  font-size: 52px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 2px;
+  color: #fff;
+  text-shadow: 0 0 24px color-mix(in srgb, var(--glow-color) 35%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.tb__sub {
+  font-family: var(--font-tech);
+  font-size: 15px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}

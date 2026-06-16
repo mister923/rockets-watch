@@ -1,0 +1,93 @@
+/* ------------------------------------------------------------------ */
+/* Overlay viewport + 1920x1080 stage scaling + background key modes  */
+/* ------------------------------------------------------------------ */
+
+.overlay-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+/* background / chroma modes (real alpha first, chroma fallback second) */
+.overlay-viewport[data-bg='transparent'] {
+  background: transparent;
+}
+.overlay-viewport[data-bg='chroma-green'] {
+  background: var(--key-color, #00ff00);
+}
+.overlay-viewport[data-bg='chroma-magenta'] {
+  background: #ff00ff;
+}
+.overlay-viewport[data-bg='dev-dark'] {
+  background: radial-gradient(120% 120% at 50% 20%, #1a2030 0%, #0a0d14 70%);
+}
+.overlay-viewport[data-bg='dev-gradient'] {
+  background: linear-gradient(160deg, #101725 0%, #1d2a45 45%, #0c1018 100%);
+}
+
+.overlay-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: center center;
+  background: transparent;
+}
+
+.overlay-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.panels-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* ---- safe-area guides (toggled from control) ---- */
+.safe-guides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+}
+
+.safe-area {
+  position: absolute;
+  border: 1px dashed rgba(120, 220, 255, 0.7);
+}
+
+.safe-action {
+  inset: 3.5%;
+}
+
+.safe-title {
+  inset: 7%;
+  border-color: rgba(255, 200, 80, 0.7);
+}
+
+.safe-center-v {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(120, 220, 255, 0.35);
+}
+
+.safe-center-h {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(120, 220, 255, 0.35);
+}

@@ -1,0 +1,211 @@
+/* Division Leaderboard — Olympic-style rankings board with a strong header band,
+   medal accents for the podium, and a highlighted metric column. Reads cleanly
+   over footage; rows cascade in and the hot metric counts up. */
+
+.lb {
+  position: absolute;
+  inset: 0;
+  padding: 60px 104px 70px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--ink);
+  --col-rank: 130px;
+  --col-team: 1.3fr;
+  --col-uni: 1.1fr;
+  --col-exp: 220px;
+  --col-ach: 280px;
+  --col-last: 180px;
+}
+
+/* ---- strong header band ---- */
+.lb__header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 40px;
+  overflow: hidden;
+  flex: 0 0 auto;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 36px) 100%, 0 100%);
+}
+.lb__band {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  transform-origin: left;
+  background: linear-gradient(115deg, var(--team-primary) 0%, color-mix(in srgb, var(--team-primary) 50%, #060a14) 70%);
+  border-bottom: 3px solid var(--team-accent);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.5);
+}
+.lb__band::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 14px);
+  opacity: 0.5;
+}
+.lb__title {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  overflow: hidden;
+}
+.lb__title-kicker {
+  font-family: var(--font-tech);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 7px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.78);
+}
+.lb__title-main {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 68px;
+  line-height: 0.9;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 0 30px color-mix(in srgb, var(--team-accent) 45%, transparent), 0 3px 0 rgba(0, 0, 0, 0.4);
+}
+.lb__title-sweep { z-index: 4; }
+.lb__division {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.lb__division-metric {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 30px;
+  text-transform: uppercase;
+  color: var(--team-secondary);
+}
+.lb__division-rank {
+  font-family: var(--font-tech);
+  font-size: 16px;
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* ---- column heads ---- */
+.lb__col-heads,
+.lb__row {
+  display: grid;
+  grid-template-columns: var(--col-rank) var(--col-team) var(--col-uni) var(--col-exp) var(--col-ach) var(--col-last);
+  align-items: center;
+  gap: 20px;
+}
+.lb__col-heads {
+  padding: 4px 28px;
+  flex: 0 0 auto;
+}
+.lb__col-head {
+  font-family: var(--font-tech);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.lb__col-head--exp,
+.lb__col-head--ach,
+.lb__col-head--last { text-align: right; }
+.lb__col-head.is-hot { color: var(--team-secondary); }
+
+/* ---- rows ---- */
+.lb__rows { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.lb__row {
+  padding: 14px 28px;
+  border-radius: 8px;
+  background: linear-gradient(100deg, var(--panel-mid) 0%, color-mix(in srgb, var(--panel-mid) 40%, transparent) 100%);
+  border-left: 4px solid color-mix(in srgb, var(--row-color, var(--team-accent)) 80%, transparent);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+}
+
+/* rank chip */
+.lb__rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 38px;
+  line-height: 1;
+  color: var(--ink-dim);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--panel-stroke);
+}
+.lb__rank--medal {
+  color: #0a0e16;
+  border: none;
+  text-shadow: none;
+}
+.lb__row--gold .lb__rank--medal { background: linear-gradient(160deg, #ffe07a, #ffd34d 45%, #c79324); box-shadow: 0 0 26px rgba(255, 211, 77, 0.6); }
+.lb__row--silver .lb__rank--medal { background: linear-gradient(160deg, #f1f4f9, #cdd6e2 45%, #9aa6b8); box-shadow: 0 0 22px rgba(205, 214, 226, 0.5); }
+.lb__row--bronze .lb__rank--medal { background: linear-gradient(160deg, #f0b87a, #d9913f 45%, #a8682a); box-shadow: 0 0 22px rgba(217, 145, 63, 0.5); }
+.lb__row--gold { border-left-color: #ffd34d; }
+.lb__row--silver { border-left-color: #cdd6e2; }
+.lb__row--bronze { border-left-color: #d9913f; }
+
+/* team */
+.lb__team { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.lb__team-name {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 32px;
+  text-transform: uppercase;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lb__team-num { font-family: var(--font-mono); font-size: 17px; color: var(--team-accent); letter-spacing: 1px; }
+
+.lb__uni {
+  font-family: var(--font-tech);
+  font-size: 21px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* numeric columns */
+.lb__exp,
+.lb__ach,
+.lb__last {
+  font-family: var(--font-tech);
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+.lb__exp { font-size: 24px; color: var(--ink-dim); }
+.lb__ach { font-size: 24px; color: var(--ink); }
+.lb__last { font-size: 26px; color: var(--ink); font-family: var(--font-mono); }
+
+/* highlighted (hot) metric column — big, accent, glowing */
+.lb__ach.is-hot,
+.lb__last.is-hot {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 40px;
+  color: var(--team-secondary);
+  text-shadow: 0 0 24px color-mix(in srgb, var(--team-accent) 40%, transparent);
+}
+.lb__metric-num { font: inherit; color: inherit; }
+
+/* ---- variant tints ---- */
+.lb--score .lb__division-metric { color: var(--team-accent); }

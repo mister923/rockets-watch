@@ -1,0 +1,17 @@
+{
+  "name": "companion-module-rocket-broadcast",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/main.js",
+  "description": "Bitfocus Companion module for the Rocket Broadcast Graphics package",
+  "license": "MIT",
+  "scripts": {
+    "test": "node test/definitions.mjs",
+    "test:unit": "node test/definitions.mjs",
+    "test:integration": "node test/integration.mjs"
+  },
+  "dependencies": {
+    "@companion-module/base": "^1.11.0",
+    "ws": "^8.18.0"
+  }
+}

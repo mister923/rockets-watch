@@ -1,0 +1,218 @@
+/* ------------------------------------------------------------------ */
+/* Field Voice — push-to-talk appliance for pad operators on phones.  */
+/* One giant button. High contrast. One-handed. Eyes-off operation.   */
+/* ------------------------------------------------------------------ */
+
+.fv-page {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: #05070c;
+  color: #e8ecf4;
+  font-family: var(--font-tech);
+  /* Stop double-tap zoom / text selection / callout menus on the whole UI. */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+
+/* --- top strip: operator id + outbox indicator ------------------- */
+.fv-topbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 12px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #8a97ad;
+  border-bottom: 1px solid #131a26;
+}
+
+.fv-op {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fv-op strong {
+  color: #cdd6e6;
+}
+
+.fv-queue {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fv-queue.has-pending {
+  color: #ffd166;
+}
+
+/* --- big state word ---------------------------------------------- */
+.fv-state {
+  flex: 0 0 auto;
+  text-align: center;
+  padding: 16px 12px 4px;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 9vw, 56px);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  line-height: 1.05;
+}
+
+.fv-substate {
+  flex: 0 0 auto;
+  text-align: center;
+  min-height: 18px;
+  padding-bottom: 8px;
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: #8a97ad;
+}
+
+/* state-specific colors for the big word */
+.fv-state.state-ready { color: #6fd3ff; }
+.fv-state.state-recording { color: #ff4d4d; }
+.fv-state.state-saving,
+.fv-state.state-uploading { color: #ffd166; }
+.fv-state.state-sent { color: #5dff9b; }
+.fv-state.state-queued { color: #ffb347; }
+.fv-state.state-error { color: #ff4d4d; }
+.fv-state.state-mic_blocked { color: #ff7b7b; }
+.fv-state.state-loading { color: #8a97ad; }
+
+/* --- the one giant button ---------------------------------------- */
+.fv-talk-wrap {
+  flex: 1 1 auto;
+  display: flex;
+  padding: 14px;
+  min-height: 0;
+}
+
+.fv-talk {
+  flex: 1 1 auto;
+  width: 100%;
+  border: 4px solid #233044;
+  border-radius: 28px;
+  background: radial-gradient(circle at 50% 38%, #1b2740, #0a1018);
+  color: #e8ecf4;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 11vw, 64px);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  cursor: pointer;
+  /* essential for reliable PTT on touch */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.05s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.fv-talk:active,
+.fv-talk.is-recording {
+  background: radial-gradient(circle at 50% 38%, #ff2a2a, #7a0000);
+  border-color: #ff6b6b;
+  transform: scale(0.985);
+}
+
+.fv-talk:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.fv-talk-hint {
+  display: block;
+  margin-top: 14px;
+  font-family: var(--font-tech);
+  font-size: 14px;
+  letter-spacing: 1px;
+  color: #9fb0c8;
+}
+
+.fv-talk.is-recording .fv-talk-hint {
+  color: #ffe0e0;
+}
+
+/* --- footer hint ------------------------------------------------- */
+.fv-footer {
+  flex: 0 0 auto;
+  text-align: center;
+  padding: 8px 14px 14px;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  color: #57647b;
+}
+
+/* ---- role picker ---- */
+.fv-rolepick {
+  justify-content: flex-start;
+  padding: 28px 18px 40px;
+  gap: 8px;
+  overflow-y: auto;
+}
+.fv-rolepick-title { margin: 8px 0 2px; font-size: 26px; }
+.fv-rolepick-sub { margin: 0 0 18px; color: #9fb0c8; font-size: 15px; text-align: center; }
+.fv-roles { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 460px; }
+.fv-role {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid #2c3a52;
+  background: #141c28;
+  color: #eaf2ff;
+  cursor: pointer;
+}
+.fv-role:active { background: #1b2738; }
+.fv-role-label { font-size: 18px; font-weight: 800; }
+.fv-role-blurb { font-size: 14px; color: #aebdd4; line-height: 1.4; }
+.fv-role-eg { font-size: 13px; color: #7fd0ff; font-style: italic; }
+
+/* ---- role bar (on the talk screen) ---- */
+.fv-rolebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 16px;
+  border: none;
+  border-bottom: 1px solid #243246;
+  background: #101822;
+  color: #eaf2ff;
+  cursor: pointer;
+  font: inherit;
+}
+.fv-rolebar-label { font-weight: 800; letter-spacing: 0.3px; }
+.fv-rolebar-change { font-size: 12px; color: #7fd0ff; text-transform: uppercase; letter-spacing: 1px; }
+
+/* ---- server interpretation echo ---- */
+.fv-echo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 16px 0;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #101822;
+  border: 1px solid #243246;
+}
+.fv-echo-action { font-size: 18px; font-weight: 800; color: #eaf2ff; text-align: center; }
+.fv-echo-decision { font-size: 14px; font-weight: 700; letter-spacing: 0.5px; }
+.fv-echo.decision-auto_commit { border-color: #2f7a52; }
+.fv-echo.decision-auto_commit .fv-echo-decision { color: #7ee2b8; }
+.fv-echo.decision-partial { border-color: #8a7a1e; }
+.fv-echo.decision-partial .fv-echo-decision { color: #f0e08a; }
+.fv-echo.decision-needs_review { border-color: #8a7a1e; }
+.fv-echo.decision-needs_review .fv-echo-decision { color: #f0e08a; }
+.fv-echo.decision-rejected { border-color: #8a3030; }
+.fv-echo.decision-rejected .fv-echo-decision { color: #ffb0b0; }

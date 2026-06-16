@@ -1,0 +1,834 @@
+/* ================================================================== */
+/* Spectator Dashboard — public, mobile-first, responsive web UI.      */
+/* Dark to match the broadcast world, but its own clean design system. */
+/* This page scrolls (the global #root sets overflow:hidden), so the   */
+/* root container restores scrolling + a real document height.         */
+/* ================================================================== */
+
+.spectator-page {
+  /* local palette (independent of the broadcast --team-* runtime vars) */
+  --sp-bg: #0a0d14;
+  --sp-bg-2: #0f1421;
+  --sp-surface: #141b2b;
+  --sp-surface-2: #1b2336;
+  --sp-stroke: rgba(140, 170, 220, 0.14);
+  --sp-stroke-strong: rgba(150, 200, 255, 0.32);
+  --sp-ink: #eef3fb;
+  --sp-ink-dim: #9fadc8;
+  --sp-ink-faint: #66758f;
+
+  --sp-go: #2ee07a;
+  --sp-hold: #ffba3a;
+  --sp-launched: #ff4d4d;
+  --sp-recovered: #2bd9c4;
+  --sp-accent: #4ea8ff;
+
+  --sp-r: 14px;
+  --sp-r-sm: 9px;
+  --sp-gap: 16px;
+  --sp-max: 1180px;
+
+  --sp-display: 'Archivo Black', Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;
+  --sp-text: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background:
+    radial-gradient(1200px 600px at 80% -10%, rgba(78, 168, 255, 0.1), transparent 60%),
+    radial-gradient(900px 500px at -10% 0%, rgba(43, 217, 196, 0.08), transparent 55%),
+    var(--sp-bg);
+  color: var(--sp-ink);
+  font-family: var(--sp-text);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.spectator-page *,
+.spectator-page *::before,
+.spectator-page *::after {
+  box-sizing: border-box;
+}
+
+/* ---------------------------------------------------------------- */
+/* Header                                                            */
+/* ---------------------------------------------------------------- */
+
+.sp-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: linear-gradient(180deg, rgba(10, 13, 20, 0.97), rgba(10, 13, 20, 0.82));
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--sp-stroke);
+}
+
+.sp-header-inner {
+  max-width: var(--sp-max);
+  margin: 0 auto;
+  padding: 14px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+}
+
+.sp-event-name {
+  margin: 0;
+  font-family: var(--sp-display);
+  font-size: clamp(20px, 5vw, 34px);
+  letter-spacing: 0.5px;
+  line-height: 1.02;
+  text-transform: uppercase;
+}
+
+.sp-event-sub {
+  margin: 3px 0 0;
+  color: var(--sp-ink-dim);
+  font-size: 13px;
+  letter-spacing: 0.3px;
+}
+
+.sp-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sp-range-label {
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  color: var(--sp-ink-faint);
+}
+
+.sp-range-msg {
+  font-size: 12px;
+  color: var(--sp-ink-dim);
+  max-width: 220px;
+}
+
+/* ---------------------------------------------------------------- */
+/* Layout shell                                                     */
+/* ---------------------------------------------------------------- */
+
+.sp-main {
+  max-width: var(--sp-max);
+  margin: 0 auto;
+  padding: 22px 18px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+
+.sp-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--sp-stroke);
+}
+
+.sp-section-head h2 {
+  margin: 0;
+  font-family: var(--sp-display);
+  font-size: clamp(17px, 3.4vw, 23px);
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.sp-count {
+  font-size: 12px;
+  letter-spacing: 0.6px;
+  color: var(--sp-ink-faint);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sp-empty {
+  margin: 0;
+  padding: 22px 16px;
+  color: var(--sp-ink-dim);
+  text-align: center;
+  background: var(--sp-surface);
+  border: 1px dashed var(--sp-stroke);
+  border-radius: var(--sp-r);
+  list-style: none;
+}
+
+/* ---------------------------------------------------------------- */
+/* Status chips                                                     */
+/* ---------------------------------------------------------------- */
+
+.sp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--sp-tone, var(--sp-accent)) 45%, transparent);
+  background: color-mix(in srgb, var(--sp-tone, var(--sp-accent)) 16%, transparent);
+  color: color-mix(in srgb, var(--sp-tone, var(--sp-accent)) 78%, white);
+}
+
+.sp-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sp-tone, var(--sp-accent));
+  box-shadow: 0 0 8px var(--sp-tone, var(--sp-accent));
+}
+
+.sp-tone-go {
+  --sp-tone: var(--sp-go);
+}
+.sp-tone-hold {
+  --sp-tone: var(--sp-hold);
+}
+.sp-tone-launched {
+  --sp-tone: var(--sp-launched);
+}
+.sp-tone-recovered {
+  --sp-tone: var(--sp-recovered);
+}
+.sp-tone-neutral {
+  --sp-tone: var(--sp-accent);
+}
+
+/* Live pulse on the range chip dot in the header */
+.sp-range .sp-chip-dot {
+  animation: sp-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes sp-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.78);
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Shared bits                                                      */
+/* ---------------------------------------------------------------- */
+
+.sp-card {
+  background: linear-gradient(180deg, var(--sp-surface-2), var(--sp-surface));
+  border: 1px solid var(--sp-stroke);
+  border-radius: var(--sp-r);
+  padding: 16px;
+}
+
+.sp-team-no {
+  font-family: var(--sp-display);
+  color: var(--sp-accent);
+  font-size: 13px;
+  letter-spacing: 0.5px;
+}
+
+.sp-team-name {
+  margin: 8px 0 2px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.sp-team-name-sm {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.sp-uni {
+  margin: 0;
+  color: var(--sp-ink-dim);
+  font-size: 13.5px;
+}
+
+.sp-uni-sm {
+  margin: 2px 0 0;
+  color: var(--sp-ink-dim);
+  font-size: 12.5px;
+}
+
+.sp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sp-stat-label {
+  text-transform: uppercase;
+  font-size: 10.5px;
+  letter-spacing: 1px;
+  color: var(--sp-ink-faint);
+}
+
+.sp-stat-value {
+  font-family: var(--sp-display);
+  font-size: 15px;
+  letter-spacing: 0.3px;
+}
+
+/* Avatars */
+.sp-avatar {
+  flex: none;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--sp-surface-2);
+  border: 1px solid var(--sp-stroke);
+}
+
+.sp-avatar-sm {
+  width: 46px;
+  height: 46px;
+}
+
+.sp-avatar-lg {
+  width: 96px;
+  height: 96px;
+  border-radius: 16px;
+}
+
+.sp-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--sp-display);
+  color: var(--sp-ink);
+  background: linear-gradient(135deg, rgba(78, 168, 255, 0.35), rgba(43, 217, 196, 0.25));
+}
+
+.sp-avatar-sm.sp-avatar-fallback {
+  font-size: 16px;
+}
+.sp-avatar-lg.sp-avatar-fallback {
+  font-size: 30px;
+}
+
+/* ---------------------------------------------------------------- */
+/* Section 1 — Up Next                                              */
+/* ---------------------------------------------------------------- */
+
+.sp-upnext-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--sp-gap);
+}
+
+.sp-upnext-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  animation: sp-rise 0.4s ease both;
+}
+
+@keyframes sp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sp-upnext-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sp-queue-pos {
+  font-size: 11px;
+  letter-spacing: 0.6px;
+  color: var(--sp-ink-faint);
+  text-transform: uppercase;
+}
+
+.sp-ondeck {
+  border-color: var(--sp-stroke-strong);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--sp-go) 35%, transparent),
+    0 10px 30px rgba(46, 224, 122, 0.12);
+  background: linear-gradient(180deg, rgba(46, 224, 122, 0.1), var(--sp-surface));
+}
+
+.sp-ondeck-tag {
+  font-family: var(--sp-display);
+  font-size: 10.5px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #06160d;
+  background: var(--sp-go);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.sp-upnext-meta {
+  display: flex;
+  gap: 24px;
+  margin: 10px 0 12px;
+}
+
+/* ---------------------------------------------------------------- */
+/* Section 2 — Launched leaderboard                                 */
+/* ---------------------------------------------------------------- */
+
+.sp-board {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sp-board-row {
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  grid-template-areas:
+    'rank team'
+    'rank alts'
+    'rank badges';
+  align-items: center;
+  gap: 6px 12px;
+  background: linear-gradient(180deg, var(--sp-surface-2), var(--sp-surface));
+  border: 1px solid var(--sp-stroke);
+  border-radius: var(--sp-r);
+  padding: 14px 16px;
+}
+
+.sp-rank {
+  grid-area: rank;
+  align-self: start;
+  font-family: var(--sp-display);
+  font-size: 22px;
+  color: var(--sp-ink-faint);
+  text-align: center;
+}
+
+.sp-board-team {
+  grid-area: team;
+}
+
+.sp-board-name-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sp-board-alts {
+  grid-area: alts;
+  display: flex;
+  gap: 22px;
+}
+
+.sp-alt-big {
+  font-size: 18px;
+}
+
+.sp-stat-actual .sp-stat-value {
+  color: var(--sp-recovered);
+}
+
+.sp-board-badges {
+  grid-area: badges;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sp-podium .sp-rank {
+  color: var(--sp-ink);
+}
+.sp-podium-1 {
+  border-color: color-mix(in srgb, #ffd166 55%, transparent);
+}
+.sp-podium-1 .sp-rank {
+  color: #ffd166;
+}
+.sp-podium-2 .sp-rank {
+  color: #d6deea;
+}
+.sp-podium-3 .sp-rank {
+  color: #e0a06a;
+}
+
+/* ---------------------------------------------------------------- */
+/* Section 3 — Teams directory                                      */
+/* ---------------------------------------------------------------- */
+
+.sp-teams-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.sp-search {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: var(--sp-r-sm);
+  border: 1px solid var(--sp-stroke);
+  background: var(--sp-surface);
+  color: var(--sp-ink);
+  font: inherit;
+}
+
+.sp-search::placeholder {
+  color: var(--sp-ink-faint);
+}
+
+.sp-search:focus-visible {
+  outline: none;
+  border-color: var(--sp-stroke-strong);
+  box-shadow: 0 0 0 3px rgba(78, 168, 255, 0.18);
+}
+
+.sp-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sp-filter {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--sp-stroke);
+  background: var(--sp-surface);
+  color: var(--sp-ink-dim);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.sp-filter:hover {
+  color: var(--sp-ink);
+  border-color: var(--sp-stroke-strong);
+}
+
+.sp-filter-on {
+  background: color-mix(in srgb, var(--sp-accent) 22%, transparent);
+  border-color: color-mix(in srgb, var(--sp-accent) 55%, transparent);
+  color: #fff;
+}
+
+.sp-teams-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--sp-gap);
+}
+
+.sp-team-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sp-team-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: var(--sp-r-sm);
+  border: 1px solid var(--sp-stroke);
+  background: var(--sp-surface);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.12s, background 0.15s;
+}
+
+.sp-team-row:hover {
+  border-color: var(--sp-stroke-strong);
+  transform: translateX(2px);
+}
+
+.sp-team-row-on {
+  border-color: var(--sp-stroke-strong);
+  background: color-mix(in srgb, var(--sp-accent) 12%, var(--sp-surface));
+}
+
+.sp-team-row-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.sp-team-row-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sp-team-row-line .sp-team-name-sm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-division-tag {
+  display: inline-block;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--sp-recovered);
+  background: color-mix(in srgb, var(--sp-recovered) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sp-recovered) 40%, transparent);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.sp-division-mini {
+  flex: none;
+  align-self: center;
+}
+
+/* Detail panel */
+.sp-detail-panel {
+  min-width: 0;
+}
+
+.sp-back {
+  display: none; /* shown only on mobile when a team is open */
+  margin-bottom: 12px;
+  padding: 9px 14px;
+  border-radius: var(--sp-r-sm);
+  border: 1px solid var(--sp-stroke);
+  background: var(--sp-surface);
+  color: var(--sp-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.sp-detail {
+  background: linear-gradient(180deg, var(--sp-surface-2), var(--sp-surface));
+  border: 1px solid var(--sp-stroke);
+  border-radius: var(--sp-r);
+  padding: 18px;
+}
+
+.sp-detail-hint {
+  background: var(--sp-surface);
+}
+
+.sp-detail-hero {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.sp-detail-headings {
+  min-width: 0;
+}
+
+.sp-detail-name {
+  margin: 4px 0 2px;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.sp-detail-loc {
+  margin: 4px 0 0;
+  color: var(--sp-ink-faint);
+  font-size: 12.5px;
+}
+
+.sp-detail-headings .sp-division-tag {
+  margin-top: 8px;
+}
+
+.sp-detail-block {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--sp-stroke);
+}
+
+.sp-detail-sub {
+  margin: 0 0 10px;
+  font-family: var(--sp-display);
+  font-size: 13px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--sp-ink-dim);
+}
+
+.sp-rocket-stats {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+
+.sp-rocket-stat dt {
+  font-size: 10.5px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--sp-ink-faint);
+}
+
+.sp-rocket-stat dd {
+  margin: 3px 0 0;
+  font-family: var(--sp-display);
+  font-size: 15px;
+}
+
+.sp-funfact p {
+  margin: 0;
+  font-size: 15px;
+  font-style: italic;
+  color: var(--sp-ink);
+}
+
+.sp-bio {
+  margin: 0;
+  color: var(--sp-ink-dim);
+  line-height: 1.55;
+}
+
+.sp-members {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.sp-members li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--sp-bg-2);
+  border: 1px solid var(--sp-stroke);
+  border-radius: var(--sp-r-sm);
+  padding: 8px 10px;
+}
+
+.sp-member-name {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.sp-member-role {
+  font-size: 12px;
+  color: var(--sp-ink-faint);
+}
+
+/* ---------------------------------------------------------------- */
+/* Footer                                                           */
+/* ---------------------------------------------------------------- */
+
+.sp-footer {
+  max-width: var(--sp-max);
+  margin: 0 auto;
+  padding: 24px 18px 36px;
+  text-align: center;
+  color: var(--sp-ink-faint);
+  font-size: 12px;
+  letter-spacing: 0.4px;
+}
+
+/* ================================================================== */
+/* Tablet / desktop                                                   */
+/* ================================================================== */
+
+@media (min-width: 720px) {
+  .sp-upnext-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .sp-board-row {
+    grid-template-columns: 52px 1.6fr 2fr auto;
+    grid-template-areas: 'rank team alts badges';
+    align-items: center;
+  }
+
+  .sp-rank {
+    align-self: center;
+    font-size: 28px;
+  }
+
+  .sp-board-badges {
+    justify-content: flex-end;
+  }
+}
+
+@media (min-width: 980px) {
+  .sp-upnext-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  /* Master/detail: list on the left, sticky detail on the right. */
+  .sp-teams-layout {
+    grid-template-columns: minmax(280px, 360px) 1fr;
+    align-items: start;
+  }
+
+  .sp-team-list {
+    max-height: 70vh;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+
+  .sp-detail-panel {
+    position: sticky;
+    top: 96px;
+  }
+
+  /* Back button is a mobile-only affordance. */
+  .sp-back {
+    display: none !important;
+  }
+}
+
+/* ================================================================== */
+/* Mobile master/detail: when a team is selected, show only detail.   */
+/* ================================================================== */
+
+@media (max-width: 979px) {
+  .sp-teams-layout.sp-detail-open .sp-team-list {
+    display: none;
+  }
+
+  .sp-detail-open .sp-back {
+    display: inline-block;
+  }
+
+  /* No selection on mobile → hide the empty detail placeholder. */
+  .sp-teams-layout:not(.sp-detail-open) .sp-detail-panel {
+    display: none;
+  }
+}
+
+/* Respect reduced-motion preferences. */
+@media (prefers-reduced-motion: reduce) {
+  .spectator-page * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

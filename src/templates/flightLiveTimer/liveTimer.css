@@ -1,0 +1,222 @@
+/* Live Flight Timer + Events — SpaceX-stream-style MET clock, live altitude /
+   velocity readouts, an altitude tape filling toward apogee, and an event strip
+   that lights up the current event. Readable over footage; lower-third default,
+   with banner + bug layouts. */
+
+.flt {
+  position: absolute;
+  inset: 0;
+  color: var(--ink);
+  font-family: var(--font-tech);
+  pointer-events: none;
+}
+
+/* full-frame white impact flash on each event */
+.flt__flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  z-index: 30;
+}
+
+/* ---- the bar ---- */
+.flt__bar {
+  position: absolute;
+  display: flex;
+  align-items: stretch;
+  gap: 28px;
+  padding: 18px 30px 18px 34px;
+  border-radius: 14px;
+  background: linear-gradient(120deg, var(--panel-dark) 0%, var(--panel-mid) 100%);
+  border: 1px solid var(--panel-stroke);
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+}
+.flt__bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 6px);
+  opacity: 0.5;
+}
+
+/* team-colour leading edge */
+.flt__edge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  background: linear-gradient(180deg, var(--team-primary), var(--team-accent));
+  box-shadow: 0 0 24px 2px color-mix(in srgb, var(--team-accent) 60%, transparent);
+}
+
+/* ---- layout placements ---- */
+.flt--lower-third .flt__bar { left: 5%; right: 5%; bottom: 7%; }
+.flt--banner .flt__bar { left: 0; right: 0; top: 0; border-radius: 0; }
+.flt--banner .flt__edge { width: 100%; height: 6px; bottom: 0; top: auto; background: linear-gradient(90deg, var(--team-primary), var(--team-secondary) 50%, var(--team-accent)); }
+.flt--bug .flt__bar { left: auto; right: 4%; top: 6%; flex-direction: column; gap: 14px; padding: 18px 22px; max-width: 320px; }
+.flt--bug .flt__tape { display: none; }
+.flt--bug .flt__readouts { gap: 18px; }
+
+/* ---- lead block: identity + MET ---- */
+.flt__lead {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+  z-index: 2;
+  min-width: 280px;
+}
+.flt__kicker { margin-bottom: 8px; }
+.flt__met {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 58px;
+  line-height: 0.95;
+  letter-spacing: 2px;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--team-accent) 45%, transparent);
+}
+.flt__team {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--team-secondary);
+}
+
+/* divider between blocks */
+.flt__readouts,
+.flt__events {
+  position: relative;
+  z-index: 2;
+}
+.flt__readouts {
+  display: flex;
+  gap: 30px;
+  align-items: center;
+  padding-left: 28px;
+  border-left: 1px solid var(--panel-stroke);
+}
+.flt__readout { display: flex; flex-direction: column; justify-content: center; }
+.flt__readout-label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.flt__readout-row { display: flex; align-items: baseline; gap: 6px; }
+.flt__readout-val {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 40px;
+  line-height: 1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.flt__readout-unit { font-size: 16px; font-weight: 700; letter-spacing: 1px; color: var(--ink-dim); }
+
+/* ---- altitude tape ---- */
+.flt__tape {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+}
+.flt__tape-track {
+  position: relative;
+  width: 10px;
+  height: 64px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--panel-stroke);
+  overflow: hidden;
+}
+.flt__tape-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--tape, 0) * 100%);
+  background: linear-gradient(180deg, var(--team-accent), var(--team-secondary) 60%, var(--team-primary));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--team-accent) 70%, transparent);
+}
+.flt__tape-cap { font-size: 11px; font-weight: 700; letter-spacing: 2px; color: var(--ink-faint); }
+
+/* ---- events: callout + strip ---- */
+.flt__events {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding-left: 28px;
+  border-left: 1px solid var(--panel-stroke);
+  min-width: 320px;
+}
+.flt__callout {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 34px;
+  line-height: 0.95;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--team-secondary);
+  text-shadow: 0 0 26px color-mix(in srgb, var(--team-secondary) 50%, transparent);
+  transform-style: preserve-3d;
+}
+.flt__strip { display: flex; flex-wrap: wrap; gap: 7px; }
+.flt__chip {
+  padding: 4px 11px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--panel-stroke);
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+.flt__chip--past {
+  color: var(--ink-dim);
+  border-color: color-mix(in srgb, var(--team-accent) 35%, transparent);
+}
+.flt__chip--active {
+  color: #fff;
+  background: color-mix(in srgb, var(--team-primary) 38%, transparent);
+  border-color: var(--team-accent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--team-accent) 55%, transparent);
+}
+
+/* ---- pending state ---- */
+.flt__bar--pending { flex-direction: column; gap: 6px; align-items: flex-start; }
+.flt__pending {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 38px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--team-accent);
+  text-shadow: 0 0 24px color-mix(in srgb, var(--team-accent) 45%, transparent);
+}
+
+/* bug layout tightens type */
+.flt--bug .flt__met { font-size: 38px; }
+.flt--bug .flt__lead { min-width: 0; }
+.flt--bug .flt__readouts { padding-left: 0; border-left: 0; }
+.flt--bug .flt__events { padding-left: 0; border-left: 0; min-width: 0; }
+.flt--bug .flt__callout { font-size: 24px; white-space: normal; }

@@ -1,0 +1,72 @@
+/* Full broadcast weather report + wind forecast strip. */
+.wfull {
+  position: absolute;
+  inset: 0;
+  padding: 90px 120px 70px;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  background: radial-gradient(130% 90% at 50% 0%, rgba(12, 22, 40, 0.55), rgba(4, 8, 16, 0.78));
+}
+
+.wfull__head { position: relative; }
+.wfull__title {
+  margin: 12px 0 4px;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 84px;
+  line-height: 0.9;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #fff, #c7d3e6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.wfull__station { font-family: var(--font-mono); font-size: 18px; letter-spacing: 1px; color: var(--ink-faint); }
+
+.wfull__main { display: flex; align-items: center; justify-content: space-between; gap: 40px; flex: 1; }
+.wfull__temp { display: flex; align-items: flex-start; }
+.wfull__temp .big {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 230px;
+  line-height: 0.82;
+  background: linear-gradient(180deg, #fff 22%, var(--team-secondary) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 40px color-mix(in srgb, var(--glow-color) 35%, transparent));
+}
+.wfull__temp .deg { font-family: var(--font-tech); font-size: 56px; color: var(--team-secondary); margin-top: 30px; }
+.wfull__cond { font-family: var(--font-tech); font-size: 32px; letter-spacing: 5px; text-transform: uppercase; color: var(--ink-dim); margin: 6px 0 22px; }
+.wfull__chips { display: flex; flex-wrap: wrap; gap: 12px; max-width: 640px; }
+
+.wfull__wind-col { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.wfull__wind-meta { text-align: center; }
+.wfull__wind-meta .l1 { font-family: var(--font-display); font-style: italic; font-size: 30px; color: #fff; }
+.wfull__wind-meta .l2 { font-family: var(--font-tech); font-size: 22px; letter-spacing: 2px; color: var(--team-secondary); }
+
+/* forecast strip */
+.wfull__forecast { margin-top: 18px; }
+.wfull__fc-h {
+  display: flex; align-items: center; gap: 14px;
+  font-family: var(--font-tech); font-size: 20px; font-weight: 700; letter-spacing: 5px; text-transform: uppercase; color: var(--team-secondary);
+  margin-bottom: 14px;
+}
+.wfull__fc-h::after { content: ''; flex: 1; height: 2px; background: linear-gradient(90deg, var(--team-accent), transparent); }
+.wfull__bars { display: flex; align-items: flex-end; gap: 14px; height: 150px; }
+.wfull__bar { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
+.wfull__bar-track { position: relative; width: 60%; height: 100%; display: flex; align-items: flex-end; }
+.wfull__bar-fill {
+  width: 100%;
+  background: linear-gradient(180deg, var(--team-accent), color-mix(in srgb, var(--team-primary) 80%, transparent));
+  border-radius: 4px 4px 0 0;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--team-accent) 45%, transparent);
+}
+.wfull__bar-gust { position: absolute; left: -10%; right: -10%; height: 2px; background: var(--team-secondary); box-shadow: 0 0 8px var(--team-secondary); }
+.wfull__bar-spd { font-family: var(--font-mono); font-size: 15px; color: #fff; margin-bottom: 4px; }
+.wfull__bar-dir { font-size: 14px; color: var(--team-accent); margin-top: 6px; }
+.wfull__bar-hr { font-family: var(--font-tech); font-size: 15px; letter-spacing: 1px; color: var(--ink-faint); margin-top: 2px; }
+
+.wfull__raw { margin-top: 16px; font-family: var(--font-mono); font-size: 16px; letter-spacing: 1px; color: var(--ink-faint); }
+.wfull__raw b { color: var(--team-accent); }

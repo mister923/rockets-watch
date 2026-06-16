@@ -1,0 +1,249 @@
+/* Altitude Comparison — animated bar chart of target vs achieved altitude (or a
+   target ranking). Vertical altitude scale on the left; team-coloured bars grow
+   from zero with a rocket riding the top + a counting readout. */
+
+.altc {
+  position: absolute;
+  inset: 0;
+  padding: 64px 100px 70px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: var(--ink);
+}
+
+/* ---- title ---- */
+.altc__title {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  overflow: hidden;
+  padding-bottom: 8px;
+  flex: 0 0 auto;
+}
+.altc__title-kicker {
+  font-family: var(--font-tech);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 8px;
+  text-transform: uppercase;
+  color: var(--team-accent);
+}
+.altc__title-main {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 72px;
+  line-height: 0.9;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #fff 30%, #c7d3e6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.4));
+}
+.altc__title-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 5px;
+  width: 100%;
+  transform-origin: left;
+  background: linear-gradient(90deg, var(--team-primary), var(--team-accent) 55%, transparent);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--team-accent) 55%, transparent);
+}
+.altc__title-sweep { z-index: 4; }
+
+/* ---- legend ---- */
+.altc__legend { display: flex; gap: 28px; flex: 0 0 auto; }
+.altc__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-tech);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.altc__legend-item::before {
+  content: '';
+  width: 22px;
+  height: 12px;
+  border-radius: 2px;
+}
+.altc__legend-item--expected::before {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--panel-stroke);
+}
+.altc__legend-item--actual::before {
+  background: linear-gradient(180deg, var(--team-accent), var(--team-primary));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--team-accent) 60%, transparent);
+}
+
+/* ---- plot: scale + columns ---- */
+.altc__plot {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 20px;
+  overflow: hidden;
+}
+
+.altc__scale {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  /* align the gridlines with the bar plot area (above the label strip) */
+  padding-bottom: 92px;
+}
+.altc__scale-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 0;
+}
+.altc__scale-num {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  color: var(--ink-faint);
+  white-space: nowrap;
+  width: 64px;
+  text-align: right;
+}
+.altc__scale-line {
+  position: absolute;
+  left: 130px;
+  width: 1700px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.altc__cols {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  gap: 22px;
+}
+.altc__col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.altc__bars {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 12px;
+}
+
+.altc__bar-wrap {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  max-width: 90px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.altc__bar {
+  position: relative;
+  width: 100%;
+  max-width: 78px;
+  border-radius: 8px 8px 0 0;
+  will-change: transform;
+}
+.altc__bar--expected {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--panel-stroke);
+  border-bottom: none;
+}
+.altc__bar--actual {
+  background: linear-gradient(180deg, var(--bar-color, var(--team-accent)), color-mix(in srgb, var(--bar-color, var(--team-primary)) 60%, #060a14));
+  box-shadow: 0 0 26px color-mix(in srgb, var(--bar-color, var(--team-accent)) 45%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.altc__bar--actual.is-over { box-shadow: 0 0 30px rgba(108, 229, 176, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+
+/* rocket rides the top of the bar */
+.altc__rocket {
+  position: absolute;
+  top: -46px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 38px;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+}
+.altc__bar--expected .altc__rocket { font-size: 26px; top: -34px; opacity: 0.8; }
+
+/* counting readout pinned just above the achieved bar's top */
+.altc__readout {
+  position: absolute;
+  top: -92px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.altc__readout-num {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 30px;
+  color: var(--team-secondary);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--team-accent) 40%, transparent);
+}
+
+/* team label strip under each column */
+.altc__label {
+  height: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 14px;
+  gap: 2px;
+  text-align: center;
+}
+.altc__rank {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 28px;
+  line-height: 1;
+  color: var(--team-accent);
+}
+.altc__team {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 24px;
+  text-transform: uppercase;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.altc__uni {
+  font-family: var(--font-tech);
+  font-size: 14px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* ---- variant: ranking (single bar, medal accent on top three) ---- */
+.altc--ranking .altc__col:nth-child(1) { --bar-color: #ffd34d; }
+.altc--ranking .altc__col:nth-child(2) { --bar-color: #cdd6e2; }
+.altc--ranking .altc__col:nth-child(3) { --bar-color: #d9913f; }
+.altc--ranking .altc__rank { color: var(--bar-color, var(--team-accent)); font-size: 34px; }

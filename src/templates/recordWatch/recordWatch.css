@@ -1,0 +1,281 @@
+/* Record Watch — broadcast stakes graphic. A team's target altitude measured
+   against the records it's chasing. Climb-gauge variant uses a vertical column
+   with absolutely-positioned record marker lines; bars variant lays the same
+   data out as horizontal growing bars. Right-anchored glass panel. */
+
+.rwatch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 46%;
+  padding: 70px 72px 70px 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  filter: drop-shadow(0 20px 50px rgba(0, 0, 0, 0.55));
+}
+
+.rwatch__edge {
+  position: absolute;
+  right: 36px;
+  top: 16%;
+  bottom: 16%;
+  width: 10px;
+  background: linear-gradient(180deg, var(--team-accent), var(--team-primary));
+  box-shadow: 0 0 30px 3px color-mix(in srgb, var(--team-accent) 60%, transparent);
+}
+
+.rwatch__panel {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 40px 44px;
+  border-radius: 16px;
+  background: linear-gradient(150deg, var(--panel-dark) 0%, var(--panel-mid) 100%);
+  border: 1px solid var(--panel-stroke);
+  overflow: hidden;
+}
+.rwatch__panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 5px);
+  opacity: 0.5;
+}
+.rwatch__panel > * { position: relative; z-index: 2; }
+
+.rwatch__flash {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(80% 80% at 50% 40%, color-mix(in srgb, var(--team-secondary) 80%, white), transparent 70%);
+  mix-blend-mode: screen;
+}
+
+/* ---- head ---- */
+.rwatch__head { display: flex; flex-direction: column; gap: 6px; }
+.rwatch__kicker { align-self: flex-start; }
+.rwatch__team {
+  position: relative;
+  margin: 4px 0 0;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 56px;
+  line-height: 0.92;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #fff 26%, #c7d3e6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.rwatch__sweep { -webkit-background-clip: border-box; }
+.rwatch__rocket {
+  font-family: var(--font-tech);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: var(--team-secondary);
+}
+
+/* ---- big readout ---- */
+.rwatch__readout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 14px 0;
+  border-top: 1px solid var(--panel-stroke);
+  border-bottom: 1px solid var(--panel-stroke);
+}
+.rwatch__readout-value {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 88px;
+  line-height: 0.9;
+  letter-spacing: 1px;
+  color: var(--team-secondary);
+  text-shadow: 0 0 34px color-mix(in srgb, var(--team-accent) 45%, transparent);
+}
+.rwatch__readout-label {
+  font-family: var(--font-tech);
+  font-size: 17px;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.rwatch__verdict {
+  margin-top: 8px;
+  padding: 6px 16px;
+  font-family: var(--font-tech);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  border-radius: 4px;
+  align-self: flex-start;
+}
+.rwatch__verdict--beat {
+  color: #04130a;
+  background: linear-gradient(95deg, #21d07a, #6ce5b0);
+  box-shadow: 0 0 26px color-mix(in srgb, #21d07a 55%, transparent);
+}
+.rwatch__verdict--near {
+  color: #1a1203;
+  background: linear-gradient(95deg, #ffb020, #ffd166);
+  box-shadow: 0 0 22px color-mix(in srgb, #ffb020 50%, transparent);
+}
+.rwatch__verdict--chase {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--team-primary) 26%, transparent);
+  border: 1px solid color-mix(in srgb, var(--team-accent) 50%, transparent);
+}
+
+/* =================================================================== */
+/* GAUGE VARIANT — vertical climb column + record marker lines         */
+/* =================================================================== */
+.rwatch__gauge {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 26px;
+  min-height: 380px;
+}
+
+.rwatch__column {
+  position: relative;
+  width: 64px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.4));
+  border: 1px solid var(--panel-stroke);
+  overflow: visible;
+}
+.rwatch__column-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 0 0 13px 13px;
+  background: linear-gradient(180deg, var(--team-accent), var(--team-primary));
+  box-shadow: 0 0 28px color-mix(in srgb, var(--team-accent) 70%, transparent);
+}
+.rwatch__column-cap {
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  transform: translate(-50%, -100%);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 26px;
+  color: #fff;
+  white-space: nowrap;
+  text-shadow: 0 0 16px rgba(0, 0, 0, 0.6);
+}
+
+/* a record marker line crossing the column */
+.rwatch__line {
+  position: absolute;
+  left: -10px;
+  right: -10px;
+  height: 0;
+}
+.rwatch__line-rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -1px;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, var(--team-secondary) 0 10px, transparent 10px 18px);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--team-secondary) 60%, transparent);
+}
+.rwatch__line.is-exceeded .rwatch__line-rule {
+  background: repeating-linear-gradient(90deg, #21d07a 0 10px, transparent 10px 18px);
+  box-shadow: 0 0 12px color-mix(in srgb, #21d07a 60%, transparent);
+}
+
+/* scale column: labels positioned at each record height */
+.rwatch__scale { position: relative; min-height: 380px; }
+.rwatch__line-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transform: translateY(50%);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-left: 14px;
+  border-left: 2px solid color-mix(in srgb, var(--team-secondary) 50%, transparent);
+}
+.rwatch__line-name {
+  font-family: var(--font-tech);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--team-secondary);
+}
+.rwatch__line-val {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  letter-spacing: 1px;
+  color: var(--ink-dim);
+}
+
+/* =================================================================== */
+/* BARS VARIANT — horizontal target vs records                         */
+/* =================================================================== */
+.rwatch__bars { display: flex; flex-direction: column; gap: 18px; }
+.rwatch__bar-row { display: flex; flex-direction: column; gap: 6px; }
+.rwatch__bar-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.rwatch__bar-name {
+  font-family: var(--font-tech);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rwatch__bar-holder { color: var(--ink-faint); letter-spacing: 2px; }
+.rwatch__bar-val {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 28px;
+  color: var(--team-secondary);
+  white-space: nowrap;
+}
+.rwatch__bar-track {
+  position: relative;
+  height: 22px;
+  border-radius: 11px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.35));
+  border: 1px solid var(--panel-stroke);
+  overflow: hidden;
+}
+.rwatch__bar-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 11px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--team-secondary) 60%, var(--panel-light)), var(--team-secondary));
+}
+.rwatch__bar-fill.is-target {
+  background: linear-gradient(90deg, var(--team-primary), var(--team-accent));
+  box-shadow: 0 0 22px color-mix(in srgb, var(--team-accent) 60%, transparent);
+}
+.rwatch__bar-row.is-target .rwatch__bar-name { color: var(--team-accent); }
+.rwatch__bar-row.is-exceeded .rwatch__bar-val { color: #6ce5b0; }
+
+/* record-pace celebration accent */
+.rwatch.is-record .rwatch__readout-value { color: #6ce5b0; text-shadow: 0 0 40px color-mix(in srgb, #21d07a 55%, transparent); }
+.rwatch.is-record .rwatch__edge { background: linear-gradient(180deg, #6ce5b0, #21d07a); box-shadow: 0 0 34px 3px color-mix(in srgb, #21d07a 60%, transparent); }

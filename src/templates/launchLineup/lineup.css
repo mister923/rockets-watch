@@ -1,0 +1,164 @@
+/* Launch Lineup Board — premium tactical board / launch-control / sports
+   lineup card. Three variants share this structure; .lineup--<variant> tunes
+   the look. Spatial variant is wrapped in a PerspectiveFrame by the template. */
+
+.lineup {
+  position: absolute;
+  inset: 0;
+  padding: 70px 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  color: var(--ink);
+}
+
+/* ---- title ---- */
+.lineup__title {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 22px;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 92px;
+  line-height: 0.9;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  overflow: hidden;
+  padding-bottom: 6px;
+}
+.lineup__title > span:nth-child(1) {
+  background: linear-gradient(180deg, #fff, #c7d3e6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.lineup__title > span:nth-child(2) { color: var(--team-accent); text-shadow: 0 0 36px color-mix(in srgb, var(--team-accent) 55%, transparent); }
+.lineup__title-edge {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 6px;
+  width: 520px;
+  background: linear-gradient(90deg, var(--team-primary), var(--team-accent), transparent);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--team-accent) 60%, transparent);
+}
+
+/* ---- pad row ---- */
+.lineup__pads {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  flex: 0 0 auto;
+}
+.lineup__pad {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 280px;
+  padding: 22px 24px 26px;
+  background: linear-gradient(160deg, var(--panel-mid) 0%, var(--panel-dark) 100%);
+  border: 1px solid var(--panel-stroke);
+  border-radius: 10px;
+  overflow: hidden;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%);
+}
+.lineup__pad::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  background: linear-gradient(180deg, var(--pad-color, var(--team-primary)), var(--team-accent));
+  box-shadow: 0 0 20px color-mix(in srgb, var(--pad-color, var(--team-accent)) 60%, transparent);
+}
+.lineup__pad[data-status='open'] { opacity: 0.62; }
+.lineup__pad[data-status='ready']::after,
+.lineup__pad[data-status='launched']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 10px;
+  box-shadow: inset 0 0 40px color-mix(in srgb, var(--team-accent) 22%, transparent);
+}
+
+.lineup__pad-head { display: flex; align-items: center; justify-content: space-between; }
+.lineup__pad-label {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 86px;
+  line-height: 0.8;
+  background: linear-gradient(180deg, #fff, var(--team-secondary));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 24px color-mix(in srgb, var(--team-accent) 40%, transparent));
+}
+.lineup__pad-team { display: flex; flex-direction: column; gap: 2px; }
+.lineup__pad-num { font-family: var(--font-mono); font-size: 18px; color: var(--team-accent); letter-spacing: 1px; }
+.lineup__pad-name {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 30px;
+  text-transform: uppercase;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lineup__pad-uni { font-family: var(--font-tech); font-size: 16px; letter-spacing: 2px; color: var(--ink-dim); text-transform: uppercase; }
+.lineup__pad-foot { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.lineup__pad-rocket { font-family: var(--font-tech); font-size: 18px; letter-spacing: 1px; color: var(--ink-dim); text-transform: uppercase; }
+.lineup__pad-alt { font-family: var(--font-display); font-style: italic; font-size: 30px; color: var(--team-secondary); white-space: nowrap; }
+.lineup__pad-empty { margin: auto; font-family: var(--font-tech); letter-spacing: 4px; color: var(--ink-faint); text-transform: uppercase; }
+
+/* ---- lower: queue + launched ---- */
+.lineup__lower { display: grid; grid-template-columns: 1.3fr 1fr; gap: 24px; flex: 1 1 auto; min-height: 0; }
+.lineup__col { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.lineup__section-h {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-tech);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 6px;
+  text-transform: uppercase;
+  color: var(--team-secondary);
+}
+.lineup__section-h::after { content: ''; flex: 1; height: 2px; background: linear-gradient(90deg, var(--team-accent), transparent); }
+
+.lineup__row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px;
+  background: linear-gradient(100deg, var(--panel-mid), color-mix(in srgb, var(--panel-mid) 50%, transparent));
+  border-left: 3px solid color-mix(in srgb, var(--row-color, var(--team-accent)) 70%, transparent);
+  border-radius: 4px;
+}
+.lineup__row-pos { font-family: var(--font-display); font-style: italic; font-size: 28px; color: var(--team-accent); width: 36px; }
+.lineup__row-num { font-family: var(--font-mono); font-size: 16px; color: var(--ink-dim); width: 48px; }
+.lineup__row-name { font-family: var(--font-display); font-style: italic; font-size: 24px; text-transform: uppercase; color: #fff; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lineup__row-uni { font-family: var(--font-tech); font-size: 15px; letter-spacing: 1px; color: var(--ink-faint); text-transform: uppercase; }
+.lineup__row-alt { font-family: var(--font-display); font-style: italic; font-size: 22px; color: var(--team-secondary); }
+
+/* ---- variant A: broadcast table (default) — already styled above ---- */
+
+/* ---- variant C: launch control wall ---- */
+.lineup--control-wall { background: radial-gradient(120% 90% at 50% 0%, rgba(10, 18, 32, 0.7), rgba(4, 7, 14, 0.85)); }
+.lineup--control-wall .lineup__pad {
+  background: linear-gradient(160deg, rgba(16, 26, 44, 0.7), rgba(6, 10, 20, 0.85));
+  backdrop-filter: blur(6px);
+}
+.lineup--control-wall .lineup__pad-num,
+.lineup--control-wall .lineup__row-num { font-family: var(--font-mono); }
+.lineup--control-wall .lineup__title { font-size: 78px; }
+
+/* ---- variant B: spatial drone overlay (wrapped by PerspectiveFrame) ---- */
+.lineup--spatial { padding: 50px 70px; }
+.lineup--spatial .lineup__pads { gap: 16px; }
+.lineup--spatial .lineup__pad { min-height: 240px; }

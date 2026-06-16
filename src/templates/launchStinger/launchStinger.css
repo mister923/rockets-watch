@@ -1,0 +1,160 @@
+/* Launch Moment Stinger — fast, aggressive sports-broadcast slam fired right
+   before a launch. Diagonal speed streaks + white impact flash + a big
+   motion-blurred line that overshoots into place. Should clear the shot fast. */
+
+.lstg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-family: var(--font-display);
+}
+
+/* full-frame white impact flash */
+.lstg__flash {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 50%, #fff 0%, color-mix(in srgb, var(--team-accent) 60%, #fff) 55%, transparent 80%);
+  mix-blend-mode: screen;
+}
+
+/* diagonal speed streaks */
+.lstg__streaks {
+  position: absolute;
+  inset: -20%;
+  z-index: 1;
+  transform: rotate(-14deg);
+  pointer-events: none;
+}
+.lstg__streak {
+  position: absolute;
+  left: -30%;
+  right: -30%;
+  height: 6px;
+  top: calc(14% + var(--i) * 11%);
+  background: linear-gradient(90deg, transparent, var(--team-primary) 30%, var(--team-accent) 70%, transparent);
+  filter: blur(1px) drop-shadow(0 0 14px color-mix(in srgb, var(--team-accent) 60%, transparent));
+  opacity: 0;
+}
+.lstg__streak:nth-child(2n) { height: 3px; background: linear-gradient(90deg, transparent, #fff 50%, transparent); opacity: 0; }
+
+/* core content block */
+.lstg__core {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  padding: 0 110px;
+  max-width: 1500px;
+}
+
+/* angled backing wedge behind the text */
+.lstg__wedge {
+  position: absolute;
+  left: -80px;
+  right: -80px;
+  top: -40px;
+  bottom: -40px;
+  z-index: -1;
+  background: linear-gradient(100deg, rgba(6, 9, 16, 0.92) 0%, rgba(10, 14, 24, 0.78) 60%, transparent 100%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 90px) 100%, 0 100%);
+  border-left: 10px solid var(--team-primary);
+  box-shadow: 0 0 80px 8px color-mix(in srgb, var(--team-primary) 40%, transparent),
+    inset 0 0 90px color-mix(in srgb, var(--team-accent) 14%, transparent);
+}
+
+.lstg__text {
+  position: relative;
+  overflow: hidden;
+  padding: 6px 0;
+}
+
+.lstg__topline {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-bottom: 8px;
+}
+.lstg__status {
+  display: inline-block;
+  padding: 9px 26px 8px;
+  font-family: var(--font-tech);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 6px;
+  color: #08110a;
+  background: linear-gradient(95deg, var(--team-accent), color-mix(in srgb, var(--team-accent) 55%, #fff));
+  box-shadow: 0 0 28px color-mix(in srgb, var(--team-accent) 70%, transparent);
+  transform: skewX(-8deg);
+}
+.lstg__alt {
+  font-family: var(--font-tech);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  color: var(--team-secondary);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--team-secondary) 50%, transparent);
+}
+
+.lstg__lead {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 184px;
+  line-height: 0.82;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform-origin: left center;
+  background: linear-gradient(180deg, #fff 22%, #cfdaee 55%, #8fa3c0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.5))
+    drop-shadow(0 0 38px color-mix(in srgb, var(--team-accent) 45%, transparent));
+}
+
+.lstg__rule {
+  display: block;
+  height: 7px;
+  width: 100%;
+  margin: 10px 0 6px;
+  transform-origin: left;
+  background: linear-gradient(90deg, var(--team-primary), var(--team-accent) 60%, transparent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--team-accent) 60%, transparent);
+}
+
+.lstg__sub {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 56px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--team-secondary);
+  white-space: nowrap;
+  text-shadow: 0 0 26px color-mix(in srgb, var(--team-secondary) 40%, transparent);
+}
+
+/* hold-loop highlight sweep across the text */
+.lstg__sweep {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.6) 50%, transparent 65%);
+  mix-blend-mode: screen;
+  opacity: 0;
+}
+
+/* team variant tints the lead more aggressively toward the brand */
+.lstg--team .lstg__lead { font-size: 156px; }
+.lstg--team .lstg__wedge { border-left-color: var(--team-accent); }

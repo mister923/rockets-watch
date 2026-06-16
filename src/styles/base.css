@@ -1,0 +1,270 @@
+/* ------------------------------------------------------------------ */
+/* Theme system — team presets override the --team-* variables live.  */
+/* Swap in a custom broadcast font by adding @font-face here and      */
+/* putting its name first in --font-display / --font-tech.            */
+/* ------------------------------------------------------------------ */
+:root {
+  --team-primary: #ff2a00;
+  --team-secondary: #ffd166;
+  --team-accent: #00e5ff;
+
+  --panel-dark: rgba(8, 10, 16, 0.92);
+  --panel-mid: rgba(20, 25, 36, 0.86);
+  --panel-light: rgba(52, 62, 84, 0.7);
+  --glow-color: #00e5ff;
+  --key-color: #00ff00;
+
+  --font-display: 'Archivo Black', Impact, Haettenschweiler, 'Arial Narrow Bold',
+    'Liberation Sans Narrow', sans-serif;
+  --font-tech: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow',
+    'Liberation Sans Narrow', Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  font-family: var(--font-tech);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* landing page */
+.landing-page {
+  height: 100%;
+  overflow-y: auto;
+  background: #05070a;
+  color: #f4f7fb;
+  font-family: var(--font-tech);
+}
+
+.landing-hero {
+  position: relative;
+  min-height: 74vh;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  padding: 72px max(24px, calc((100vw - 1120px) / 2)) 56px;
+  isolation: isolate;
+}
+
+.landing-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: -1;
+}
+
+.landing-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 7, 10, 0.22);
+  z-index: -1;
+}
+
+.landing-hero-copy {
+  width: min(100%, 620px);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7);
+}
+
+.landing-kicker {
+  margin: 0 0 12px;
+  color: #f0b24a;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.landing-hero h1 {
+  margin: 0;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 72px;
+  line-height: 0.95;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.landing-lede {
+  width: min(100%, 520px);
+  margin: 22px 0 0;
+  color: #d8e0ea;
+  font-size: 21px;
+  line-height: 1.45;
+}
+
+.landing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 30px;
+}
+
+.landing-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 8px;
+  border: 1px solid #748195;
+  background: rgba(8, 11, 15, 0.72);
+  color: #ffffff;
+  text-decoration: none;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.landing-action.primary {
+  border-color: #f0b24a;
+  background: #f0b24a;
+  color: #111315;
+}
+
+.landing-action:hover {
+  border-color: #ffffff;
+}
+
+.landing-routes {
+  padding: 34px max(20px, calc((100vw - 1120px) / 2)) 46px;
+  background: #101216;
+  border-top: 1px solid #2a3038;
+}
+
+.landing-section-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.landing-section-head h2 {
+  margin: 0;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.landing-route-groups {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.55fr) minmax(280px, 1fr);
+  gap: 16px;
+}
+
+.landing-route-group {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid #2a3038;
+  border-radius: 8px;
+  background: #151920;
+}
+
+.landing-route-group h3 {
+  margin: 0 0 4px;
+  color: #aeb8c7;
+  font-size: 12px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.landing-route {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #303844;
+  border-radius: 6px;
+  background: #0c0f14;
+  color: #f2f6fb;
+  text-decoration: none;
+}
+
+.landing-route:hover {
+  border-color: #f0b24a;
+}
+
+.landing-route span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 800;
+}
+
+.landing-route code {
+  color: #8eb7de;
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.landing-credit {
+  margin: 18px 0 0;
+  color: #7f8996;
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .landing-hero {
+    min-height: 70vh;
+    align-items: end;
+    padding: 44px 18px 38px;
+  }
+
+  .landing-hero h1 {
+    font-size: 36px;
+  }
+
+  .landing-lede {
+    width: min(100%, 300px);
+    font-size: 16px;
+  }
+
+  .landing-actions {
+    max-width: 300px;
+  }
+
+  .landing-action {
+    flex: 1 1 138px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+
+  .landing-section-head {
+    display: block;
+  }
+
+  .landing-section-head h2 {
+    font-size: 26px;
+  }
+
+  .landing-route-groups {
+    grid-template-columns: 1fr;
+  }
+
+  .landing-route {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

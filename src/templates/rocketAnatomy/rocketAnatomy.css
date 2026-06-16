@@ -1,0 +1,265 @@
+/* Rocket Anatomy — the showpiece explainer. A stylized inline-SVG rocket with
+   callout cards on connector lines that draw in one-by-one. Premium, cinematic,
+   readable over footage. Two variants: full (labels both sides) + half. */
+
+.ranat {
+  position: absolute;
+  inset: 0;
+  color: var(--ink);
+  font-family: var(--font-tech);
+  overflow: hidden;
+}
+
+/* ---- header ---- */
+.ranat__header {
+  position: absolute;
+  top: 56px;
+  left: 96px;
+  z-index: 5;
+}
+.ranat__kicker { margin-bottom: 14px; }
+.ranat__title {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 88px;
+  line-height: 0.86;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  overflow: hidden;
+}
+.ranat__title > span:first-child {
+  background: linear-gradient(180deg, #fff 26%, #c7d3e6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.45));
+}
+.ranat__title-team {
+  font-size: 34px;
+  margin-top: 6px;
+  color: var(--team-secondary);
+  text-shadow: 0 0 24px color-mix(in srgb, var(--team-secondary) 45%, transparent);
+}
+
+/* ---- stage ---- */
+.ranat__stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* the rocket + its measurement ruler */
+.ranat__rocket {
+  position: relative;
+  height: 86%;
+  display: flex;
+  align-items: center;
+  filter: drop-shadow(0 24px 60px rgba(0, 0, 0, 0.6));
+}
+.ranat__svg {
+  height: 100%;
+  width: auto;
+  display: block;
+  overflow: visible;
+}
+
+/* SVG gradient stops driven by team colours (reliable vs. color-mix in attrs) */
+.ranat__svg #ranat-nose stop:nth-child(1) { stop-color: color-mix(in srgb, var(--team-primary) 65%, #20242f); }
+.ranat__svg #ranat-nose stop:nth-child(2) { stop-color: var(--team-primary); }
+.ranat__svg #ranat-nose stop:nth-child(3) { stop-color: color-mix(in srgb, var(--team-primary) 50%, #14181f); }
+.ranat__svg #ranat-fin stop:nth-child(1) { stop-color: var(--team-accent); }
+.ranat__svg #ranat-fin stop:nth-child(2) { stop-color: color-mix(in srgb, var(--team-accent) 45%, #14202c); }
+.ranat__svg #ranat-flame stop:nth-child(1) { stop-color: var(--team-secondary); }
+.ranat__svg #ranat-flame stop:nth-child(2) { stop-color: var(--team-primary); }
+.ranat__svg #ranat-flame stop:nth-child(3) { stop-color: transparent; }
+.ranat__detail { stroke: var(--team-accent); }
+
+.ranat__ruler {
+  position: absolute;
+  left: -54px;
+  top: 12%;
+  bottom: 12%;
+  width: 2px;
+  background: linear-gradient(180deg, transparent, var(--hud-line-strong), transparent);
+}
+.ranat__ruler::before {
+  content: 'ALT';
+  position: absolute;
+  top: -26px;
+  left: -6px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 2px;
+  color: var(--ink-faint);
+}
+.ranat__tick {
+  position: absolute;
+  right: 0;
+  width: 16px;
+  height: 1px;
+  background: var(--hud-line-strong);
+}
+.ranat__tick:nth-child(odd) { width: 26px; background: color-mix(in srgb, var(--team-accent) 70%, transparent); }
+.ranat__tick:nth-child(1) { top: 0%; }
+.ranat__tick:nth-child(2) { top: 9%; }
+.ranat__tick:nth-child(3) { top: 18%; }
+.ranat__tick:nth-child(4) { top: 27%; }
+.ranat__tick:nth-child(5) { top: 36%; }
+.ranat__tick:nth-child(6) { top: 45%; }
+.ranat__tick:nth-child(7) { top: 54%; }
+.ranat__tick:nth-child(8) { top: 63%; }
+.ranat__tick:nth-child(9) { top: 72%; }
+.ranat__tick:nth-child(10) { top: 81%; }
+.ranat__tick:nth-child(11) { top: 90%; }
+.ranat__tick:nth-child(12) { top: 99%; }
+
+/* ---- expected apogee marker (top) ---- */
+.ranat__apogee {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.ranat__apogee-label {
+  font-family: var(--font-tech);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 5px;
+  color: var(--team-accent);
+}
+.ranat__apogee-value {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 56px;
+  line-height: 1;
+  color: var(--team-secondary);
+  text-shadow: 0 0 30px color-mix(in srgb, var(--team-secondary) 50%, transparent);
+}
+.ranat__apogee-line {
+  margin-top: 8px;
+  width: 2px;
+  height: 40px;
+  background: linear-gradient(180deg, var(--team-accent), transparent);
+}
+
+/* ---- callouts ---- */
+.ranat__callouts {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+/* the rocket SVG occupies the centered 86%-height band; anchor callouts to
+   the screen centre column and offset by the part's vertical fraction --cy. */
+.ranat__callout {
+  position: absolute;
+  top: calc(7% + var(--cy) * 0.86);
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+.ranat__callout--left {
+  right: 50%;
+  margin-right: 78px;
+  flex-direction: row-reverse;
+}
+.ranat__callout--right {
+  left: 50%;
+  margin-left: 78px;
+}
+
+.ranat__dot {
+  position: relative;
+  z-index: 2;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--team-accent);
+  box-shadow: 0 0 14px var(--team-accent), 0 0 0 4px color-mix(in srgb, var(--team-accent) 22%, transparent);
+}
+.ranat__line {
+  width: 150px;
+  height: 2px;
+  flex: none;
+  background: linear-gradient(90deg, var(--team-accent), color-mix(in srgb, var(--team-accent) 30%, transparent));
+}
+.ranat__callout--left .ranat__line {
+  transform-origin: right center;
+  background: linear-gradient(270deg, var(--team-accent), color-mix(in srgb, var(--team-accent) 30%, transparent));
+}
+.ranat__callout--right .ranat__line { transform-origin: left center; }
+
+.ranat__card {
+  width: 380px;
+  padding: 14px 20px;
+  background: linear-gradient(135deg, var(--panel-dark), var(--panel-mid));
+  border: 1px solid var(--panel-stroke);
+  border-radius: 8px;
+  box-shadow: var(--shadow-panel);
+  backdrop-filter: blur(4px);
+}
+.ranat__callout--left .ranat__card {
+  border-right: 3px solid var(--team-accent);
+  text-align: right;
+}
+.ranat__callout--right .ranat__card {
+  border-left: 3px solid var(--team-accent);
+}
+.ranat__card-label {
+  display: block;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 26px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #fff;
+}
+.ranat__card-desc {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--font-tech);
+  font-size: 17px;
+  line-height: 1.35;
+  letter-spacing: 0.5px;
+  color: var(--ink-dim);
+}
+
+/* ================= HALF-SCREEN VARIANT ================= */
+/* rocket pinned left, all six labels stacked on the right column. */
+.ranat--half .ranat__rocket { position: absolute; left: 12%; height: 80%; }
+.ranat--half .ranat__apogee { left: 12%; transform: translateX(-50%); }
+.ranat--half .ranat__header { left: 60px; top: 48px; }
+.ranat--half .ranat__title { font-size: 64px; }
+
+.ranat--half .ranat__callouts {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  left: auto;
+  right: 80px;
+  width: 560px;
+  padding: 110px 0 40px;
+}
+.ranat--half .ranat__callout {
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+  margin: 0;
+  flex-direction: row;
+}
+.ranat--half .ranat__line { width: 40px; }
+.ranat--half .ranat__card { width: 100%; text-align: left; border-left: 3px solid var(--team-accent); border-right: none; }

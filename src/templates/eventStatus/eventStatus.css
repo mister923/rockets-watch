@@ -1,0 +1,149 @@
+/* Event / Range Status — broadcast-alert range-ops graphic. Three variants
+   share .evs__shell; the whole graphic tints to the status tone (--tone).
+   banner = full-width bottom bar · bug = top-right chip · lower-third = left. */
+
+.evs {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--font-tech);
+  color: var(--ink);
+}
+
+.evs__shell {
+  position: absolute;
+  overflow: hidden;
+  background: linear-gradient(110deg, var(--panel-dark) 0%, var(--panel-mid) 60%, color-mix(in srgb, var(--tone) 22%, var(--panel-mid)) 100%);
+  border-top: 1px solid color-mix(in srgb, var(--tone) 45%, var(--panel-stroke));
+  box-shadow: var(--shadow-panel), inset 0 0 60px color-mix(in srgb, var(--tone) 12%, transparent);
+  filter: drop-shadow(0 14px 32px rgba(0, 0, 0, 0.55));
+}
+.evs__edge {
+  position: absolute;
+  z-index: 4;
+  background: linear-gradient(90deg, var(--tone), color-mix(in srgb, var(--tone) 35%, transparent));
+  box-shadow: 0 0 22px color-mix(in srgb, var(--tone) 65%, transparent);
+}
+.evs__scan {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.4;
+  background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 5px);
+}
+
+/* ---- shared head: beacon + titles ---- */
+.evs__head { display: flex; align-items: center; gap: 18px; position: relative; z-index: 2; }
+.evs__beacon {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: inline-block;
+}
+.evs__beacon-core {
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 16px var(--tone), 0 0 30px color-mix(in srgb, var(--tone) 60%, transparent);
+}
+.evs__beacon-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--tone) 55%, transparent);
+}
+.evs__titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.evs__kicker {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.evs__label {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  line-height: 0.92;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--tone);
+  text-shadow: 0 0 30px color-mix(in srgb, var(--tone) 55%, transparent);
+}
+
+.evs__msg {
+  margin: 0;
+  position: relative;
+  z-index: 2;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: var(--ink);
+}
+
+.evs__chips { display: flex; gap: 12px; position: relative; z-index: 2; flex-wrap: wrap; }
+.evs__sweep { z-index: 3; }
+
+/* ============================================================ */
+/* Variant: BANNER — full-width bottom bar                       */
+/* ============================================================ */
+.evs--banner .evs__shell {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  padding: 26px 80px;
+  border-radius: 0;
+}
+.evs--banner .evs__edge { left: 0; right: 0; top: 0; height: 5px; }
+.evs--banner .evs__label { font-size: 56px; }
+.evs--banner .evs__msg { flex: 1; font-size: 28px; padding-left: 40px; border-left: 2px solid color-mix(in srgb, var(--tone) 40%, transparent); }
+.evs--banner .evs__chips { margin-left: auto; }
+
+/* ============================================================ */
+/* Variant: BUG — top-right corner chip                          */
+/* ============================================================ */
+.evs--bug .evs__shell {
+  top: 70px;
+  right: 70px;
+  max-width: 440px;
+  padding: 18px 26px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 22px 100%);
+}
+.evs--bug .evs__edge { right: 0; top: 0; bottom: 0; width: 6px; }
+.evs--bug .evs__beacon { width: 26px; height: 26px; }
+.evs--bug .evs__kicker { font-size: 13px; letter-spacing: 4px; }
+.evs--bug .evs__label { font-size: 38px; }
+.evs--bug .evs__msg { font-size: 19px; color: var(--ink-dim); }
+.evs--bug .evs__chips { gap: 8px; }
+
+/* ============================================================ */
+/* Variant: LOWER-THIRD — left-anchored block                    */
+/* ============================================================ */
+.evs--lower-third .evs__shell {
+  left: 90px;
+  bottom: 130px;
+  max-width: 760px;
+  padding: 22px 40px 24px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 40px) 100%, 0 100%);
+}
+.evs--lower-third .evs__edge { left: 0; top: 0; bottom: 0; width: 8px; }
+.evs--lower-third .evs__label { font-size: 50px; }
+.evs--lower-third .evs__msg {
+  font-size: 26px;
+  color: var(--ink);
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
+}

@@ -1,0 +1,125 @@
+/* Replay Stinger — sub-second diagonal-wipe REPLAY transition. A bright wipe
+   sweeps across, a slab snaps in, REPLAY slams up with a live REC tally and a
+   small team · rocket · pad metadata line. Designed to clear footage fast. */
+
+.rstg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.rstg__flash {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 50%, #fff 0%, color-mix(in srgb, var(--team-accent) 55%, #fff) 55%, transparent 80%);
+  mix-blend-mode: screen;
+}
+
+/* bright sweeping wipe (reuses .diagonal-wipe rest styles) */
+.rstg__wipe {
+  z-index: 5;
+  inset: -20% -30%;
+  filter: blur(2px) drop-shadow(0 0 40px color-mix(in srgb, var(--team-accent) 60%, transparent));
+}
+
+/* backing slab — a wide angled band across the middle of the frame */
+.rstg__slab {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  padding: 64px 0;
+  display: flex;
+  justify-content: center;
+  background: linear-gradient(180deg, rgba(6, 9, 16, 0.94), rgba(10, 14, 24, 0.82));
+  border-top: 4px solid color-mix(in srgb, var(--team-accent) 80%, transparent);
+  border-bottom: 4px solid color-mix(in srgb, var(--team-primary) 80%, transparent);
+  box-shadow: 0 0 90px 10px color-mix(in srgb, var(--team-primary) 30%, transparent),
+    inset 0 0 120px color-mix(in srgb, var(--team-accent) 12%, transparent);
+}
+.rstg__slab::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 5px);
+}
+
+.rstg__center {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.rstg__headline {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+}
+
+.rstg__rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  font-family: var(--font-tech);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: 6px;
+  color: #fff;
+  border: 2px solid color-mix(in srgb, #ff3b30 75%, transparent);
+  border-radius: 4px;
+  background: linear-gradient(180deg, color-mix(in srgb, #ff3b30 26%, #0a0e16), color-mix(in srgb, #ff3b30 10%, #070a12));
+  box-shadow: 0 0 26px color-mix(in srgb, #ff3b30 40%, transparent);
+}
+.rstg__rec-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ff3b30;
+  box-shadow: 0 0 16px #ff3b30;
+}
+
+.rstg__word {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 188px;
+  line-height: 0.82;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #fff 22%, var(--team-secondary) 70%, color-mix(in srgb, var(--team-secondary) 55%, #3a2a00) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.5))
+    drop-shadow(0 0 42px color-mix(in srgb, var(--team-accent) 45%, transparent));
+}
+
+.rstg__bar {
+  height: 6px;
+  width: 620px;
+  transform-origin: left;
+  background: linear-gradient(90deg, var(--team-primary), var(--team-accent), var(--team-primary));
+  box-shadow: 0 0 22px color-mix(in srgb, var(--team-accent) 60%, transparent);
+}
+
+.rstg__meta {
+  font-family: var(--font-tech);
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 6px;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}

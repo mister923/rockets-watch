@@ -1,0 +1,18 @@
+/* Real-geometry launch graphic. */
+.rl { position: absolute; inset: 0; }
+.rl__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.rl__id {
+  position: absolute; left: 96px; bottom: 130px; opacity: 0;
+}
+.rl__id .rl__team {
+  font-family: var(--font-display); font-style: italic; font-size: 84px; line-height: 0.92; text-transform: uppercase;
+  background: linear-gradient(180deg, #fff 28%, #c7d3e6 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 4px 0 rgba(0,0,0,.4)) drop-shadow(0 0 30px color-mix(in srgb, var(--glow-color) 40%, transparent)); white-space: nowrap;
+}
+.rl__id .rl__rkt { font-family: var(--font-tech); font-size: 30px; letter-spacing: 6px; text-transform: uppercase; color: var(--team-secondary); }
+.rl__alt {
+  position: absolute; right: 96px; bottom: 150px; text-align: right; opacity: 0;
+}
+.rl__alt b { font-family: var(--font-display); font-style: italic; font-size: 72px; color: var(--team-secondary); filter: drop-shadow(0 0 26px color-mix(in srgb, var(--glow-color) 45%, transparent)); }
+.rl__alt span { display: block; font-family: var(--font-tech); font-size: 20px; letter-spacing: 5px; color: var(--ink-dim); text-transform: uppercase; }
+.rl__flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(circle at 50% 72%, rgba(255,240,210,.95), transparent 60%); }

@@ -1,0 +1,160 @@
+/* Recovery Status Bug — post-launch bug with a sweeping radar motif.
+   Default bottom-left. The whole bug tints to the status tone (--tone). */
+
+.rec {
+  position: absolute;
+  bottom: 70px;
+  display: flex;
+  align-items: stretch;
+  filter: drop-shadow(0 16px 34px rgba(0, 0, 0, 0.6));
+}
+.rec--left { left: 70px; flex-direction: row; }
+.rec--right { right: 70px; flex-direction: row-reverse; }
+
+.rec__edge {
+  position: relative;
+  width: 8px;
+  flex: none;
+  z-index: 3;
+  background: linear-gradient(180deg, var(--tone), color-mix(in srgb, var(--tone) 40%, var(--team-primary)));
+  box-shadow: 0 0 22px 2px color-mix(in srgb, var(--tone) 70%, transparent);
+}
+
+.rec__body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 420px;
+  max-width: 540px;
+  padding: 16px 26px 16px 18px;
+  overflow: hidden;
+  background: linear-gradient(105deg, var(--panel-dark) 0%, var(--panel-mid) 76%, color-mix(in srgb, var(--tone) 12%, var(--panel-mid)) 100%);
+  border-top: 1px solid var(--panel-stroke);
+}
+.rec--left .rec__body { clip-path: polygon(0 0, 100% 0, calc(100% - 26px) 100%, 0 100%); }
+.rec--right .rec__body { clip-path: polygon(26px 0, 100% 0, 100% 100%, 0 100%); }
+.rec__body::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.35;
+  background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 5px);
+}
+
+/* ---- radar dish ---- */
+.rec__radar {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  flex: none;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--tone) 22%, #06090f), #04060c 72%);
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
+  box-shadow: inset 0 0 18px color-mix(in srgb, var(--tone) 30%, transparent), 0 0 16px color-mix(in srgb, var(--tone) 35%, transparent);
+  overflow: hidden;
+}
+.rec__radar-ring,
+.rec__radar-ring--2 {
+  position: absolute;
+  inset: 16px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent);
+}
+.rec__radar-ring--2 { inset: 30px; }
+.rec__radar-arm {
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(from 0deg, color-mix(in srgb, var(--tone) 70%, transparent) 0deg, transparent 70deg);
+  opacity: 0.85;
+}
+.rec__radar-ping {
+  position: absolute;
+  inset: 35%;
+  border-radius: 50%;
+  border: 2px solid var(--tone);
+  opacity: 0;
+}
+.rec__radar-core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 12px var(--tone);
+}
+/* static cross-hair lines */
+.rec__radar::before,
+.rec__radar::after {
+  content: '';
+  position: absolute;
+  background: color-mix(in srgb, var(--tone) 30%, transparent);
+}
+.rec__radar::before { top: 50%; left: 8px; right: 8px; height: 1px; }
+.rec__radar::after { left: 50%; top: 8px; bottom: 8px; width: 1px; }
+
+/* recovered/pending state: settle the dish to a calm "locked" look */
+.rec:not(.rec--scan) .rec__radar-arm { opacity: 0; }
+
+/* ---- info column ---- */
+.rec__info { display: flex; flex-direction: column; gap: 7px; min-width: 0; position: relative; z-index: 2; }
+.rec__badge { align-self: flex-start; font-size: 17px; letter-spacing: 2.5px; padding: 6px 14px; }
+
+.rec__team { display: flex; align-items: baseline; gap: 11px; min-width: 0; }
+.rec__num {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  color: var(--tone);
+  letter-spacing: 1px;
+}
+.rec__name {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 36px;
+  line-height: 0.9;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #fff 30%, #c7d3e6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.rec__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 10px var(--tone);
+  flex: none;
+}
+.rec--scan .rec__dot { display: none; }
+
+/* ---- altitude block ---- */
+.rec__alt {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 4px;
+  padding-top: 9px;
+  border-top: 1px solid color-mix(in srgb, var(--tone) 32%, transparent);
+}
+.rec__alt-value {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 46px;
+  line-height: 0.86;
+  color: var(--tone);
+  text-shadow: 0 0 24px color-mix(in srgb, var(--tone) 55%, transparent);
+}
+.rec__alt-label {
+  font-family: var(--font-tech);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}

@@ -1,0 +1,367 @@
+/**
+ * Shared event data model — the source of truth for the whole competition.
+ *
+ * The /input tool owns and mutates this; /controller reads it to bind data to
+ * graphics; /overlay never touches it directly (it only renders self-contained
+ * payloads the controller sends). See ARCHITECTURE in README for the split.
+ *
+ * Local-first: everything here serialises to JSON and lives in localStorage,
+ * synced across tabs/processes by StateSync. Swapping to a real DB later means
+ * reimplementing EventStore's persistence — nothing else changes.
+ */
+
+import type { OrkExtract } from '../ork/orkTypes';
+
+export type ISODate = string;
+
+// ---------------------------------------------------------------------------
+// Teams + rockets
+// ---------------------------------------------------------------------------
+
+export interface Team {
+  id: string;
+  teamNumber: string;
+  teamName: string;
+  universityName: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  division?: string;
+  category?: string;
+  /** Brand colours drive every gradient, glow and rim light in the graphics. */
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  teamPhotoId?: string; // → MediaAsset.id
+  rocketPhotoId?: string; // convenience pointer to the hero rocket photo
+  logoId?: string; // → MediaAsset.id
+  funFact?: string;
+  bio?: string;
+  members?: TeamMember[];
+  social?: { twitter?: string; instagram?: string; website?: string; tiktok?: string };
+  contact?: { name?: string; email?: string };
+  /** Two-word self-service code assigned on approval (e.g. "carrot-clock"). */
+  validationCode?: string;
+  active: boolean;
+  approvedForBroadcast: boolean;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface TeamMember {
+  name: string;
+  role?: string;
+  email?: string;
+}
+
+export interface Rocket {
+  id: string;
+  teamId: string;
+  rocketName: string;
+  modelUrl?: string; // .glb/.gltf for the 3D rocket-intro template
+  rocketPhotoId?: string; // → MediaAsset.id
+  expectedAltitude: string; // human string, e.g. "30,000 FT"
+  expectedAltitudeFt?: number; // numeric for gauges/leaderboards
+  motorClass?: string; // e.g. "O", "M"
+  motorType?: string; // e.g. "Solid / APCP"
+  length?: string;
+  diameter?: string;
+  weight?: string;
+  propellantMass?: string;
+  recoverySystem?: string;
+  avionics?: string;
+  payload?: string;
+  staging?: string;
+  notes?: string;
+  /** Full OpenRocket extraction (geometry + motor + flight sim) when an .ork was uploaded. */
+  ork?: OrkExtract;
+  approvedForBroadcast: boolean;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+// ---------------------------------------------------------------------------
+// Pads, queue + flights
+// ---------------------------------------------------------------------------
+
+export type PadStatus =
+  | 'open'
+  | 'assigned'
+  | 'loading'
+  | 'ready'
+  | 'hold'
+  | 'launched'
+  | 'scrubbed';
+
+export type PadGroup = 'solid' | 'hybrid' | 'multistage';
+
+export interface LaunchPad {
+  id: string;
+  label: string; // "A1".."D6" (solid) · "HA1".."HB4" (hybrid) · "MS1".."MS3"
+  displayName: string;
+  status: PadStatus;
+  group: PadGroup;
+  bank?: string; // "A".."D" (solid), "A"|"B" (hybrid)
+  padNumber?: number;
+  currentTeamId?: string;
+  currentRocketId?: string;
+  currentAssignmentId?: string;
+  /** Free note shown on the pad card (e.g. "wind hold, 18kt gusts"). */
+  note?: string;
+}
+
+export type AssignmentStatus =
+  | 'waiting'
+  | 'queued'
+  | 'on_deck'
+  | 'assigned_to_pad'
+  | 'loading'
+  | 'ready'
+  | 'hold'
+  | 'launched'
+  | 'scrubbed'
+  | 'complete';
+
+export interface LaunchAssignment {
+  id: string;
+  teamId: string;
+  rocketId: string;
+  padId?: string;
+  status: AssignmentStatus;
+  queuePosition?: number;
+  scheduledTime?: string;
+  updatedAt: ISODate;
+}
+
+export type FlightStatus =
+  | 'pending'
+  | 'ready'
+  | 'hold'
+  | 'launched'
+  | 'recovered'
+  | 'scrubbed'
+  | 'failed'
+  | 'complete';
+
+export type RecoveryStatus =
+  | 'pending'
+  | 'in_progress'
+  | 'recovered'
+  | 'awaiting_data'
+  | 'failed'
+  | 'not_recovered';
+
+export interface Flight {
+  id: string;
+  teamId: string;
+  rocketId: string;
+  padId?: string;
+  launchTime?: string;
+  status: FlightStatus;
+  expectedAltitude?: string;
+  expectedAltitudeFt?: number;
+  actualAltitude?: string;
+  actualAltitudeFt?: number;
+  officialAltitude?: string;
+  officialAltitudeFt?: number;
+  resultNotes?: string;
+  recoveryStatus?: RecoveryStatus;
+  score?: string;
+  scoreValue?: number;
+  videoReplayUrl?: string;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+// ---------------------------------------------------------------------------
+// Media + portal
+// ---------------------------------------------------------------------------
+
+export type MediaOwnerType = 'team' | 'rocket' | 'event';
+export type MediaType = 'team_photo' | 'rocket_photo' | 'logo' | 'background' | 'rep_selfie' | 'other';
+
+export interface CropRect {
+  /** Normalised 0..1 relative to the source image. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface MediaAsset {
+  id: string;
+  ownerType: MediaOwnerType;
+  ownerId: string;
+  type: MediaType;
+  /** Data URL (local-first) or remote URL. Display version. */
+  url: string;
+  thumbnailUrl?: string;
+  fileName?: string;
+  mimeType?: string;
+  byteSize?: number;
+  approvedForBroadcast: boolean;
+  uploadedAt: ISODate;
+  uploadedBy?: string;
+  crop?: CropRect;
+}
+
+export type SubmissionStatus = 'pending' | 'approved' | 'rejected' | 'changes_requested';
+
+/**
+ * A raw team-portal submission. Never goes live directly — it's reviewed in
+ * the /input tool and, on approval, merged into Team/Rocket/Media records.
+ */
+export interface PortalSubmission {
+  id: string;
+  status: SubmissionStatus;
+  submittedAt: ISODate;
+  reviewedAt?: ISODate;
+  reviewedBy?: string;
+  reviewNote?: string;
+  /** Existing team this updates, if the submitter matched a roster entry. */
+  targetTeamId?: string;
+  fields: PortalSubmissionFields;
+  /** Inline media — data URLs, validated for size/type, pending approval. */
+  media: PortalSubmissionMedia[];
+  /** Required OpenRocket upload: parsed extraction (+ file meta). */
+  ork?: PortalOrkUpload;
+}
+
+export interface PortalOrkUpload {
+  fileName: string;
+  sizeBytes: number;
+  extract: OrkExtract;
+  /** R2/object-store key + URL for the raw .ork (when the upload succeeded). */
+  fileKey?: string;
+  fileUrl?: string;
+}
+
+export interface PortalSubmissionFields {
+  teamNumber?: string;
+  teamName?: string;
+  universityName?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  division?: string;
+  category?: string;
+  rocketName?: string;
+  expectedAltitude?: string;
+  motorClass?: string;
+  motorType?: string;
+  length?: string;
+  diameter?: string;
+  weight?: string;
+  propellantMass?: string;
+  recoverySystem?: string;
+  avionics?: string;
+  payload?: string;
+  staging?: string;
+  funFact?: string;
+  bio?: string;
+  primaryColor?: string;
+  secondaryColor?: string;
+  accentColor?: string;
+  social?: { twitter?: string; instagram?: string; website?: string; tiktok?: string };
+  members?: TeamMember[];
+  contactName?: string;
+  contactEmail?: string;
+  /** Anything that doesn't fit the structured fields. */
+  freeform?: string;
+}
+
+export interface PortalSubmissionMedia {
+  id: string;
+  role: MediaType;
+  fileName: string;
+  mimeType: string;
+  byteSize: number;
+  dataUrl: string;
+}
+
+// ---------------------------------------------------------------------------
+// Audit
+// ---------------------------------------------------------------------------
+
+export interface AuditEntry {
+  id: string;
+  at: ISODate;
+  actor: string;
+  action: string;
+  detail?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Event-level config + aggregate
+// ---------------------------------------------------------------------------
+
+export interface EventMeta {
+  name: string;
+  edition?: string;
+  location?: string;
+  /** Records the broadcast can chase. */
+  eventRecordFt?: number;
+  eventRecordHolder?: string;
+}
+
+export type RangeStatus =
+  | 'range_open'
+  | 'range_hold'
+  | 'loading_pad'
+  | 'recovery'
+  | 'wind_check'
+  | 'weather_hold'
+  | 'next_launch'
+  | 'lunch_break'
+  | 'awards_soon';
+
+export interface RangeState {
+  status: RangeStatus;
+  message?: string;
+  windKt?: number;
+  temperatureF?: number;
+  ceiling?: string;
+  updatedAt: ISODate;
+}
+
+/** The complete serialisable competition state. */
+export interface EventState {
+  version: number;
+  meta: EventMeta;
+  range: RangeState;
+  teams: Team[];
+  rockets: Rocket[];
+  pads: LaunchPad[];
+  assignments: LaunchAssignment[];
+  flights: Flight[];
+  media: MediaAsset[];
+  submissions: PortalSubmission[];
+  audit: AuditEntry[];
+  /**
+   * Last voice-command capture time applied per team (teamId → ISO timestamp).
+   * Sequences delayed field clips: a clip whose capture time is older than the
+   * last applied update for that team is ignored (last-write-wins by capture).
+   */
+  voiceClock?: Record<string, string>;
+}
+
+// ---------------------------------------------------------------------------
+// View-model helpers — denormalised shapes the graphics actually consume.
+// Built by selectors in eventSelectors.ts so templates stay data-driven.
+// ---------------------------------------------------------------------------
+
+export interface TeamView {
+  team: Team;
+  rocket?: Rocket;
+  teamPhotoUrl?: string;
+  rocketPhotoUrl?: string;
+  logoUrl?: string;
+}
+
+export interface PadView {
+  pad: LaunchPad;
+  team?: Team;
+  rocket?: Rocket;
+  teamPhotoUrl?: string;
+  rocketPhotoUrl?: string;
+}

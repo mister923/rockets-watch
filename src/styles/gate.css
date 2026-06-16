@@ -1,0 +1,97 @@
+/* Sign-in gate — dark, calm, centred. */
+.gate-page {
+  min-height: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(900px 400px at 50% -10%, rgba(41, 121, 255, 0.22), transparent 70%),
+    linear-gradient(180deg, #11151d, #0c0f15);
+  color: #e9eef6;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.gate-card {
+  width: 100%;
+  max-width: 380px;
+  padding: 32px 30px 22px;
+  border-radius: 18px;
+  background: #161c27;
+  border: 1px solid #242c3a;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+
+.gate-kicker {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 3px;
+  font-weight: 700;
+  color: #6fb6ff;
+  text-transform: uppercase;
+}
+.gate-card h1 {
+  margin: 0;
+  font-size: 26px;
+  color: #fbfdff;
+}
+.gate-lede {
+  margin: 0 0 6px;
+  color: #9fadc4;
+  font-size: 14px;
+}
+
+.gate-input {
+  padding: 13px 14px;
+  border-radius: 10px;
+  border: 1px solid #38465c;
+  background: #0e1420;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  text-align: center;
+  letter-spacing: 1px;
+}
+.gate-input:focus {
+  outline: none;
+  border-color: #5d83c4;
+}
+.gate-input.error {
+  border-color: #ff6b6b;
+}
+.gate-err {
+  margin: 0;
+  color: #ff9a93;
+  font-size: 13px;
+}
+
+.gate-btn {
+  margin-top: 4px;
+  padding: 13px 18px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #2979ff, #1554b8);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+}
+.gate-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.gate-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.gate-credit {
+  margin: 14px 0 0;
+  color: #5b6a82;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+}
