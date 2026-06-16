@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RocketStage3D } from './RocketStage3D';
 import { buildRocketModel, type BuiltRocket } from './RocketModel';
 import type { OrkExtract } from '../ork/orkTypes';
@@ -26,6 +27,7 @@ export function OrkPaintEditor({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<RocketStage3D | null>(null);
   const builtRef = useRef<BuiltRocket | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [, bump] = useState(0);
 
@@ -41,53 +43,64 @@ export function OrkPaintEditor({
     stage.setRocket(built);
     stage.frame(20, 6);
 
+    // Full orbit camera: drag to rotate, wheel/pinch to zoom, right-drag (or
+    // two-finger) to pan. Damped for a smooth feel; bounded so you can't lose
+    // the rocket. saveState() captures the initial framing for "Reset view".
+    const controls = new OrbitControls(stage.camera, canvas);
+    controlsRef.current = controls;
+    controls.target.set(0, 0, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.rotateSpeed = 0.65;
+    controls.zoomSpeed = 0.9;
+    controls.panSpeed = 0.6;
+    controls.minDistance = 2.5;
+    controls.maxDistance = 26;
+    controls.update();
+    controls.saveState();
+    stage.onTick = () => controls.update();
+
     const resize = () => stage.resize((canvas.clientWidth || 640) / 1920);
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
-    // drag to rotate, click to pick
+    // A click that didn't drag (≤5px) picks the skin section under the cursor;
+    // anything more is an orbit/zoom gesture handled by OrbitControls.
     const ray = new THREE.Raycaster();
-    let down: { x: number; y: number; rotY: number; moved: boolean } | null = null;
+    let downPt: { x: number; y: number } | null = null;
     const onDown = (e: PointerEvent) => {
-      down = { x: e.clientX, y: e.clientY, rotY: built.group.rotation.y, moved: false };
-      canvas.setPointerCapture(e.pointerId);
-    };
-    const onMove = (e: PointerEvent) => {
-      if (!down) return;
-      const dx = e.clientX - down.x;
-      if (Math.abs(dx) > 4) down.moved = true;
-      built.group.rotation.y = down.rotY + dx * 0.012;
+      downPt = { x: e.clientX, y: e.clientY };
     };
     const onUp = (e: PointerEvent) => {
-      if (!down) return;
-      if (!down.moved) {
-        const rect = canvas.getBoundingClientRect();
-        const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -(((e.clientY - rect.top) / rect.height) * 2 - 1));
-        ray.setFromCamera(ndc, stage.camera);
-        const objs = built.parts.filter((p) => p.kind === 'skin').map((p) => p.object);
-        const hit = ray.intersectObjects(objs, false)[0];
-        const part = hit && built.parts.find((p) => p.object === hit.object);
-        if (part) {
-          setSelectedId(part.id);
-          built.setHighlight(part.id);
-        }
+      if (!downPt) return;
+      const moved = Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y);
+      downPt = null;
+      if (moved > 5) return;
+      const rect = canvas.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -(((e.clientY - rect.top) / rect.height) * 2 - 1));
+      ray.setFromCamera(ndc, stage.camera);
+      const objs = built.parts.filter((p) => p.kind === 'skin').map((p) => p.object);
+      const hit = ray.intersectObjects(objs, false)[0];
+      const part = hit && built.parts.find((p) => p.object === hit.object);
+      if (part) {
+        setSelectedId(part.id);
+        built.setHighlight(part.id);
       }
-      down = null;
     };
     canvas.addEventListener('pointerdown', onDown);
-    canvas.addEventListener('pointermove', onMove);
     canvas.addEventListener('pointerup', onUp);
 
     return () => {
       ro.disconnect();
       canvas.removeEventListener('pointerdown', onDown);
-      canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp);
+      controls.dispose();
       stage.dispose();
       built.dispose();
       stageRef.current = null;
       builtRef.current = null;
+      controlsRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -114,7 +127,10 @@ export function OrkPaintEditor({
     <div className="orkpaint">
       <div className="orkpaint__view">
         <canvas ref={canvasRef} className="orkpaint__canvas" width={1920} height={1080} />
-        <span className="orkpaint__hint">drag to rotate · click a section to select</span>
+        <span className="orkpaint__hint">drag to rotate · scroll to zoom · click a section to select</span>
+        <button type="button" className="orkpaint__reset" onClick={() => controlsRef.current?.reset()}>
+          Reset view
+        </button>
       </div>
       <div className="orkpaint__panel">
         <div className="orkpaint__h">PAINT SECTIONS</div>
