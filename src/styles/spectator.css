@@ -6,38 +6,39 @@
 /* ================================================================== */
 
 .spectator-page {
-  /* local palette (independent of the broadcast --team-* runtime vars) */
-  --sp-bg: #0a0d14;
-  --sp-bg-2: #0f1421;
-  --sp-surface: #141b2b;
-  --sp-surface-2: #1b2336;
-  --sp-stroke: rgba(140, 170, 220, 0.14);
-  --sp-stroke-strong: rgba(150, 200, 255, 0.32);
-  --sp-ink: #eef3fb;
-  --sp-ink-dim: #9fadc8;
-  --sp-ink-faint: #66758f;
+  /* local palette remapped to the global tool-surface tokens (theme.css) so
+     every --sp-* consumption site below becomes theme-aware automatically. */
+  --sp-bg: var(--bg);
+  --sp-bg-2: var(--bg-sunken);
+  --sp-surface: var(--bg-raised);
+  --sp-surface-2: var(--bg-elevated);
+  --sp-stroke: var(--border);
+  --sp-stroke-strong: var(--border-strong);
+  --sp-ink: var(--text);
+  --sp-ink-dim: var(--text-secondary);
+  --sp-ink-faint: var(--text-muted);
 
-  --sp-go: #2ee07a;
-  --sp-hold: #ffba3a;
-  --sp-launched: #ff4d4d;
-  --sp-recovered: #2bd9c4;
-  --sp-accent: #4ea8ff;
+  --sp-go: var(--upper);
+  --sp-hold: var(--mid);
+  --sp-launched: var(--live);
+  --sp-recovered: var(--upper);
+  --sp-accent: var(--gold);
 
-  --sp-r: 14px;
-  --sp-r-sm: 9px;
+  --sp-r: var(--radius);
+  --sp-r-sm: var(--radius-sm);
   --sp-gap: 16px;
   --sp-max: 1180px;
 
-  --sp-display: 'Archivo Black', Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;
-  --sp-text: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --sp-display: var(--ui-sans);
+  --sp-text: var(--ui-sans);
 
   position: absolute;
   inset: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   background:
-    radial-gradient(1200px 600px at 80% -10%, rgba(78, 168, 255, 0.1), transparent 60%),
-    radial-gradient(900px 500px at -10% 0%, rgba(43, 217, 196, 0.08), transparent 55%),
+    radial-gradient(1200px 600px at 80% -10%, var(--gold-tint-soft), transparent 60%),
+    radial-gradient(900px 500px at -10% 0%, var(--gold-tint-soft), transparent 55%),
     var(--sp-bg);
   color: var(--sp-ink);
   font-family: var(--sp-text);
@@ -59,7 +60,7 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  background: linear-gradient(180deg, rgba(10, 13, 20, 0.97), rgba(10, 13, 20, 0.82));
+  background: color-mix(in srgb, var(--sp-bg) 90%, transparent);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--sp-stroke);
 }

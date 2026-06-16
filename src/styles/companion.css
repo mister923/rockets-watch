@@ -7,9 +7,9 @@
   height: 100%;
   overflow-y: auto;
   padding: 24px 28px 80px;
-  background: #0b0e15;
-  color: #e6ebf4;
-  font-family: var(--font-tech);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--ui-sans);
 }
 
 .comp__header {
@@ -23,16 +23,17 @@
 
 .comp__header h1 {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--ui-sans);
+  font-weight: 700;
   font-size: 24px;
   letter-spacing: 3px;
-  color: #f3f6fb;
+  color: var(--text);
 }
 
 .comp__sub {
   margin: 6px 0 0;
   font-size: 13px;
-  color: #7e8da6;
+  color: var(--text-muted);
   max-width: 64ch;
 }
 
@@ -47,9 +48,9 @@
   align-items: center;
   gap: 8px;
   padding: 7px 14px;
-  border-radius: 999px;
-  background: #161d2c;
-  border: 1px solid #2a3550;
+  border-radius: var(--radius-pill);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
   font-size: 12px;
   letter-spacing: 1.5px;
 }
@@ -58,37 +59,37 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #6a7c9a;
+  background: var(--text-muted);
 }
 
 .comp__pill--ws-connected {
-  border-color: #36b37e;
-  color: #7ee2b8;
+  border-color: var(--upper);
+  color: var(--upper);
 }
 .comp__pill--ws-connected .comp__dot {
-  background: #36b37e;
-  box-shadow: 0 0 10px #36b37e;
+  background: var(--upper);
+  box-shadow: 0 0 10px var(--upper);
 }
 
 .comp__pill--ws-connecting {
-  border-color: #b3a136;
-  color: #e2d57e;
+  border-color: var(--mid);
+  color: var(--mid);
 }
 .comp__pill--ws-connecting .comp__dot {
-  background: #e2d57e;
+  background: var(--mid);
 }
 
 .comp__pill--ws-disconnected {
-  border-color: #c0524a;
-  color: #f0a39c;
+  border-color: var(--lower);
+  color: var(--lower);
 }
 .comp__pill--ws-disconnected .comp__dot {
-  background: #c0524a;
+  background: var(--lower);
 }
 
 .comp__pill--ws-disabled {
-  border-color: #44506a;
-  color: #9fb0c8;
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
 }
 
 /* ---- deck ---- */
@@ -102,10 +103,10 @@
   gap: 10px;
   max-width: 1180px;
   padding: 20px;
-  border-radius: 18px;
-  background: linear-gradient(180deg, #14161c, #0c0e13);
-  border: 1px solid #20252f;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 16px 40px rgba(0, 0, 0, 0.45);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
 }
 
 .comp-key {
@@ -115,15 +116,15 @@
   align-items: center;
   justify-content: center;
   padding: 6px;
-  border-radius: 11px;
-  border: 1px solid #2a3245;
-  background: linear-gradient(180deg, #232a39, #161b27);
-  color: #f2f6fc;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
   font-family: inherit;
   cursor: pointer;
   overflow: hidden;
   transition: transform 0.07s ease, box-shadow 0.12s ease, filter 0.12s ease;
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: var(--shadow-card);
 }
 
 /* color tint pulled from the action */
@@ -140,7 +141,7 @@
 .comp-key.is-pressed {
   transform: translateY(2px);
   box-shadow: 0 0 0 rgba(0, 0, 0, 0.45), inset 0 2px 8px rgba(0, 0, 0, 0.5),
-    0 0 14px var(--key-tint, #6fd3ff);
+    0 0 14px var(--key-tint, var(--gold));
 }
 
 .comp-key__label {
@@ -157,17 +158,17 @@
 }
 
 .comp-key--empty {
-  background: #11151e;
-  border: 1px dashed #2c3548;
+  background: var(--bg-sunken);
+  border: 1px dashed var(--border);
   box-shadow: none;
-  color: #4f5d76;
+  color: var(--text-muted);
   flex-direction: column;
   gap: 2px;
 }
 
 .comp-key--empty:hover {
-  border-color: #41557d;
-  color: #7d92b7;
+  border-color: var(--gold);
+  color: var(--text-secondary);
 }
 
 .comp-key__plus {
@@ -184,16 +185,17 @@
 .comp__decknote {
   margin: 12px 2px 0;
   font-size: 12px;
-  color: #7e8da6;
+  color: var(--text-muted);
 }
 
 .comp__kbd {
   display: inline-block;
   padding: 0 6px;
-  border-radius: 4px;
-  border: 1px solid #2c3548;
-  background: #11151e;
-  color: #aebcd4;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-sunken);
+  color: var(--text-secondary);
+  font-family: var(--mono);
 }
 
 /* ---- setup cards ---- */
@@ -206,9 +208,9 @@
 
 .comp-card {
   padding: 20px 22px 22px;
-  border-radius: 14px;
-  background: #121826;
-  border: 1px solid #232e46;
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
 }
 
 .comp-card--wide {
@@ -220,36 +222,37 @@
   font-size: 14px;
   letter-spacing: 2.5px;
   text-transform: uppercase;
-  color: #8fb7e8;
+  color: var(--gold);
 }
 
 .comp-hint {
   font-size: 13px;
   line-height: 1.7;
-  color: #8294ae;
+  color: var(--text-secondary);
   margin: 0 0 12px;
 }
 
 .comp-hint code,
 .comp__steps code {
-  color: #a8d2ff;
-  background: #0d1320;
+  color: var(--gold);
+  background: var(--bg-sunken);
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius);
+  font-family: var(--mono);
 }
 
 .comp-hint a,
 .comp__steps a {
-  color: #6fd3ff;
+  color: var(--gold);
 }
 
 /* ---- buttons ---- */
 .comp-btn {
   padding: 9px 14px;
-  border-radius: 8px;
-  border: 1px solid #38507a;
-  background: #1a2336;
-  color: #dfe9fa;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text);
   font-family: inherit;
   font-weight: 700;
   font-size: 12px;
@@ -259,26 +262,27 @@
 }
 
 .comp-btn:hover {
-  background: #243352;
+  background: var(--bg-raised);
 }
 
 .comp-btn--accent {
-  border-color: #2f6fd0;
-  background: linear-gradient(180deg, #2f6fd0, #1d4a92);
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--bg);
   margin-bottom: 12px;
 }
 .comp-btn--accent:hover {
   filter: brightness(1.12);
-  background: linear-gradient(180deg, #2f6fd0, #1d4a92);
+  background: var(--gold-hover);
 }
 
 .comp-btn--ghost {
   background: transparent;
-  border-color: #2c3a58;
-  color: #aebcd4;
+  border-color: var(--border);
+  color: var(--text-secondary);
 }
 .comp-btn--ghost:hover {
-  background: #18202f;
+  background: var(--bg-elevated);
 }
 
 .comp-btn--mini {

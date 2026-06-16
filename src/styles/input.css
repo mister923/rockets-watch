@@ -7,9 +7,9 @@
   min-height: 100%;
   height: 100%;
   overflow-y: auto;
-  background: #0d1018;
-  color: #e6ebf4;
-  font-family: var(--font-tech);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--ui-sans);
   font-size: 14px;
 }
 
@@ -24,8 +24,8 @@
   gap: 16px;
   flex-wrap: wrap;
   padding: 14px 22px;
-  background: #0a0d14;
-  border-bottom: 1px solid #232e46;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
 }
 
 .input-title {
@@ -36,16 +36,17 @@
 
 .input-title h1 {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--ui-sans);
+  font-weight: 700;
   font-size: 20px;
   letter-spacing: 3px;
-  color: #f3f6fb;
+  color: var(--text);
 }
 
 .input-event {
   font-size: 14px;
   letter-spacing: 1px;
-  color: #8fb7e8;
+  color: var(--gold);
 }
 
 .input-head-right {
@@ -63,8 +64,8 @@
   flex-wrap: wrap;
   gap: 2px;
   padding: 0 14px;
-  background: #0a0d14;
-  border-bottom: 1px solid #232e46;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
 }
 
 .input-tab {
@@ -73,7 +74,7 @@
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: #8294ae;
+  color: var(--text-secondary);
   font-family: inherit;
   font-size: 13px;
   font-weight: 700;
@@ -82,12 +83,12 @@
 }
 
 .input-tab:hover {
-  color: #cdddf2;
+  color: var(--text);
 }
 
 .input-tab.active {
-  color: #f3f6fb;
-  border-bottom-color: #5d83c4;
+  color: var(--gold);
+  border-bottom-color: var(--gold);
 }
 
 .tab-badge {
@@ -95,9 +96,10 @@
   margin-left: 7px;
   min-width: 18px;
   padding: 1px 6px;
-  border-radius: 999px;
-  background: #b3a136;
-  color: #1a1500;
+  border-radius: var(--radius-pill);
+  background: var(--gold);
+  color: var(--bg-raised);
+  font-family: var(--mono);
   font-size: 11px;
   letter-spacing: 0;
   text-align: center;
@@ -133,23 +135,23 @@
 }
 
 .in-muted {
-  color: #6f8099;
+  color: var(--text-muted);
   font-size: 13px;
 }
 
 .in-label {
   font-size: 12px;
   letter-spacing: 1px;
-  color: #8294ae;
+  color: var(--text-muted);
   text-transform: uppercase;
 }
 
 /* ---- cards ---- */
 .in-card {
   padding: 14px 16px;
-  border-radius: 10px;
-  background: #121826;
-  border: 1px solid #232e46;
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
 }
 
 details.in-card > summary {
@@ -167,7 +169,7 @@ details.in-card > summary::-webkit-details-marker {
 
 details.in-card > summary::before {
   content: '▸';
-  color: #5d83c4;
+  color: var(--gold);
   font-size: 12px;
 }
 
@@ -178,7 +180,7 @@ details.in-card[open] > summary::before {
 details.in-card[open] > summary {
   margin-bottom: 14px;
   padding-bottom: 10px;
-  border-bottom: 1px solid #1d2840;
+  border-bottom: 1px solid var(--border);
 }
 
 .in-card h3 {
@@ -186,11 +188,11 @@ details.in-card[open] > summary {
   font-size: 14px;
   letter-spacing: 2px;
   text-transform: uppercase;
-  color: #8fb7e8;
+  color: var(--gold);
 }
 
 .in-sub {
-  color: #8294ae;
+  color: var(--text-secondary);
   font-size: 13px;
 }
 
@@ -208,7 +210,7 @@ details.in-card[open] > summary {
   gap: 5px;
   font-size: 12px;
   letter-spacing: 0.5px;
-  color: #9fb0c8;
+  color: var(--text-secondary);
 }
 
 .in-field.wide {
@@ -229,10 +231,10 @@ details.in-card[open] > summary {
   width: 100%;
   min-width: 0;
   padding: 8px 10px;
-  border-radius: 7px;
-  border: 1px solid #2c3a58;
-  background: #0d1320;
-  color: #e8eef8;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
   font-family: inherit;
   font-size: 14px;
 }
@@ -246,7 +248,7 @@ details.in-card[open] > summary {
 .in-field select:focus,
 .in-field textarea:focus {
   outline: none;
-  border-color: #5d83c4;
+  border-color: var(--gold);
 }
 
 .in-color input[type='color'] {
@@ -260,7 +262,7 @@ details.in-card[open] > summary {
   align-items: center;
   gap: 7px;
   font-size: 13px;
-  color: #cdddf2;
+  color: var(--text-secondary);
   cursor: pointer;
 }
 
@@ -271,10 +273,10 @@ details.in-card[open] > summary {
 /* ---- buttons ---- */
 .in-btn {
   padding: 8px 14px;
-  border: 1px solid #38507a;
-  border-radius: 7px;
-  background: #1a2336;
-  color: #dfe9fa;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  color: var(--text);
   font-family: inherit;
   font-weight: 700;
   font-size: 12px;
@@ -284,7 +286,8 @@ details.in-card[open] > summary {
 }
 
 .in-btn:hover:not(:disabled) {
-  background: #243352;
+  border-color: var(--gold);
+  color: var(--gold);
 }
 
 .in-btn:disabled {
@@ -293,123 +296,127 @@ details.in-card[open] > summary {
 }
 
 .in-btn.primary {
-  border-color: #2f6fd0;
-  background: #1d3563;
-  color: #cfe2ff;
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--bg-raised);
 }
 
 .in-btn.primary:hover:not(:disabled) {
-  background: #25457f;
+  background: var(--gold-hover);
+  border-color: var(--gold-hover);
+  color: var(--bg-raised);
 }
 
 .in-btn.launch {
-  border-color: #b34a12;
-  background: #4a2410;
-  color: #ffba8a;
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--bg-raised);
 }
 
 .in-btn.launch:hover:not(:disabled) {
-  background: #6b3416;
+  background: var(--gold-hover);
+  border-color: var(--gold-hover);
 }
 
 .in-btn.warn {
-  border-color: #8a7a1e;
-  background: #3a3308;
-  color: #f0e08a;
+  border-color: var(--mid);
+  background: transparent;
+  color: var(--mid);
 }
 
 .in-btn.danger {
-  border-color: #8a3030;
-  background: #3a1414;
-  color: #ffb0b0;
+  border-color: var(--lower);
+  background: transparent;
+  color: var(--lower);
 }
 
 .in-btn.danger:hover:not(:disabled) {
-  background: #571c1c;
+  background: var(--lower-soft);
+  color: var(--lower);
 }
 
 /* ---- pills ---- */
 .in-pill {
   padding: 3px 10px;
-  border-radius: 999px;
-  border: 1px solid #44506a;
-  background: #161d2c;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 1px;
-  color: #b9c7dd;
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 
 .in-pill.ok {
-  border-color: #36b37e;
-  color: #7ee2b8;
+  border-color: var(--upper);
+  color: var(--upper);
 }
 
 .in-pill.warn {
-  border-color: #b3a136;
-  color: #e2d57e;
+  border-color: var(--mid);
+  color: var(--mid);
 }
 
 .in-pill.clickable {
   cursor: pointer;
   border: none;
   font-family: inherit;
-  background: #3a3308;
+  background: var(--gold-tint-pill);
 }
 
 /* status colour coding (pads / queue / flights) */
 .in-pill.status-open,
 .in-pill.status-pending,
 .in-pill.status-waiting {
-  border-color: #44506a;
-  color: #b9c7dd;
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
 }
 .in-pill.status-ready,
 .in-pill.status-queued,
 .in-pill.status-recovered {
-  border-color: #36b37e;
-  color: #7ee2b8;
+  border-color: var(--upper);
+  color: var(--upper);
 }
 .in-pill.status-loading,
 .in-pill.status-on_deck,
 .in-pill.status-assigned {
-  border-color: #2f6fd0;
-  color: #9ec3ff;
+  border-color: var(--gold);
+  color: var(--gold);
 }
 .in-pill.status-hold {
-  border-color: #b3a136;
-  color: #e2d57e;
+  border-color: var(--mid);
+  color: var(--mid);
 }
 .in-pill.status-launched {
-  border-color: #e8742c;
-  color: #ffba8a;
+  border-color: var(--gold);
+  color: var(--gold);
 }
 .in-pill.status-scrubbed,
 .in-pill.status-failed {
-  border-color: #8a3030;
-  color: #ffb0b0;
+  border-color: var(--lower);
+  color: var(--lower);
 }
 .in-pill.status-complete {
-  border-color: #6a7da0;
-  color: #cdddf2;
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
 }
 
 .in-pill.sub-pending {
-  border-color: #b3a136;
-  color: #e2d57e;
+  border-color: var(--mid);
+  color: var(--mid);
 }
 .in-pill.sub-approved {
-  border-color: #36b37e;
-  color: #7ee2b8;
+  border-color: var(--upper);
+  color: var(--upper);
 }
 .in-pill.sub-rejected {
-  border-color: #8a3030;
-  color: #ffb0b0;
+  border-color: var(--lower);
+  color: var(--lower);
 }
 .in-pill.sub-changes_requested {
-  border-color: #2f6fd0;
-  color: #9ec3ff;
+  border-color: var(--gold);
+  color: var(--gold);
 }
 
 /* ---- media ---- */
@@ -429,7 +436,7 @@ details.in-card[open] > summary {
 
 .in-media-col input[type='file'] {
   font-size: 12px;
-  color: #8294ae;
+  color: var(--text-secondary);
   max-width: 170px;
 }
 
