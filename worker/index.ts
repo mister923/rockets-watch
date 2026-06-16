@@ -108,7 +108,7 @@ export default {
     if (path.startsWith('/api/db/')) return handleDbHttp(req, env, url);
     if (path.startsWith('/api/weather/')) return handleWeather(req, url, ctx);
     if (path === '/api/files' || path.startsWith('/api/files/')) return handleFiles(req, env, url);
-    if (path === '/api/email') return handleEmail(req, env);
+    if (path === '/api/email' || path.startsWith('/api/email/')) return handleEmail(req, env, url);
     if (path === '/api/voice-commands' || path.startsWith('/api/voice-commands/')) return handleVoice(req, env, url);
 
     // everything else → the built SPA (static assets)

@@ -19,6 +19,25 @@ export async function sendEmail(msg: { to: string[]; subject: string; html?: str
   }
 }
 
+async function sendTeamCodeViaResendEndpoint(
+  team: Team,
+  portalUrl: string,
+): Promise<{ handled: boolean; ok: boolean; recipients: number; id?: string; error?: unknown }> {
+  try {
+    const r = await fetch(`${apiBase()}/api/email/team-code/resend`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ team, portalUrl }),
+    });
+    const contentType = r.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) return { handled: false, ok: false, recipients: 0 };
+    const j = (await r.json().catch(() => ({}))) as { ok?: boolean; recipients?: number; id?: string; error?: unknown };
+    return { handled: true, ok: r.ok && !!j.ok, recipients: j.recipients ?? 0, id: j.id, error: j.error };
+  } catch (e) {
+    return { handled: true, ok: false, recipients: 0, error: String(e) };
+  }
+}
+
 /** Everyone we can email for a team: contact + listed members with emails. */
 export function teamEmails(team: Team): string[] {
   const set = new Set<string>();
@@ -34,6 +53,9 @@ export async function sendTeamApprovalEmail(team: Team): Promise<{ ok: boolean; 
   if (!team.validationCode) return { ok: false, recipients: 0, error: 'no validation code' };
   const portal = `${window.location.origin}/team-portal`;
   const code = team.validationCode;
+  const resend = await sendTeamCodeViaResendEndpoint(team, portal);
+  if (resend.handled) return { ok: resend.ok, recipients: resend.recipients || to.length, error: resend.error };
+
   const subject = `✅ ${team.teamName} approved for the ROCKETS.watch broadcast — your team code is "${code}"`;
   const html = `
   <div style="font-family:system-ui,Arial,sans-serif;max-width:560px;margin:auto;color:#0a0e16">
