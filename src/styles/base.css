@@ -2,9 +2,9 @@
 /* Theme system — team presets override the --team-* variables live.  */
 /* Swap in a custom broadcast font by adding @font-face here and      */
 /* putting its name first in --font-display / --font-tech.            */
-/* NOTE: these --team-*/--panel-*/--font-* tokens drive the on-air     */
+/* NOTE: the --team / --panel / --font tokens below drive the on-air   */
 /* broadcast graphics and overlay package. They are intentionally NOT  */
-/* the tool-surface theme — that lives in theme.css (--bg/--gold/...). */
+/* the tool-surface theme — that lives in theme.css (--bg, --gold, …).  */
 /* ------------------------------------------------------------------ */
 :root {
   --team-primary: #ff2a00;
