@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import '../styles/spectator.css';
 import { useEventState } from '../eventData/useEventState';
+import { padsByGroup } from '../eventData/pads';
 import {
   allPadViews,
   divisions,
@@ -14,7 +15,9 @@ import {
 import type {
   EventState,
   Flight,
+  PadGroup,
   PadStatus,
+  PadView,
   RangeStatus,
   RecoveryStatus,
   Rocket,
@@ -82,6 +85,16 @@ const RECOVERY_LABELS: Record<RecoveryStatus, string> = {
 /** Pad statuses worth surfacing to spectators (active on the line). */
 const ACTIVE_PAD_STATUSES: PadStatus[] = ['loading', 'ready', 'hold'];
 
+const PAD_STATUS_LABELS: Record<PadStatus, string> = {
+  open: 'Open',
+  assigned: 'Assigned',
+  loading: 'Loading',
+  ready: 'Ready',
+  hold: 'Hold',
+  launched: 'Launched',
+  scrubbed: 'Scrubbed',
+};
+
 /* -------------------------------------------------------------------------- */
 /* Small presentational helpers                                               */
 /* -------------------------------------------------------------------------- */
@@ -118,6 +131,127 @@ function TeamAvatar({ url, name, size }: { url?: string; name: string; size: 'sm
     <div className={`sp-avatar sp-avatar-${size} sp-avatar-fallback`} aria-hidden>
       {initials(name)}
     </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Section 0 — ON THE RANGE (physical pad map)                                */
+/* -------------------------------------------------------------------------- */
+
+/** Display order + spectator-facing names for each physical pad group. */
+const PAD_GROUP_META: { group: PadGroup; label: string }[] = [
+  { group: 'solid', label: 'Solids' },
+  { group: 'hybrid', label: 'Hybrids' },
+  { group: 'multistage', label: 'Multi-Stage' },
+];
+
+/** Columns each group's bank grid lays its pads out in (mirrors the field). */
+const PAD_GROUP_COLS: Record<PadGroup, number> = { solid: 2, hybrid: 2, multistage: 3 };
+
+/** One pad in the range map — shows its status and whoever's loaded on it. */
+function PadTile({ pv }: { pv: PadView }) {
+  const { pad, team } = pv;
+  const tone = toneFor(pad.status);
+  const vacant = pad.status === 'open' && !team;
+  const title = `${pad.displayName} — ${PAD_STATUS_LABELS[pad.status]}${
+    team ? ` · #${team.teamNumber} ${team.teamName}` : ''
+  }`;
+
+  return (
+    <div
+      className={`sp-pad sp-pad-${tone}${team ? ' sp-pad-on' : ''}${vacant ? ' sp-pad-vacant' : ''}`}
+      title={title}
+    >
+      <div className="sp-pad-top">
+        <span className="sp-pad-label">{pad.label}</span>
+        <span className="sp-pad-dot" />
+      </div>
+      {team ? (
+        <div className="sp-pad-body">
+          <span className="sp-pad-teamno">#{team.teamNumber}</span>
+          <span className="sp-pad-teamname">{team.teamName}</span>
+          <span className="sp-pad-statusword">{PAD_STATUS_LABELS[pad.status]}</span>
+        </div>
+      ) : (
+        <span className="sp-pad-vacant-label">
+          {vacant ? 'Open' : PAD_STATUS_LABELS[pad.status]}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function RangeMapSection({ state }: { state: EventState }) {
+  const grouped = useMemo(() => padsByGroup(state.pads), [state.pads]);
+  const viewByPad = useMemo(() => {
+    const m = new Map<string, PadView>();
+    for (const pv of allPadViews(state)) m.set(pv.pad.id, pv);
+    return m;
+  }, [state]);
+
+  const groups = PAD_GROUP_META.filter(
+    (g) => Object.keys(grouped[g.group] ?? {}).length > 0,
+  );
+  if (groups.length === 0) return null;
+
+  const onLine = state.pads.filter((p) => ACTIVE_PAD_STATUSES.includes(p.status)).length;
+
+  return (
+    <section className="sp-section" aria-labelledby="sp-range-h">
+      <div className="sp-section-head">
+        <h2 id="sp-range-h">On the Range</h2>
+        <span className="sp-count">
+          {state.pads.length} pads · {onLine} on the line
+        </span>
+      </div>
+
+      <div className="sp-rangemap">
+        {groups.map(({ group, label }) => {
+          const banks = grouped[group];
+          const bankKeys = Object.keys(banks).sort();
+          const total = bankKeys.reduce((n, b) => n + banks[b].length, 0);
+          const gridStyle = { '--pad-cols': String(PAD_GROUP_COLS[group]) } as CSSProperties;
+          return (
+            <div className="sp-padgroup" key={group}>
+              <div className="sp-padgroup-head">
+                <span className="sp-padgroup-name">{label}</span>
+                <span className="sp-padgroup-sub">{total} pads</span>
+              </div>
+              <div className="sp-banks">
+                {bankKeys.map((bank) => (
+                  <div className="sp-bank" key={bank}>
+                    {bank !== '—' && <div className="sp-bank-head">Bank {bank}</div>}
+                    <div className="sp-pad-grid" style={gridStyle}>
+                      {banks[bank]
+                        .slice()
+                        .sort((a, b) => (a.padNumber ?? 0) - (b.padNumber ?? 0))
+                        .map((pad) => (
+                          <PadTile key={pad.id} pv={viewByPad.get(pad.id) ?? ({ pad } as PadView)} />
+                        ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="sp-pad-legend" aria-hidden>
+        <span className="sp-legend-item sp-pad-go">
+          <span className="sp-pad-dot" />Ready
+        </span>
+        <span className="sp-legend-item sp-pad-hold">
+          <span className="sp-pad-dot" />Loading / Hold
+        </span>
+        <span className="sp-legend-item sp-pad-launched">
+          <span className="sp-pad-dot" />Launched
+        </span>
+        <span className="sp-legend-item sp-pad-vacant">
+          <span className="sp-pad-dot" />Open
+        </span>
+      </div>
+    </section>
   );
 }
 
@@ -521,6 +655,7 @@ export function SpectatorPage() {
       </header>
 
       <main className="sp-main">
+        <RangeMapSection state={state} />
         <UpNextSection state={state} />
         <LaunchedSection state={state} />
         <TeamsSection state={state} />
