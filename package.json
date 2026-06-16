@@ -14,6 +14,7 @@
     "test:voice": "node server/voicePipeline.test.mjs",
     "eval:voice": "node server/voicePrompt.eval.mjs",
     "test:ork": "node src/ork/extract.test.mjs",
+    "test:fuzzy": "node --experimental-strip-types src/lib/fuzzy.test.ts",
     "cf:typecheck": "tsc -p tsconfig.worker.json",
     "cf:dev": "npm run build && wrangler dev",
     "cf:deploy": "npm run build && wrangler deploy",

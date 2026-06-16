@@ -14,6 +14,7 @@ import { LayerStage } from '../graphics/LayerStage';
 import { useLayerStack } from '../graphics/useLayerStack';
 import { useEventState } from '../eventData/useEventState';
 import { divisions, rocketForTeam } from '../eventData/selectors';
+import { TeamSelect } from '../components/TeamSelect';
 import type { EventState } from '../eventData/types';
 import '../templates';
 import '../styles/controller.css';
@@ -283,19 +284,15 @@ export function ControllerPage() {
             {needs.team && (
               <label className="ctl__field">
                 Team
-                <select
-                  value={binding.teamId ?? ''}
-                  onChange={(e) => {
-                    const teamId = e.target.value || undefined;
+                <TeamSelect
+                  teams={state.teams}
+                  value={binding.teamId}
+                  placeholder="— select team —"
+                  onChange={(teamId) => {
                     setBind({ teamId, rocketId: rocketForTeam(state, teamId)?.id });
                     bump();
                   }}
-                >
-                  <option value="">— select team —</option>
-                  {state.teams.map((t) => (
-                    <option key={t.id} value={t.id}>#{t.teamNumber} {t.teamName}</option>
-                  ))}
-                </select>
+                />
               </label>
             )}
             {needs.pad && (

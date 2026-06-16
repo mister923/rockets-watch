@@ -28,6 +28,7 @@ import {
 import { getEventStore } from '../eventData/EventStore';
 import { sendTeamApprovalEmail, teamEmails } from '../lib/email';
 import { padsByGroup } from '../eventData/pads';
+import { TeamSelect } from '../components/TeamSelect';
 import type {
   AssignmentStatus,
   EventState,
@@ -308,6 +309,25 @@ function TeamRow({ state, team, divisions: divs }: { state: EventState; team: Te
         >
           + ADD ROCKET
         </button>
+        {team.validationCode && (
+          <button
+            className="in-btn"
+            onClick={() => {
+              const recipients = teamEmails(team);
+              if (!recipients.length) {
+                window.alert('No member/contact emails on file, so no email will be sent.');
+                return;
+              }
+              if (!window.confirm(`Resend team code "${team.validationCode}" to ${recipients.length} recipient(s)?\n${recipients.join(', ')}`)) return;
+              void sendTeamApprovalEmail(team).then((res) => {
+                if (!res.ok) window.alert(`Email failed: ${String(res.error)}`);
+                else window.alert(`Team code email sent to ${res.recipients} recipient(s).`);
+              });
+            }}
+          >
+            RESEND CODE
+          </button>
+        )}
         <button
           className="in-btn danger"
           onClick={() => {
@@ -344,14 +364,12 @@ function NewRocketPicker({ state }: { state: EventState }) {
   const [teamId, setTeamId] = useState('');
   return (
     <div className="in-inline">
-      <select value={teamId} onChange={(e) => setTeamId(e.target.value)}>
-        <option value="">choose team…</option>
-        {state.teams.map((t) => (
-          <option key={t.id} value={t.id}>
-            {teamLabel(state, t.id)}
-          </option>
-        ))}
-      </select>
+      <TeamSelect
+        teams={state.teams}
+        value={teamId || undefined}
+        placeholder="choose team…"
+        onChange={(id) => setTeamId(id ?? '')}
+      />
       <button
         className="in-btn primary"
         disabled={!teamId}
@@ -523,20 +541,15 @@ function PadCard({ state, pad }: { state: EventState; pad: LaunchPad }) {
       </div>
 
       <div className="in-assign">
-        <select
-          value={teamId}
-          onChange={(e) => {
-            setTeamId(e.target.value);
+        <TeamSelect
+          teams={state.teams}
+          value={teamId || undefined}
+          placeholder="choose team…"
+          onChange={(id) => {
+            setTeamId(id ?? '');
             setRocketId('');
           }}
-        >
-          <option value="">choose team…</option>
-          {state.teams.map((t) => (
-            <option key={t.id} value={t.id}>
-              {teamLabel(state, t.id)}
-            </option>
-          ))}
-        </select>
+        />
         <select value={rocketId} onChange={(e) => setRocketId(e.target.value)} disabled={!teamId}>
           <option value="">choose rocket…</option>
           {teamRockets.map((r) => (
@@ -614,20 +627,15 @@ function QueueTab({ state }: { state: EventState }) {
   return (
     <div className="in-stack">
       <div className="in-bar wrap">
-        <select
-          value={teamId}
-          onChange={(e) => {
-            setTeamId(e.target.value);
+        <TeamSelect
+          teams={state.teams}
+          value={teamId || undefined}
+          placeholder="choose team…"
+          onChange={(id) => {
+            setTeamId(id ?? '');
             setRocketId('');
           }}
-        >
-          <option value="">choose team…</option>
-          {state.teams.map((t) => (
-            <option key={t.id} value={t.id}>
-              {teamLabel(state, t.id)}
-            </option>
-          ))}
-        </select>
+        />
         <select value={rocketId} onChange={(e) => setRocketId(e.target.value)} disabled={!teamId}>
           <option value="">choose rocket…</option>
           {teamRockets.map((r) => (

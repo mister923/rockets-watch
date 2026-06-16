@@ -1,0 +1,154 @@
+/* ================================================================== */
+/* TeamSelect — shared fuzzy team combobox.                            */
+/* Themes off the global tokens (theme.css) so it sits naturally in    */
+/* every tool surface. The popover renders in a portal on <body>, so   */
+/* .ts-pop styling lives at the document root, not under any tool.      */
+/* ================================================================== */
+
+.ts-root {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Trigger — mimics a native <select> so it drops into existing forms. */
+.ts-trigger {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.ts-trigger:hover:not(:disabled) {
+  border-color: var(--gold);
+}
+
+.ts-trigger:focus-visible,
+.ts-trigger.ts-open {
+  outline: none;
+  border-color: var(--gold);
+}
+
+.ts-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ts-trigger-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ts-trigger.ts-placeholder .ts-trigger-label {
+  color: var(--text-muted);
+}
+
+.ts-caret {
+  flex: none;
+  font-size: 10px;
+  color: var(--text-muted);
+  transition: transform 0.15s;
+}
+
+.ts-trigger.ts-open .ts-caret {
+  transform: rotate(180deg);
+}
+
+/* Popover (portaled to <body>; positioned inline via fixed coords). */
+.ts-pop {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+
+.ts-search {
+  flex: none;
+  margin: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.ts-search::placeholder {
+  color: var(--text-muted);
+}
+
+.ts-search:focus {
+  outline: none;
+  border-color: var(--gold);
+}
+
+.ts-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px 6px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ts-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 9px;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.ts-opt-label {
+  font-size: 14px;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.ts-opt-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ts-active {
+  background: var(--gold-tint-strong);
+}
+
+.ts-selected .ts-opt-label {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.ts-none .ts-opt-label {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.ts-empty {
+  padding: 12px 10px;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}

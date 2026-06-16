@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import '../styles/spectator.css';
 import { useEventState } from '../eventData/useEventState';
 import { padsByGroup } from '../eventData/pads';
+import { searchTeams } from '../lib/fuzzy';
 import {
   allPadViews,
   divisions,
@@ -535,16 +536,9 @@ function TeamsSection({ state }: { state: EventState }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return teams.filter((t) => {
-      if (division !== 'all' && t.division !== division) return false;
-      if (!q) return true;
-      return (
-        t.teamName.toLowerCase().includes(q) ||
-        t.universityName.toLowerCase().includes(q) ||
-        t.teamNumber.toLowerCase().includes(q)
-      );
-    });
+    const byDivision =
+      division === 'all' ? teams : teams.filter((t) => t.division === division);
+    return searchTeams(byDivision, query);
   }, [teams, division, query]);
 
   // Keep selection valid against the current filter; fall back to first match.

@@ -1,11 +1,12 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useEventState } from '../eventData/useEventState';
 import { MediaService, PortalService, TeamSelfService, type TeamLaunchStatus } from '../eventData/services';
-import { extractOrk } from '../ork';
+import { extractOrk, toRocketFields } from '../ork';
 import { padsByGroup } from '../eventData/pads';
 import type { PortalOrkUpload } from '../eventData/types';
 import { OrkPaintEditor } from '../graphics3d/OrkPaintEditor';
 import { putFile } from '../lib/fileStore';
+import { TeamSelect } from '../components/TeamSelect';
 import type {
   MediaType,
   PortalSubmissionFields,
@@ -115,12 +116,21 @@ function SubmitFlow() {
       const extract = extractOrk(bytes, file.name);
       const stored = await putFile(file, file.name, 'ork');
       setOrk({ fileName: file.name, sizeBytes: file.size, extract, fileKey: stored?.key, fileUrl: stored?.url });
+      // Auto-fill every rocket field the .ork gives us — same mapping the broadcast
+      // record uses — keeping any value the file doesn't supply.
+      const rf = toRocketFields(extract);
       setFields((f) => ({
         ...f,
-        rocketName: extract.rocket.name || f.rocketName,
-        expectedAltitude: extract.flight ? `${Math.round(extract.flight.summary.apogeeFt).toLocaleString()} FT` : f.expectedAltitude,
-        motorClass: extract.rocket.motor?.motorClass ?? f.motorClass,
-        motorType: [extract.rocket.motor?.manufacturer, extract.rocket.motor?.designation].filter(Boolean).join(' ') || f.motorType,
+        rocketName: rf.rocketName ?? f.rocketName,
+        expectedAltitude: rf.expectedAltitude ?? f.expectedAltitude,
+        motorClass: rf.motorClass ?? f.motorClass,
+        motorType: rf.motorType ?? f.motorType,
+        length: rf.length ?? f.length,
+        diameter: rf.diameter ?? f.diameter,
+        weight: rf.weight ?? f.weight,
+        propellantMass: rf.propellantMass ?? f.propellantMass,
+        recoverySystem: rf.recoverySystem ?? f.recoverySystem,
+        staging: rf.staging ?? f.staging,
       }));
     } catch (e) {
       setOrk(null);
@@ -293,15 +303,12 @@ function SubmitFlow() {
             </p>
             <label className="portal-field">
               <span>Existing team</span>
-              <select value={targetTeamId} onChange={(e) => setTargetTeamId(e.target.value)}>
-                <option value="">New team (not on roster yet)</option>
-                {state.teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.teamNumber ? `#${t.teamNumber} ` : ''}
-                    {t.teamName} — {t.universityName}
-                  </option>
-                ))}
-              </select>
+              <TeamSelect
+                teams={state.teams}
+                value={targetTeamId || undefined}
+                noneLabel="New team (not on roster yet)"
+                onChange={(id) => setTargetTeamId(id ?? '')}
+              />
             </label>
           </section>
 
