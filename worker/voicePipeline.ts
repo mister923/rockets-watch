@@ -28,20 +28,51 @@ export async function transcribe(input: { transcriptHint?: string }): Promise<{ 
   return { text: '', confidence: 0, engine: 'none' };
 }
 
-const ONES: Record<string, number> = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+const ONES: Record<string, number> = { zero: 0, oh: 0, o: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
 const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 const PHONETIC: Record<string, string> = { alpha: 'a', alfa: 'a', bravo: 'b', charlie: 'c', delta: 'd', echo: 'e' };
 
+function digitWord(tok: string | undefined): number | null {
+  if (tok && tok in ONES && ONES[tok] >= 0 && ONES[tok] <= 9) return ONES[tok];
+  return null;
+}
+
 function wordsToNumber(tokens: string[]): number | null {
-  let total = 0;
-  let any = false;
+  const run: string[] = [];
   for (const tok of tokens) {
-    if (tok in TENS) { total += TENS[tok]; any = true; }
-    else if (tok in ONES) { total += ONES[tok]; any = true; }
-    else if (tok === 'hundred') { total = (total || 1) * 100; any = true; }
-    else return any ? total : null;
+    if (tok in TENS || tok in ONES || tok === 'hundred') run.push(tok);
+    else break;
   }
-  return any ? total : null;
+  if (run.length === 0) return null;
+
+  const d0 = digitWord(run[0]);
+  if (d0 != null && run[1] === 'hundred') {
+    let total = d0 * 100;
+    if (run[2] in TENS) total += TENS[run[2]];
+    else {
+      const d2 = digitWord(run[2]);
+      if (d2 != null) total += d2;
+    }
+    const d3 = digitWord(run[3]);
+    if (d3 != null && run[2] in TENS) total += d3;
+    return total;
+  }
+
+  if (d0 != null && d0 > 0 && run[1] in TENS) {
+    const d2 = digitWord(run[2]);
+    return d0 * 100 + TENS[run[1]] + (d2 != null ? d2 : 0);
+  }
+
+  if (run.length > 1 && run.every((tok) => digitWord(tok) != null)) {
+    return Number(run.map((tok) => String(digitWord(tok))).join(''));
+  }
+
+  if (run[0] in TENS) {
+    const d1 = digitWord(run[1]);
+    return TENS[run[0]] + (d1 != null ? d1 : 0);
+  }
+
+  return run[0] in ONES ? ONES[run[0]] : null;
 }
 
 export function normalizeTranscript(raw: string): { text: string; tokens: string[] } {
@@ -418,6 +449,122 @@ export function summarizeActions(actions: VoiceActionOut[]): string {
     .join(', ');
 }
 
+const NUM_SEP_RE = /[-–—/]+/;
+const TEAM_NUMBER_STOP = /^(to|at|on|for|pad|bank|alpha|alfa|bravo|charlie|delta|hybrid|multistage|multi|and)$/;
+
+function validTeamSet(validTeamNumbers: unknown): Set<number> {
+  return new Set(
+    (Array.isArray(validTeamNumbers) ? validTeamNumbers : [])
+      .map((n) => Number(n))
+      .filter((n) => Number.isFinite(n)),
+  );
+}
+
+interface TeamCandidate {
+  teamNumber: number;
+  source: string;
+  fragmented: boolean;
+}
+
+function readDigitRun(tokens: string[], start: number, valid: Set<number>): TeamCandidate | null {
+  const parts: string[] = [];
+  const source: string[] = [];
+  for (let i = start; i < Math.min(tokens.length, start + 4); i++) {
+    const tok = tokens[i];
+    if (!tok || tok === 'number') continue;
+    if (TEAM_NUMBER_STOP.test(tok)) break;
+    const clean = tok.replace(/^#/, '');
+    if (!/^\d+(?:[-–—/]\d+)*$/.test(clean)) break;
+    source.push(tok);
+    parts.push(...clean.split(NUM_SEP_RE).filter(Boolean));
+  }
+  if (!parts.length) return null;
+  for (let len = parts.length; len >= 1; len--) {
+    const n = Number(parts.slice(0, len).join(''));
+    if (valid.has(n)) return { teamNumber: n, source: source.join(' '), fragmented: parts.length > 1 };
+  }
+  const n = Number(parts.join(''));
+  return Number.isFinite(n) ? { teamNumber: n, source: source.join(' '), fragmented: parts.length > 1 } : null;
+}
+
+function readSpokenRun(tokens: string[], start: number, valid: Set<number>): TeamCandidate | null {
+  const source: string[] = [];
+  for (let i = start; i < Math.min(tokens.length, start + 4); i++) {
+    const tok = tokens[i];
+    if (!tok || tok === 'number') continue;
+    if (TEAM_NUMBER_STOP.test(tok)) break;
+    if (!(tok in ONES) && !(tok in TENS) && tok !== 'hundred') break;
+    source.push(tok);
+  }
+  if (!source.length) return null;
+  for (let len = source.length; len >= 1; len--) {
+    const n = wordsToNumber(source.slice(0, len));
+    if (n != null && valid.has(n)) return { teamNumber: n, source: source.slice(0, len).join(' '), fragmented: len > 1 };
+  }
+  const n = wordsToNumber(source);
+  return n != null ? { teamNumber: n, source: source.join(' '), fragmented: source.length > 1 } : null;
+}
+
+function extractTeamNumberCandidates(transcript: string, validTeamNumbers: unknown): TeamCandidate[] {
+  const valid = validTeamSet(validTeamNumbers);
+  const { tokens } = normalizeTranscript(transcript);
+  const out: TeamCandidate[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok === 'team' || tok === 'number') {
+      const start = tok === 'team' && tokens[i + 1] === 'number' ? i + 2 : i + 1;
+      const hit = readDigitRun(tokens, start, valid) || readSpokenRun(tokens, start, valid);
+      if (hit) out.push(hit);
+      continue;
+    }
+    const compactPadThenTeam = /^[a-d]\d{1,2}[-–—/](\d+(?:[-–—/]\d+)*)$/.exec(tok);
+    if (compactPadThenTeam) {
+      const n = Number(compactPadThenTeam[1].split(NUM_SEP_RE).join(''));
+      if (Number.isFinite(n) && (valid.size === 0 || valid.has(n))) {
+        out.push({ teamNumber: n, source: tok, fragmented: false });
+      }
+    }
+  }
+  return out;
+}
+
+function rawTeamNumber(raw: RawAssignment): number | null {
+  if (raw.team_number != null) return Number(raw.team_number);
+  if (raw.teamNumber != null) return Number(raw.teamNumber);
+  return null;
+}
+
+function withTeamNumber(raw: RawAssignment, teamNumber: number): RawAssignment {
+  const out: RawAssignment = { ...raw, confidence: Math.max(typeof raw.confidence === 'number' ? raw.confidence : 0, 0.9) };
+  if ('team_number' in out) out.team_number = teamNumber;
+  else out.teamNumber = teamNumber;
+  return out;
+}
+
+function repairTeamNumbersFromTranscript(
+  rawActions: RawAssignment[],
+  transcript: string,
+  validTeamNumbers: unknown,
+): { actions: RawAssignment[]; notes: string[] } {
+  const candidates = extractTeamNumberCandidates(transcript, validTeamNumbers);
+  if (!rawActions.length || candidates.length !== rawActions.length) return { actions: rawActions, notes: [] };
+  const valid = validTeamSet(validTeamNumbers);
+  const notes: string[] = [];
+  const actions = rawActions.map((raw, i) => {
+    const candidate = candidates[i];
+    const current = rawTeamNumber(raw);
+    if (candidate.teamNumber == null || current === candidate.teamNumber) return raw;
+    const currentValid = current != null && valid.has(current);
+    const currentStr = current == null ? '' : String(current);
+    const candidateStr = String(candidate.teamNumber);
+    const looksFragmented = candidate.fragmented || current == null || candidateStr.endsWith(currentStr);
+    if (!looksFragmented && currentValid) return raw;
+    notes.push(`normalized team "${candidate.source}" to #${candidate.teamNumber}`);
+    return withTeamNumber(raw, candidate.teamNumber);
+  });
+  return { actions, notes };
+}
+
 export async function processVoiceCommand(args: {
   fields: Record<string, string>;
   audio?: { data: ArrayBuffer | Uint8Array; contentType: string } | null;
@@ -454,16 +601,25 @@ export async function processVoiceCommand(args: {
       const pj = (p.parsed || {}) as { intent?: string; status?: string; uncertainties?: string[]; assignments?: RawAssignment[] };
       parse = { engine: 'openai', model: p.model, intent: pj.intent || 'unknown', status: pj.status || 'parsed', uncertainties: Array.isArray(pj.uncertainties) ? pj.uncertainties : [] };
       rawActions = Array.isArray(pj.assignments) ? pj.assignments : [];
+      const repaired = repairTeamNumbersFromTranscript(rawActions, transcript, constraints.valid_team_numbers);
+      rawActions = repaired.actions;
+      if (repaired.notes.length) parse.uncertainties = [...parse.uncertainties, ...repaired.notes];
     } catch (e) {
       pipelineErrors.push(`parse: ${(e as Error)?.message || e}`);
       const intent = parseVoiceCommand(transcript);
       rawActions = [{ teamNumber: intent.teamNumber, padLabel: intent.padLabel, status: intent.status, confidence: intent.confidence }];
+      const repaired = repairTeamNumbersFromTranscript(rawActions, transcript, constraints.valid_team_numbers);
+      rawActions = repaired.actions;
       parse = { engine: 'deterministic_fallback', model: null, intent: intent.commandType, status: transcript ? 'parsed' : 'empty', uncertainties: [] };
+      if (repaired.notes.length) parse.uncertainties = repaired.notes;
     }
   } else if (transcript) {
     const intent = parseVoiceCommand(transcript);
     rawActions = [{ teamNumber: intent.teamNumber, padLabel: intent.padLabel, status: intent.status, confidence: intent.confidence }];
+    const repaired = repairTeamNumbersFromTranscript(rawActions, transcript, constraints.valid_team_numbers);
+    rawActions = repaired.actions;
     parse = { engine: 'deterministic', model: null, intent: intent.commandType, status: 'parsed', uncertainties: [] };
+    if (repaired.notes.length) parse.uncertainties = repaired.notes;
   }
 
   const actions = rawActions.map((r) => buildAction(r, role, snapshot)).filter((a) => a.teamNumber != null || a.padLabel != null);
