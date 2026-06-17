@@ -37,6 +37,13 @@ async function docs(env: Env, name: string): Promise<Row[]> {
   const r = await env.DB.prepare(`SELECT doc FROM ${name}`).all<{ doc: string }>();
   return (r.results ?? []).map((x) => JSON.parse(x.doc) as Row);
 }
+
+function mergeRowsById(incoming: Row[] = [], existing: Row[] = []): Row[] {
+  const rows = new Map<string, Row>();
+  for (const item of existing) if (item?.id) rows.set(String(item.id), item);
+  for (const item of incoming) if (item?.id) rows.set(String(item.id), item);
+  return Array.from(rows.values());
+}
 async function kvGet<T>(env: Env, key: string, fallback: T): Promise<T> {
   const r = await env.DB.prepare('SELECT value FROM kv WHERE key=?').bind(key).first<{ value: string }>();
   return r ? (JSON.parse(r.value) as T) : fallback;
@@ -53,6 +60,7 @@ export async function loadState(env: Env): Promise<Record<string, unknown> | nul
     version: await kvGet(env, 'version', 1),
     meta: await kvGet(env, 'meta', {}),
     range: await kvGet(env, 'range', { status: 'range_open', updatedAt: new Date().toISOString() }),
+    lowerThirds: await kvGet(env, 'lowerThirds', { people: [], onAir: false, updatedAt: new Date().toISOString() }),
     teams,
     rockets,
     pads,
@@ -65,14 +73,23 @@ export async function loadState(env: Env): Promise<Record<string, unknown> | nul
 }
 
 export async function persistState(env: Env, state: Record<string, unknown>): Promise<void> {
+  const preserved: Record<string, Row[]> = {
+    submissions: await docs(env, 'submissions'),
+    audit: await docs(env, 'audit'),
+  };
   const stmts: D1PreparedStatement[] = [
     env.DB.prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').bind('version', JSON.stringify(state.version ?? 1)),
     env.DB.prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').bind('meta', JSON.stringify(state.meta ?? {})),
     env.DB.prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').bind('range', JSON.stringify(state.range ?? {})),
+    env.DB.prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').bind('lowerThirds', JSON.stringify(state.lowerThirds ?? { people: [], onAir: false })),
   ];
   for (const name of ENTITY_NAMES) {
     stmts.push(env.DB.prepare(`DELETE FROM ${name}`));
-    for (const item of (state[name] as Row[]) ?? []) stmts.push(insertStmt(env, name, item));
+    const items =
+      name === 'submissions' || name === 'audit'
+        ? mergeRowsById((state[name] as Row[]) ?? [], preserved[name] ?? [])
+        : ((state[name] as Row[]) ?? []);
+    for (const item of items) stmts.push(insertStmt(env, name, item));
   }
   await env.DB.batch(stmts);
 }

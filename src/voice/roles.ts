@@ -4,7 +4,7 @@
  * client catalog used by the field app's role picker and the review queue.
  */
 
-export type VoiceRole = 'solids' | 'hybrids' | 'twostage' | 'queue' | 'lco' | 'livestream';
+export type VoiceRole = 'solids' | 'hybrids' | 'twostage' | 'queue' | 'lco' | 'livestream' | 'interview';
 
 export interface VoiceRoleInfo {
   id: VoiceRole;
@@ -51,6 +51,16 @@ export const VOICE_ROLE_LIST: VoiceRoleInfo[] = [
     label: 'Livestream',
     blurb: 'Unrestricted — can update any pad, the queue, and the active team.',
     examples: ['team 142 to bank A pad 3', 'team 7 on deck', 'launched'],
+  },
+  {
+    id: 'interview',
+    label: 'Interview Manager',
+    blurb: 'Names the people on camera. Say a name and spell it out; place them left, center, or right.',
+    examples: [
+      'left Matt Ryan, M A T T R Y A N',
+      'center Bob Jones, ESRA president',
+      'clear right',
+    ],
   },
 ];
 

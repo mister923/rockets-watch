@@ -305,7 +305,10 @@ export interface PortalSubmissionMedia {
   fileName: string;
   mimeType: string;
   byteSize: number;
-  dataUrl: string;
+  /** Local preview data URL. Omitted from persisted portal submissions. */
+  dataUrl?: string;
+  /** Durable file-store URL used by staff review and approval. */
+  url?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -353,6 +356,32 @@ export interface RangeState {
   updatedAt: ISODate;
 }
 
+// ---------------------------------------------------------------------------
+// People lower-thirds — name graphics for interviews / on-camera guests.
+// Up to three people, each placed left / center / right, each with a name and
+// an optional subtitle. Driven manually from /interview or by the "interview"
+// voice role (which spells names out to fix tricky spellings).
+// ---------------------------------------------------------------------------
+
+export type LowerThirdSlot = 'left' | 'center' | 'right';
+
+export interface LowerThirdPerson {
+  slot: LowerThirdSlot;
+  name: string;
+  /** Optional second line — role / affiliation, e.g. "ESRA President". */
+  title?: string;
+}
+
+export interface LowerThirdsState {
+  /** 0..3 people; at most one per slot. */
+  people: LowerThirdPerson[];
+  /** True while the graphic is live on the overlay. */
+  onAir: boolean;
+  /** Reserved for future style variants. */
+  variant?: string;
+  updatedAt: ISODate;
+}
+
 /** The complete serialisable competition state. */
 export interface EventState {
   version: number;
@@ -372,6 +401,8 @@ export interface EventState {
    * last applied update for that team is ignored (last-write-wins by capture).
    */
   voiceClock?: Record<string, string>;
+  /** Active people lower-thirds (interview/guest names). Optional for back-compat. */
+  lowerThirds?: LowerThirdsState;
 }
 
 // ---------------------------------------------------------------------------

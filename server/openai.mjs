@@ -39,6 +39,66 @@ export const PARSE_SCHEMA = {
   },
 };
 
+// --- Interview / people lower-third parsing --------------------------------
+
+export const INTERVIEW_PARSE_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['status', 'actions'],
+  properties: {
+    status: { type: 'string', enum: ['parsed', 'empty', 'unclear'] },
+    actions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['op', 'slot', 'name', 'title', 'confidence'],
+        properties: {
+          op: { type: 'string', enum: ['set', 'clear'] },
+          slot: { type: ['string', 'null'], enum: ['left', 'center', 'right', null] },
+          name: { type: ['string', 'null'] },
+          title: { type: ['string', 'null'] },
+          confidence: { type: 'number' },
+        },
+      },
+    },
+  },
+};
+
+function interviewSystemPrompt() {
+  return [
+    'You parse short voice clips from a broadcast "interview manager" into structured updates for an on-air lower-third that names the people currently on camera.',
+    'There are up to three slots, placed on screen: "left", "center", "right".',
+    'For each person mentioned, emit an action. op="set" gives that slot a name (and optional title); op="clear" empties a slot.',
+    'CRITICAL: speakers spell names letter-by-letter to fix tricky spellings. Treat the spelled letters as the AUTHORITATIVE spelling. e.g. "Choi, S H O Y" → name "Shoy"; "Matt Ryan, M A T T R Y A N" → "Matt Ryan". When a spelling is given, use it verbatim (capitalize naturally); ignore the speech-to-text guess if it conflicts.',
+    'Map position words to slots: "left/on the left" → left, "center/middle" → center, "right/on the right" → right.',
+    'If exactly one person is named with no position, use slot=null (the console will place them). If multiple people are named with no positions, assign them left, center, right in spoken order.',
+    'A title is an OPTIONAL second line — a role or affiliation spoken after the name, e.g. "ESRA president", "team lead, Western Tech". Only include it if clearly spoken; otherwise title=null.',
+    '"clear/remove/drop <position>" → op="clear" for that slot, name=null. "clear all/clear everyone" → one clear action per named slot, or a single clear with slot=null meaning all.',
+    'confidence is 0..1. status="empty" if there is no command, "unclear" if you cannot parse it.',
+    'Return ONLY the JSON object matching the schema.',
+  ].join(' ');
+}
+
+/**
+ * Parse a transcript into interview/people lower-third actions.
+ * @returns {Promise<{parsed: object, model: string}>}
+ */
+export async function parseInterview(transcript, { apiKey, model = DEFAULT_PARSE_MODEL }) {
+  const body = {
+    model,
+    messages: [
+      { role: 'system', content: interviewSystemPrompt() },
+      { role: 'user', content: JSON.stringify({ transcript }) },
+    ],
+    response_format: { type: 'json_schema', json_schema: { name: 'interview_names', strict: true, schema: INTERVIEW_PARSE_SCHEMA } },
+  };
+  if (supportsTemperatureOverride(model)) body.temperature = 0;
+  const j = await postJson('/chat/completions', body, apiKey);
+  const content = j?.choices?.[0]?.message?.content || '{}';
+  return { parsed: JSON.parse(content), model };
+}
+
 function systemPrompt() {
   return [
     'You parse short two-way-radio voice transcripts from a collegiate rocketry launch range into structured commands for a live event-state updater.',

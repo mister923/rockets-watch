@@ -8,6 +8,7 @@ import { InputPage } from './routes/InputPage';
 import { TeamPortalPage } from './routes/TeamPortalPage';
 import { SpectatorPage } from './routes/SpectatorPage';
 import { FieldVoicePage } from './routes/FieldVoicePage';
+import { InterviewPage } from './routes/InterviewPage';
 import { DevPreviewPage } from './routes/DevPreviewPage';
 import { CompanionPage } from './routes/CompanionPage';
 import { PageGate } from './routes/PageGate';
@@ -29,6 +30,7 @@ const ROUTES: Array<{ path: string; label: string; group: 'public' | 'protected'
   { path: '/input', label: 'Event Input', group: 'protected' },
   { path: '/overlay', label: 'OBS Overlay', group: 'protected' },
   { path: '/field-voice', label: 'Field Voice', group: 'protected' },
+  { path: '/interview', label: 'Interview Names', group: 'protected' },
   { path: '/companion', label: 'Companion Deck', group: 'protected' },
   { path: '/dev-preview', label: 'Template Preview', group: 'protected' },
   { path: '/control', label: 'Model Control', group: 'protected' },
@@ -237,6 +239,7 @@ createRoot(document.getElementById('root')!).render(
           /overlay is gated too — the OBS source unlocks via ?gate=<hash>. */}
       <Route path="/overlay" element={<PageGate><OverlayPage /></PageGate>} />
       <Route path="/field-voice" element={<PageGate><FieldVoicePage /></PageGate>} />
+      <Route path="/interview" element={<PageGate><InterviewPage /></PageGate>} />
       <Route path="/controller" element={<PageGate><ControllerPage /></PageGate>} />
       <Route path="/control" element={<PageGate><ControlPage /></PageGate>} />
       <Route path="/input" element={<PageGate><InputPage /></PageGate>} />

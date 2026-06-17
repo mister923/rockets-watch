@@ -7,6 +7,7 @@
 import './rocketIntro/RocketIntroTemplate';
 import './launchLineup/LaunchLineupTemplate';
 import './lowerThirdTeam/LowerThirdTeamTemplate';
+import './lowerThirdPeople/LowerThirdPeopleTemplate';
 import './rocketStatsHalfScreen/RocketStatsTemplate';
 import './onDeckBug/OnDeckBugTemplate';
 import './resultsBoard/ResultsBoardTemplate';

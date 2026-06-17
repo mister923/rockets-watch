@@ -306,5 +306,6 @@ export function makeSampleEventState(): EventState {
     media: [],
     submissions: [],
     audit: [{ id: 'aud-seed', at: T, actor: 'system', action: 'seed', detail: `Loaded ${teams.length} teams from published roster` }],
+    lowerThirds: { people: [], onAir: false, updatedAt: T },
   };
 }

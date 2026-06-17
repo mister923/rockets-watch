@@ -3,7 +3,7 @@ import type { Env } from './types';
 import { processVoiceCommand } from './voicePipeline';
 import { loadState } from './db';
 import { putStoredFile } from './files';
-import { transcribeAudio, parseCommand, DEFAULT_TRANSCRIBE_MODEL, DEFAULT_PARSE_MODEL } from './openai';
+import { transcribeAudio, parseCommand, parseInterview, DEFAULT_TRANSCRIBE_MODEL, DEFAULT_PARSE_MODEL } from './openai';
 
 function openaiConfig(env: Env) {
   if (!env.OPENAI_KEY) return null;
@@ -11,6 +11,7 @@ function openaiConfig(env: Env) {
     apiKey: env.OPENAI_KEY,
     transcribe: transcribeAudio,
     parse: parseCommand,
+    parseInterview,
     transcribeModel: env.OPENAI_TRANSCRIBE_MODEL || DEFAULT_TRANSCRIBE_MODEL,
     parseModel: env.OPENAI_PARSE_MODEL || DEFAULT_PARSE_MODEL,
   };

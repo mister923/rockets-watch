@@ -39,6 +39,8 @@ export function zonesFor(templateId: string, variant: string, options: Record<st
 
   if (templateId === 'time-bug') return ['br'];
   if (templateId === 'weather-bug') return ['bl'];
+  // People lower-third can span the full bottom band (up to 3 slots).
+  if (templateId === 'lower-third-people') return ['bl', 'bc', 'br'];
   if (templateId === 'event-status') {
     return variant === 'bug' ? ['tr'] : variant === 'lower-third' ? ['bl', 'bc'] : ['bl', 'bc', 'br'];
   }

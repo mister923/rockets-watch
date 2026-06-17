@@ -77,6 +77,13 @@ function kvSet(key, value) {
 }
 const docs = (name) => open().prepare(`SELECT doc FROM ${name}`).all().map((r) => JSON.parse(r.doc))
 
+function mergeRowsById(incoming = [], existing = []) {
+  const rows = new Map()
+  for (const item of existing) if (item?.id) rows.set(item.id, item)
+  for (const item of incoming) if (item?.id) rows.set(item.id, item)
+  return Array.from(rows.values())
+}
+
 /** Assemble the full EventState, or null if the DB has never been seeded. */
 export function loadState() {
   open()
@@ -87,6 +94,7 @@ export function loadState() {
     version: kvGet('version', 1),
     meta: kvGet('meta', {}),
     range: kvGet('range', { status: 'range_open', updatedAt: new Date().toISOString() }),
+    lowerThirds: kvGet('lowerThirds', { people: [], onAir: false, updatedAt: new Date().toISOString() }),
     teams: docs('teams'),
     rockets: docs('rockets'),
     pads: docs('pads'),
@@ -102,13 +110,21 @@ export function loadState() {
 export function persistState(state) {
   open()
   const txn = db.transaction((s) => {
+    const preserved = {
+      submissions: docs('submissions'),
+      audit: docs('audit'),
+    }
     kvSet('version', s.version ?? 1)
     kvSet('meta', s.meta ?? {})
     kvSet('range', s.range ?? {})
+    kvSet('lowerThirds', s.lowerThirds ?? { people: [], onAir: false })
     for (const name of ENTITY_NAMES) {
       db.prepare(`DELETE FROM ${name}`).run()
       const stmt = insertStmt(name)
-      for (const item of s[name] ?? []) stmt.run(rowFor(name, item))
+      const items = name === 'submissions' || name === 'audit'
+        ? mergeRowsById(s[name] ?? [], preserved[name] ?? [])
+        : s[name] ?? []
+      for (const item of items) stmt.run(rowFor(name, item))
     }
   })
   txn(state)

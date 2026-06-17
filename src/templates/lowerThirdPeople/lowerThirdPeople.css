@@ -1,0 +1,80 @@
+/* Lower Third — People. Up to three name cards pinned to the bottom band at
+   left / center / right. Readable over bright outdoor footage via layered glass
+   + shadow; brand-accent edges; quick rise-in motion. Reuses the broadcast
+   theme tokens so it tracks the active stage colours. */
+
+.lt3 {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lt3__card {
+  position: absolute;
+  bottom: 120px;
+  display: flex;
+  align-items: flex-end;
+  filter: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.55));
+}
+
+/* horizontal placement per slot */
+.lt3--left { left: 90px; }
+.lt3--center { left: 50%; transform: translateX(-50%); align-items: center; }
+.lt3--right { right: 90px; }
+.lt3--center .lt3__bar { clip-path: none; text-align: center; align-items: center; }
+.lt3--center .lt3__slash { left: 50%; transform: translateX(-50%) rotate(-8deg); }
+
+.lt3__slash {
+  position: absolute;
+  left: -40px;
+  bottom: 30px;
+  width: 120%;
+  height: 70px;
+  opacity: 0;
+  transform: rotate(-8deg);
+  background: linear-gradient(90deg, transparent, var(--team-primary) 40%, var(--team-accent) 60%, transparent);
+  box-shadow: 0 0 50px 4px color-mix(in srgb, var(--team-primary) 55%, transparent);
+  pointer-events: none;
+}
+
+.lt3__bar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 116px;
+  padding: 16px 34px;
+  background: linear-gradient(100deg, var(--panel-dark) 0%, var(--panel-mid) 72%, color-mix(in srgb, var(--panel-mid) 60%, transparent) 100%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 34px) 100%, 0 100%);
+  border-bottom: 3px solid color-mix(in srgb, var(--team-accent) 60%, transparent);
+  overflow: hidden;
+}
+
+.lt3__name {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 56px;
+  line-height: 0.98;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.lt3__name > span:first-child {
+  background: linear-gradient(180deg, #fff 28%, #c7d3e6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.lt3__title {
+  font-family: var(--font-tech);
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: var(--team-secondary);
+}

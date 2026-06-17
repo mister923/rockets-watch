@@ -6,6 +6,9 @@ import type {
   Flight,
   FlightStatus,
   LaunchPad,
+  LowerThirdPerson,
+  LowerThirdSlot,
+  LowerThirdsState,
   MediaAsset,
   MediaType,
   PadStatus,
@@ -24,6 +27,34 @@ import type {
  */
 
 const store = () => getEventStore();
+
+function apiBase(): string {
+  try {
+    const p = new URLSearchParams(window.location.search).get('api');
+    return p && p.startsWith('http') ? p.replace(/\/$/, '') : '';
+  } catch {
+    return '';
+  }
+}
+
+async function postEntity<T extends { id?: string }>(entity: string, row: T): Promise<T> {
+  const res = await fetch(`${apiBase()}/api/db/${entity}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(row),
+  });
+  if (!res.ok) throw new Error(`Could not save ${entity} (${res.status})`);
+  const data = (await res.json()) as { ok?: boolean; row?: T; error?: string };
+  if (!data.ok) throw new Error(data.error || `Could not save ${entity}`);
+  return data.row ?? row;
+}
+
+async function deleteEntity(entity: string, id: string): Promise<void> {
+  const res = await fetch(`${apiBase()}/api/db/${entity}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error(`Could not delete ${entity} (${res.status})`);
+  const data = (await res.json()) as { ok?: boolean; error?: string };
+  if (!data.ok) throw new Error(data.error || `Could not delete ${entity}`);
+}
 
 function audit(action: string, detail?: string, actor = 'admin') {
   store().update((s) => {
@@ -473,18 +504,27 @@ export const EventService = {
 // ---------------------------------------------------------------------------
 
 export const PortalService = {
-  submit(submission: Omit<PortalSubmission, 'id' | 'status' | 'submittedAt'>): PortalSubmission {
+  async submit(submission: Omit<PortalSubmission, 'id' | 'status' | 'submittedAt'>): Promise<PortalSubmission> {
     const sub: PortalSubmission = {
       ...submission,
       id: `sub-${newId()}`,
       status: 'pending',
       submittedAt: nowISO(),
     };
+    const auditEntry = { id: newId(), at: nowISO(), actor: 'team', action: 'portal.submit', detail: sub.fields.teamName ?? sub.id };
+    const saved = await postEntity<PortalSubmission>('submissions', sub);
+    try {
+      await postEntity('audit', auditEntry);
+    } catch {
+      /* non-critical; the submission row is the important durable record */
+    }
     store().update((s) => {
+      s.submissions = s.submissions.filter((x) => x.id !== saved.id);
       s.submissions.unshift(sub);
-    });
-    audit('portal.submit', sub.fields.teamName ?? sub.id, 'team');
-    return sub;
+      s.audit.unshift(auditEntry);
+      if (s.audit.length > 500) s.audit.length = 500;
+    }, { persistServer: false });
+    return saved;
   },
 
   setStatus(id: string, status: PortalSubmission['status'], note?: string): void {
@@ -498,16 +538,18 @@ export const PortalService = {
     });
   },
 
-  remove(id: string): void {
+  async remove(id: string): Promise<void> {
+    await deleteEntity('submissions', id);
     store().update((s) => {
       s.submissions = s.submissions.filter((x) => x.id !== id);
-    });
+    }, { persistServer: false });
   },
 
   /**
    * Approve a submission: merge its fields into an existing or new Team + Rocket,
-   * promote its media (still NOT auto-approved for broadcast — approve each
-   * image separately), and mark the submission approved.
+   * promote its media (auto-approved for broadcast — review happens here on the
+   * submissions page, there is no second per-image approval step), and mark the
+   * submission approved.
    */
   approve(id: string): { teamId: string } | null {
     let result: { teamId: string } | null = null;
@@ -544,12 +586,16 @@ export const PortalService = {
         category: f.category ?? team.category,
         funFact: f.funFact ?? team.funFact,
         bio: f.bio ?? team.bio,
-        members: f.members ?? team.members,
-        social: f.social ?? team.social,
+        members: f.members && f.members.length > 0 ? f.members : team.members,
+        social: f.social && Object.keys(f.social).length > 0 ? f.social : team.social,
         primaryColor: f.primaryColor ?? team.primaryColor,
         secondaryColor: f.secondaryColor ?? team.secondaryColor,
         accentColor: f.accentColor ?? team.accentColor,
-        contact: { name: f.contactName, email: f.contactEmail },
+        contact: {
+          ...(team.contact ?? {}),
+          ...(f.contactName ? { name: f.contactName } : {}),
+          ...(f.contactEmail ? { email: f.contactEmail } : {}),
+        },
         approvedForBroadcast: true,
         updatedAt: nowISO(),
       });
@@ -597,19 +643,22 @@ export const PortalService = {
         team.validationCode = generateValidationCode(s.teams.map((t) => t.validationCode).filter(Boolean) as string[]);
       }
 
-      // promote submission media (pending broadcast approval, attach to team/rocket)
+      // promote submission media — approving the submission IS the approval, so
+      // these go live on broadcast immediately (no second per-image step)
       for (const m of sub.media) {
+        const url = m.url ?? m.dataUrl;
+        if (!url) continue;
         const mediaId = `media-${newId()}`;
         s.media.push({
           id: mediaId,
           ownerType: m.role === 'rocket_photo' ? 'rocket' : 'team',
           ownerId: m.role === 'rocket_photo' && rocket ? rocket.id : team.id,
           type: m.role,
-          url: m.dataUrl,
+          url,
           fileName: m.fileName,
           mimeType: m.mimeType,
           byteSize: m.byteSize,
-          approvedForBroadcast: false,
+          approvedForBroadcast: true,
           uploadedAt: nowISO(),
           uploadedBy: 'team-portal',
         });
@@ -815,7 +864,7 @@ export const TeamSelfService = {
     audit('team.selfRocket', teamId, 'team');
   },
 
-  /** Attach a team-uploaded image (pending broadcast-approval). */
+  /** Attach a team-uploaded image — goes live immediately (no review step). */
   addPhoto(
     teamId: string,
     asset: { type: MediaType; url: string; fileName?: string; mimeType?: string; byteSize?: number },
@@ -834,10 +883,90 @@ export const TeamSelfService = {
       fileName: asset.fileName,
       mimeType: asset.mimeType,
       byteSize: asset.byteSize,
-      approvedForBroadcast: false,
+      approvedForBroadcast: true,
       uploadedBy: 'team-self',
     });
     audit('team.selfPhoto', `${teamId}:${asset.type}`, 'team');
     return media;
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Lower-thirds — people / guest name graphics (interview manager)
+// ---------------------------------------------------------------------------
+
+const SLOT_ORDER: LowerThirdSlot[] = ['left', 'center', 'right'];
+
+function ltState(s: { lowerThirds?: LowerThirdsState }): LowerThirdsState {
+  if (!s.lowerThirds) s.lowerThirds = { people: [], onAir: false, updatedAt: nowISO() };
+  return s.lowerThirds;
+}
+
+/** Keep slots in a stable left→center→right order so the graphic lays out predictably. */
+function sortPeople(people: LowerThirdPerson[]): LowerThirdPerson[] {
+  return [...people].sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
+}
+
+export const LowerThirdService = {
+  /** Upsert the person in a slot (max one per slot). Empty name clears the slot. */
+  setPerson(slot: LowerThirdSlot, patch: { name?: string; title?: string }): void {
+    store().update((s) => {
+      const lt = ltState(s);
+      const name = (patch.name ?? lt.people.find((p) => p.slot === slot)?.name ?? '').trim();
+      const others = lt.people.filter((p) => p.slot !== slot);
+      if (!name) {
+        lt.people = sortPeople(others);
+      } else {
+        const title = (patch.title ?? lt.people.find((p) => p.slot === slot)?.title)?.trim() || undefined;
+        lt.people = sortPeople([...others, { slot, name, title }]);
+      }
+      lt.updatedAt = nowISO();
+    });
+    audit('lowerThird.setPerson', `${slot}: ${patch.name ?? ''}`);
+  },
+
+  /** Remove the person in a slot. */
+  clearSlot(slot: LowerThirdSlot): void {
+    store().update((s) => {
+      const lt = ltState(s);
+      lt.people = lt.people.filter((p) => p.slot !== slot);
+      lt.updatedAt = nowISO();
+    });
+    audit('lowerThird.clearSlot', slot);
+  },
+
+  /** Replace the whole set (manual bulk edit / multi-person voice clip). */
+  setAll(people: LowerThirdPerson[]): void {
+    // dedupe by slot, last wins, drop blanks
+    const bySlot = new Map<LowerThirdSlot, LowerThirdPerson>();
+    for (const p of people) {
+      const name = (p.name ?? '').trim();
+      if (name) bySlot.set(p.slot, { slot: p.slot, name, title: p.title?.trim() || undefined });
+    }
+    store().update((s) => {
+      const lt = ltState(s);
+      lt.people = sortPeople([...bySlot.values()]);
+      lt.updatedAt = nowISO();
+    });
+    audit('lowerThird.setAll', `${bySlot.size} people`);
+  },
+
+  clearAll(): void {
+    store().update((s) => {
+      const lt = ltState(s);
+      lt.people = [];
+      lt.updatedAt = nowISO();
+    });
+    audit('lowerThird.clearAll');
+  },
+
+  /** Toggle whether the graphic is live on the overlay. */
+  setOnAir(onAir: boolean): void {
+    store().update((s) => {
+      const lt = ltState(s);
+      lt.onAir = onAir;
+      lt.updatedAt = nowISO();
+    });
+    audit('lowerThird.onAir', String(onAir));
   },
 };

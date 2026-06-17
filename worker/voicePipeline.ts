@@ -240,7 +240,7 @@ export function decide(intent: VoiceIntent, validation: VoiceValidation, sttConf
 
 // --- Roles — scope what each field operator can change ---------------------
 
-export type VoiceRole = 'solids' | 'hybrids' | 'twostage' | 'queue' | 'lco' | 'livestream';
+export type VoiceRole = 'solids' | 'hybrids' | 'twostage' | 'queue' | 'lco' | 'livestream' | 'interview';
 
 interface RoleCaps {
   label: string;
@@ -257,6 +257,9 @@ export const VOICE_ROLE_CAPS: Record<VoiceRole, RoleCaps> = {
   queue: { label: 'Queue Manager', padGroups: [], queue: true, activeTeam: false, all: false },
   lco: { label: 'LCO', padGroups: [], queue: false, activeTeam: true, all: false },
   livestream: { label: 'Livestream', padGroups: ['solid', 'hybrid', 'multistage'], queue: true, activeTeam: true, all: true },
+  // Interview manager doesn't touch pads/queue/teams — it names on-camera people.
+  // It's handled by a separate parse branch, so these team/pad caps go unused.
+  interview: { label: 'Interview Manager', padGroups: [], queue: false, activeTeam: false, all: false },
 };
 
 export function resolveRole(raw: string | undefined | null): VoiceRole | null {
@@ -352,6 +355,7 @@ export interface OpenAIClient {
   parseModel?: string;
   transcribe: (bytes: ArrayBuffer | Uint8Array, mime: string, o: { apiKey: string; model?: string }) => Promise<{ text: string; model: string }>;
   parse: (transcript: string, constraints: Record<string, unknown>, o: { apiKey: string; model?: string }) => Promise<{ parsed: Record<string, unknown>; model: string }>;
+  parseInterview?: (transcript: string, o: { apiKey: string; model?: string }) => Promise<{ parsed: Record<string, unknown>; model: string }>;
 }
 
 function expectedIntentFor(role: VoiceRole | null): string {
@@ -565,6 +569,132 @@ function repairTeamNumbersFromTranscript(
   return { actions, notes };
 }
 
+// --- Interview / people lower-third branch ---------------------------------
+
+type InterviewSlot = 'left' | 'center' | 'right';
+
+interface RawInterviewAction {
+  op?: string;
+  slot?: string | null;
+  name?: string | null;
+  title?: string | null;
+  confidence?: number;
+}
+
+interface InterviewActionOut {
+  op: 'set' | 'clear';
+  slot: InterviewSlot | null;
+  name: string | null;
+  title: string | null;
+  confidence: number;
+  decision: 'auto_commit' | 'needs_review' | 'rejected';
+}
+
+const INTERVIEW_AUTO_COMMIT_MIN_CONFIDENCE = 0.6;
+const INTERVIEW_SLOTS: InterviewSlot[] = ['left', 'center', 'right'];
+
+function buildInterviewAction(raw: RawInterviewAction): InterviewActionOut {
+  const op: 'set' | 'clear' = raw.op === 'clear' ? 'clear' : 'set';
+  const slot = raw.slot && INTERVIEW_SLOTS.includes(raw.slot as InterviewSlot) ? (raw.slot as InterviewSlot) : null;
+  const name = op === 'set' ? (raw.name ? String(raw.name).trim() : null) : null;
+  const title = op === 'set' && raw.title ? String(raw.title).trim() || null : null;
+  const confidence = typeof raw.confidence === 'number' ? raw.confidence : 0.5;
+  let decision: InterviewActionOut['decision'];
+  if (op === 'set' && !name) decision = 'rejected';
+  else if (confidence >= INTERVIEW_AUTO_COMMIT_MIN_CONFIDENCE) decision = 'auto_commit';
+  else decision = 'needs_review';
+  return { op, slot, name, title, confidence: Math.round(confidence * 100) / 100, decision };
+}
+
+function summarizeInterview(actions: InterviewActionOut[]): string {
+  if (!actions.length) return '—';
+  return actions
+    .map((a) => {
+      const where = a.slot ?? '?';
+      if (a.op === 'clear') return `clear ${where}`;
+      return `${where}: ${a.name ?? '?'}${a.title ? ` (${a.title})` : ''}`;
+    })
+    .join(', ');
+}
+
+async function processInterviewCommand(args: {
+  fields: Record<string, string>;
+  audio?: { data: ArrayBuffer | Uint8Array; contentType: string } | null;
+  audioMime?: string | null;
+  openai?: OpenAIClient | null;
+}): Promise<Record<string, unknown>> {
+  const { fields, openai } = args;
+  const useOpenai = !!(openai && openai.apiKey && openai.parseInterview);
+  const pipelineErrors: string[] = [];
+
+  let transcript = String(fields.transcript || fields.transcript_hint || '').trim();
+  let sttEngine = transcript ? 'client_hint' : 'none';
+  let sttModel: string | null = null;
+  if (args.audio?.data && openai && openai.apiKey) {
+    try {
+      const t = await openai.transcribe(args.audio.data, args.audio.contentType, { apiKey: openai.apiKey, model: openai.transcribeModel });
+      transcript = t.text;
+      sttEngine = 'openai';
+      sttModel = t.model;
+    } catch (e) {
+      sttEngine = transcript ? 'client_hint' : 'openai_error';
+      pipelineErrors.push(`transcribe: ${(e as Error)?.message || e}`);
+    }
+  }
+
+  let parse = { engine: 'none', model: null as string | null, intent: 'interview_names', status: transcript ? 'parsed' : 'empty', uncertainties: [] as string[] };
+  let rawActions: RawInterviewAction[] = [];
+  if (transcript && useOpenai) {
+    try {
+      const p = await openai!.parseInterview!(transcript, { apiKey: openai!.apiKey, model: openai!.parseModel });
+      const pj = (p.parsed || {}) as { status?: string; actions?: RawInterviewAction[] };
+      parse = { engine: 'openai', model: p.model, intent: 'interview_names', status: pj.status || 'parsed', uncertainties: [] };
+      rawActions = Array.isArray(pj.actions) ? pj.actions : [];
+    } catch (e) {
+      pipelineErrors.push(`parse: ${(e as Error)?.message || e}`);
+      parse = { engine: 'error', model: null, intent: 'interview_names', status: 'unclear', uncertainties: [] };
+    }
+  }
+
+  const actions = rawActions
+    .map(buildInterviewAction)
+    .filter((a) => a.op === 'clear' || a.name);
+
+  let decision: string;
+  if (actions.length === 0) decision = parse.status === 'empty' ? 'rejected' : 'needs_review';
+  else {
+    const ds = actions.map((a) => a.decision);
+    if (ds.every((d) => d === 'auto_commit')) decision = 'auto_commit';
+    else if (ds.some((d) => d === 'auto_commit')) decision = 'partial';
+    else if (ds.some((d) => d === 'needs_review')) decision = 'needs_review';
+    else decision = 'rejected';
+  }
+
+  return {
+    clientCommandId: fields.client_command_id || null,
+    operatorId: fields.operator_id || null,
+    operatorRole: 'interview',
+    eventId: fields.event_id || null,
+    commandType: 'interview_names',
+    clientTimestamp: fields.client_timestamp || null,
+    contextVersion: fields.context_version || null,
+    appVersion: fields.app_version || null,
+    audioMimeType: fields.audio_mime_type || args.audioMime || null,
+    clipDurationMs: fields.clip_duration_ms ? Number(fields.clip_duration_ms) : null,
+    transcript,
+    sttEngine,
+    sttModel,
+    parse,
+    actions,
+    summary: summarizeInterview(actions),
+    pipelineErrors,
+    decision,
+    committed: false,
+    committedAt: null,
+    reviewNote: null,
+  };
+}
+
 export async function processVoiceCommand(args: {
   fields: Record<string, string>;
   audio?: { data: ArrayBuffer | Uint8Array; contentType: string } | null;
@@ -574,6 +704,12 @@ export async function processVoiceCommand(args: {
 }): Promise<Record<string, unknown>> {
   const { fields, snapshot, openai } = args;
   const role = resolveRole(fields.operator_role);
+
+  // Interview manager names on-camera people — a wholly different parse, no
+  // roster/pad validation. Branch before the team/pad pipeline.
+  if (role === 'interview') {
+    return processInterviewCommand({ fields, audio: args.audio, audioMime: args.audioMime, openai });
+  }
   const constraints = buildConstraints(snapshot, role);
   const useOpenai = !!(openai && openai.apiKey);
   const pipelineErrors: string[] = [];

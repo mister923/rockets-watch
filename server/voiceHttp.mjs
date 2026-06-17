@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { parseMultipart, processVoiceCommand } from './voicePipeline.mjs';
 import { findByClientId, insert, list, update } from './voiceStore.mjs';
 import { loadState } from './db.mjs';
-import { transcribeAudio, parseCommand, DEFAULT_TRANSCRIBE_MODEL, DEFAULT_PARSE_MODEL } from './openai.mjs';
+import { transcribeAudio, parseCommand, parseInterview, DEFAULT_TRANSCRIBE_MODEL, DEFAULT_PARSE_MODEL } from './openai.mjs';
 import { getEnv } from './loadEnv.mjs';
 
 /** OpenAI config from env, or null to fall back to the deterministic parser. */
@@ -28,6 +28,7 @@ function openaiConfig() {
     apiKey,
     transcribe: transcribeAudio,
     parse: parseCommand,
+    parseInterview,
     transcribeModel: getEnv('OPENAI_TRANSCRIBE_MODEL') || DEFAULT_TRANSCRIBE_MODEL,
     parseModel: getEnv('OPENAI_PARSE_MODEL') || DEFAULT_PARSE_MODEL,
   };
