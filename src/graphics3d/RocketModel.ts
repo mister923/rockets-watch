@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { NoseShape, RocketComponent, RocketSpec } from '../ork/orkTypes';
+import type { DecalSpec, NoseShape, RocketComponent, RocketSpec } from '../ork/orkTypes';
 import { partMaterial, skinMaterial } from './lighting';
 
 /**
@@ -114,17 +114,48 @@ function finMesh(c: RocketComponent, bodyR: number, mat: THREE.Material): THREE.
   return group;
 }
 
-export function buildRocketModel(spec: RocketSpec, opts: { skinColor?: string } = {}): BuiltRocket {
+export function buildRocketModel(
+  spec: RocketSpec,
+  opts: { skinColor?: string; decals?: Record<string, string> } = {},
+): BuiltRocket {
   const group = new THREE.Group();
   const parts: RocketPart[] = [];
   const L = spec.lengthM;
   const yOf = (axialCenter: number) => L / 2 - axialCenter;
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
+  const textures: THREE.Texture[] = [];
+  let disposed = false;
 
   const track = <T extends THREE.Material>(m: T): T => {
     materials.push(m);
     return m;
+  };
+
+  /**
+   * Apply an OpenRocket decal wrap as the skin material's texture map. Loads
+   * asynchronously (data: or /api/files URL) so geometry shows immediately and
+   * the wrap appears once decoded; the OR UV transform maps onto the texture.
+   */
+  const applyDecal = (mat: THREE.MeshStandardMaterial, decal: DecalSpec, url: string): void => {
+    new THREE.TextureLoader().load(url, (tex) => {
+      if (disposed) {
+        tex.dispose();
+        return;
+      }
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const tiled = decal.edgemode === 'REPEAT';
+      tex.wrapS = tex.wrapT = tiled ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+      tex.center.set(decal.center.x, decal.center.y);
+      tex.offset.set(decal.offset.x, decal.offset.y);
+      tex.repeat.set(decal.scale.x || 1, decal.scale.y || 1);
+      tex.rotation = decal.rotation || 0;
+      tex.anisotropy = 8;
+      tex.needsUpdate = true;
+      mat.map = tex;
+      mat.needsUpdate = true;
+      textures.push(tex);
+    });
   };
   const skinMatById = new Map<string, THREE.MeshStandardMaterial>();
   const skinMats: THREE.MeshStandardMaterial[] = [];
@@ -155,6 +186,9 @@ export function buildRocketModel(spec: RocketSpec, opts: { skinColor?: string } 
       else geo = tubeGeometry(c.outerRadiusM ?? 0.05, c.outerRadiusM ?? 0.05, c.lengthM);
       geometries.push(geo);
       const mat = track(skinMaterial(c.appearance?.color ?? opts.skinColor, c.appearance?.shine));
+      const decal = c.appearance?.decal;
+      const decalUrl = decal && opts.decals?.[decal.src];
+      if (decal && decalUrl) applyDecal(mat, decal, decalUrl);
       skinMatById.set(c.id, mat);
       skinMats.push(mat);
       register(new THREE.Mesh(geo, mat), c, 'skin');
@@ -224,8 +258,10 @@ export function buildRocketModel(spec: RocketSpec, opts: { skinColor?: string } 
   };
 
   const dispose = () => {
+    disposed = true;
     for (const g of geometries) g.dispose();
     for (const m of materials) m.dispose();
+    for (const t of textures) t.dispose();
   };
 
   return { group, parts, lengthM: L, maxRadiusM: spec.maxRadiusM, setColor, setHighlight, setClipPlanes, dispose };

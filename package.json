@@ -20,7 +20,8 @@
     "cf:deploy": "npm run build && wrangler deploy",
     "cf:migrate": "wrangler d1 migrations apply rocket-broadcast --remote",
     "cf:migrate:local": "wrangler d1 migrations apply rocket-broadcast --local",
-    "cf:seed": "node scripts/cf-seed.mjs"
+    "cf:seed": "node scripts/cf-seed.mjs",
+    "ingest": "node scripts/ingest-progress-report.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^12.11.1",
@@ -39,6 +40,7 @@
     "@types/three": "^0.170.0",
     "@types/ws": "^8.5.13",
     "@vitejs/plugin-react": "^4.3.4",
+    "exceljs": "^4.4.0",
     "typescript": "~5.6.3",
     "vite": "^6.0.3",
     "wrangler": "^4.101.0",

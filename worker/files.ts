@@ -8,7 +8,9 @@ import type { Env } from './types';
  *   POST /api/files?name=foo.ork&kind=ork   body=bytes -> { ok, key, url }
  *   GET  /api/files/<key>                                -> the file
  */
-export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+// 16 MB — headroom for high-quality (1080p+) team photos and the occasional
+// large .ork. The ingest pipeline downscales oversized photos before upload.
+export const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const CHUNK_BYTES = 512 * 1024;
 
 type FileMeta = {

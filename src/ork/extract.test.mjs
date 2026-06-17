@@ -30,12 +30,12 @@ let fail = 0
 const ok = (c, m) => (c ? (pass++, console.log(`  ✓ ${m}`)) : (fail++, console.log(`  ✗ ${m}`)))
 
 const FILES = [
-  { file: 'Comprocket2026.ork', apogeeMin: 8000, apogeeMax: 9500, transition: true },
-  { file: 'IREC_2026_V2.ork', apogeeMin: 7500, apogeeMax: 8600, transition: false },
-  { file: '59_ORK_PR3.ork', apogeeMin: 3200, apogeeMax: 4000, transition: true },
+  { file: 'Comprocket2026.ork', apogeeMin: 8000, apogeeMax: 9500, transition: true, decals: 0 },
+  { file: 'IREC_2026_V2.ork', apogeeMin: 7500, apogeeMax: 8600, transition: false, decals: 0 },
+  { file: '59_ORK_PR3.ork', apogeeMin: 3200, apogeeMax: 4000, transition: true, decals: 1 },
 ]
 
-for (const { file, apogeeMin, apogeeMax, transition } of FILES) {
+for (const { file, apogeeMin, apogeeMax, transition, decals } of FILES) {
   console.log(`\n=== ${file} ===`)
   const bytes = new Uint8Array(readFileSync(`/home/m/Downloads/${file}`))
   const ex = extractOrk(bytes, file)
@@ -78,6 +78,18 @@ for (const { file, apogeeMin, apogeeMax, transition } of FILES) {
   // record mapping
   const rec = toRocketFields(ex)
   ok(!!rec.expectedAltitude && !!rec.motorClass && !!rec.length, `record fields: ${rec.expectedAltitude}, ${rec.motorClass}-class, ${rec.length}`)
+
+  // decals — wrap/skin images packed beside rocket.ork, + parsed <decal> transforms
+  const decalCount = ex.decals ? Object.keys(ex.decals).length : 0
+  ok(decalCount === decals, `${decalCount} decal image(s) extracted (expected ${decals})`)
+  if (decals > 0) {
+    ok(Object.values(ex.decals).every((u) => u.startsWith('data:image/')), 'decals are data: image URLs')
+    const decalComps = r.components.filter((c) => c.appearance?.decal)
+    ok(decalComps.length >= 1, `${decalComps.length} component(s) carry a <decal>`)
+    ok(decalComps.every((c) => ex.decals[c.appearance.decal.src] !== undefined), 'every component decal resolves to an extracted image')
+    const d = decalComps[0]?.appearance?.decal
+    ok(!!d && ['STICKER', 'REPEAT', 'EDGE'].includes(d.edgemode) && !!d.scale && !!d.offset && !!d.center, `decal transform parsed (edgemode ${d?.edgemode})`)
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed\n`)

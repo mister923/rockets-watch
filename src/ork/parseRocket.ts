@@ -14,6 +14,7 @@ import {
 import {
   TYPE_COLOR,
   type ComponentType,
+  type DecalSpec,
   type MotorSpec,
   type NoseShape,
   type RecoveryDevice,
@@ -169,13 +170,45 @@ function rgbToHex(r: number, g: number, b: number): string {
   return `#${h(r)}${h(g)}${h(b)}`;
 }
 
-function appearanceOf(node: OrderedNode): { color: string; shine: number } | undefined {
+/** Parse an `<x y>` attribute pair (center/offset/scale), with a fallback. */
+function xy(node: OrderedNode | undefined, dx: number, dy: number): { x: number; y: number } {
+  const a = attrs(node);
+  return { x: num(a['@_x'], dx), y: num(a['@_y'], dy) };
+}
+
+function decalOf(app: OrderedNode): DecalSpec | undefined {
+  const d = child(app, 'decal');
+  if (!d) return undefined;
+  const a = attrs(d);
+  const src = a['@_name'];
+  if (!src) return undefined;
+  const mode = (a['@_edgemode'] || 'STICKER').toUpperCase();
+  const edgemode: DecalSpec['edgemode'] = mode === 'REPEAT' ? 'REPEAT' : mode === 'EDGE' ? 'EDGE' : 'STICKER';
+  return {
+    src,
+    rotation: num(a['@_rotation']),
+    edgemode,
+    center: xy(child(d, 'center'), 0, 0),
+    offset: xy(child(d, 'offset'), 0, 0),
+    scale: xy(child(d, 'scale'), 1, 1),
+  };
+}
+
+function appearanceOf(node: OrderedNode): { color: string; shine: number; decal?: DecalSpec } | undefined {
+  // OpenRocket carries an outer <appearance> and an inner <insideappearance>.
+  // The exterior wrap (what shows on the skin) lives on the outer one; fall back
+  // to the inside surface so decals applied only there are still captured.
   const app = child(node, 'appearance');
-  if (!app) return undefined;
-  const paint = child(app, 'paint');
-  if (!paint) return undefined;
+  const inside = child(node, 'insideappearance');
+  const src = app ?? inside;
+  if (!src) return undefined;
+  const paint = child(app, 'paint') ?? child(inside, 'paint');
+  const decal = (app && decalOf(app)) ?? (inside && decalOf(inside));
+  if (!paint && !decal) return undefined;
   const a = attrs(paint);
-  return { color: rgbToHex(num(a['@_red']), num(a['@_green']), num(a['@_blue'])), shine: num(childText(app, 'shine'), 0.2) };
+  // A decal can ride on the default skin tint when no explicit paint is given.
+  const color = paint ? rgbToHex(num(a['@_red']), num(a['@_green']), num(a['@_blue'])) : '#c2cede';
+  return { color, shine: num(childText(src, 'shine'), 0.2), decal };
 }
 
 function makeComponent(node: OrderedNode, type: ComponentType, placement: RocketComponent['placement'], startM: number, g: Geom): RocketComponent {

@@ -19,7 +19,7 @@ function LaunchRender({ data, phase, onPhaseDone }: TemplateRenderProps<RocketGf
   useEffect(() => {
     const stage = new RocketStage3D(canvasRef.current!, { accent: data.accentColor });
     stageRef.current = stage;
-    const built = buildRocketModel(data.extract.rocket, { skinColor: '#cdd8e8' });
+    const built = buildRocketModel(data.extract.rocket, { skinColor: '#cdd8e8', decals: data.extract.decals });
     stage.setRocket(built);
     stage.frame(18, 4, 1.05);
 
