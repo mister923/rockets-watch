@@ -74,9 +74,10 @@ function LowerThirdPeopleRender({ data, phase, onPhaseDone }: TemplateRenderProp
   );
 }
 
-function resolve(_binding: GraphicBinding, state: EventState): LowerThirdPeopleData | null {
+function resolve(_binding: GraphicBinding, state: EventState): LowerThirdPeopleData {
+  // Always return the real (possibly empty) set — never null — so the controller's
+  // buildCue doesn't fall back to sampleData and show placeholder names on air.
   const people = state.lowerThirds?.people ?? [];
-  if (people.length === 0) return null;
   return { people: people.map((p) => ({ slot: p.slot, name: p.name, title: p.title })) };
 }
 

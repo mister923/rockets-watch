@@ -2,8 +2,8 @@
  * Client side of the interview-manager voice flow. Reads the server's processed
  * command queue (the same /api/voice-commands endpoint as field voice) and
  * applies committed interview actions to the people lower-third via the normal
- * service layer. Names go live the instant they're applied — the /interview
- * console pushes the updated graphic to the overlay on every state change.
+ * service layer. The Graphics Controller's names panel re-cues the live graphic
+ * on every state change, so applied names reach the overlay through one path.
  */
 import { getEventStore } from './EventStore';
 import { LowerThirdService } from './services';

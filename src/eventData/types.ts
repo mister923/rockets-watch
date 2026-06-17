@@ -359,8 +359,8 @@ export interface RangeState {
 // ---------------------------------------------------------------------------
 // People lower-thirds — name graphics for interviews / on-camera guests.
 // Up to three people, each placed left / center / right, each with a name and
-// an optional subtitle. Driven manually from /interview or by the "interview"
-// voice role (which spells names out to fix tricky spellings).
+// an optional subtitle. Driven from the Graphics Controller (names panel) or by
+// the "interview" voice role (which spells names out to fix tricky spellings).
 // ---------------------------------------------------------------------------
 
 export type LowerThirdSlot = 'left' | 'center' | 'right';
