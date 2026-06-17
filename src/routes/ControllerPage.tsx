@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getCueBus, type WsStatus } from '../cue/CueBus';
+import { OVERLAY_LAYERS } from '../cue/cueTypes';
 import type { CueMessage, GraphicCue, GraphicOptions, LayoutMode, SpatialTransform } from '../cue/cueTypes';
 import {
   CATEGORY_LABELS,
@@ -29,7 +30,7 @@ const SPATIAL_KEYS: Array<[keyof SpatialTransform, string, number, number, numbe
   ['shadow', 'Shadow', 0, 1, 0.05],
 ];
 
-const LAYER_OPTIONS = ['primary', 'lower', 'side', 'bug', 'clock', 'weather', 'alert', 'full'];
+const LAYER_OPTIONS = OVERLAY_LAYERS;
 
 /** Sensible default compositing layer for a template so locking "just works". */
 function suggestLayer(t?: GraphicTemplate): string {
@@ -415,8 +416,35 @@ export function ControllerPage() {
 
           <div className="ctl__cues">
             <button className="cue cue-update" onClick={updateLive}>⟳ UPDATE LIVE</button>
-            <button className="cue cue-out" onClick={() => animateOut(layer)}>▲ OUT “{layer}”</button>
             <button className="cue cue-clear" onClick={clearAll}>✕ CLEAR ALL</button>
+          </div>
+
+          {/* Discrete OUT per live graphic — wipe any single layer without
+              touching the others. Layers compose independently, so the operator
+              cues each graphic off air on its own. */}
+          <div className="ctl__outs">
+            <div className="ctl__outs-h">OUT · LIVE GRAPHICS</div>
+            {program.layers.length === 0 ? (
+              <p className="ctl__hint">Nothing on air.</p>
+            ) : (
+              <div className="ctl__outs-grid">
+                {program.layers.map((l) => {
+                  const t = getTemplate(l.templateId);
+                  return (
+                    <button
+                      key={l.layer}
+                      className={`cue cue-out phase-${l.phase}`}
+                      disabled={l.phase === 'out'}
+                      onClick={() => animateOut(l.layer)}
+                      title={`Animate out “${l.layer}” — ${t?.displayName ?? l.templateId}`}
+                    >
+                      <span className="cue-out__layer">▲ {l.layer}</span>
+                      <span className="cue-out__name">{l.phase === 'out' ? 'going out…' : (t?.displayName ?? l.templateId)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="ctl__out">

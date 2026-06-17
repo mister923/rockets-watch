@@ -1,4 +1,5 @@
 import type { BackgroundMode, CueMessage } from '../cue/cueTypes';
+import { OVERLAY_LAYERS } from '../cue/cueTypes';
 import type { EventState } from '../eventData/types';
 import type { GraphicBinding } from '../graphics/registry/graphicTypes';
 import { getAllTemplates } from '../graphics/registry/graphicRegistry';
@@ -50,8 +51,18 @@ export function controlActions(): CompanionAction[] {
     color: GROUP_COLORS.output,
     directCue: { type: 'SET_BACKGROUND_MODE', payload: { mode } },
   });
+  // One discrete OUT per overlay layer so any single live graphic can be wiped
+  // without touching the others. 'primary' keeps the legacy 'animate-out' id so
+  // existing saved decks / the default layout still resolve it.
+  const out = (layer: (typeof OVERLAY_LAYERS)[number]): CompanionAction => ({
+    id: layer === 'primary' ? 'animate-out' : `out-${layer}`,
+    label: `OUT: ${layer.toUpperCase()}`,
+    group: 'control',
+    color: '#e8742c',
+    directCue: { type: 'ANIMATE_OUT', payload: { layer } },
+  });
   return [
-    { id: 'animate-out', label: 'ANIMATE OUT', group: 'control', color: '#e8742c', directCue: { type: 'ANIMATE_OUT' } },
+    ...OVERLAY_LAYERS.map(out),
     { id: 'clear', label: 'CLEAR', group: 'control', color: '#4a5468', directCue: { type: 'CLEAR_OVERLAY' } },
     { id: 'reset', label: 'RESET', group: 'control', color: '#36506e', directCue: { type: 'RESET_OVERLAY' } },
     { id: 'rocket-intro', label: 'ROCKET INTRO', group: 'control', color: '#1f9d55', directCue: { type: 'PLAY_INTRO' } },

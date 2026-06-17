@@ -106,6 +106,25 @@ export interface GraphicOptions {
   [key: string]: unknown;
 }
 
+/**
+ * The overlay's compositing layers. Each is an independent slot: a graphic can
+ * be locked on its own layer while others cycle, and any single one can be
+ * wiped discretely with ANIMATE_OUT { layer }. 'primary' is the default slot.
+ * Shared by the controller (layer picker + per-graphic OUT) and the Companion
+ * action catalog so both expose the same set.
+ */
+export const OVERLAY_LAYERS = [
+  'primary',
+  'lower',
+  'side',
+  'bug',
+  'clock',
+  'weather',
+  'alert',
+  'full',
+] as const;
+export type OverlayLayer = (typeof OVERLAY_LAYERS)[number];
+
 /** A fully self-contained cue: the overlay needs nothing else to render it. */
 export interface GraphicCue {
   templateId: string;

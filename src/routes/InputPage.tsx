@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useEventState } from '../eventData/useEventState';
 import {
   fetchVoiceCommands,
@@ -172,22 +172,53 @@ function ColorField(props: { label: string; value: string; onCommit: (v: string)
   );
 }
 
-/** Media thumbnail with an approve-for-broadcast toggle + remove. */
+// ---------------------------------------------------------------------------
+// Lightbox — click any thumbnail to expand it full-screen for easy viewing.
+// A single overlay shared across every tab via context (no prop drilling).
+// ---------------------------------------------------------------------------
+
+type LightboxItem = { src: string; caption?: string };
+const LightboxContext = createContext<(item: LightboxItem) => void>(() => {});
+const useLightbox = () => useContext(LightboxContext);
+
+function LightboxProvider({ children }: { children: ReactNode }) {
+  const [item, setItem] = useState<LightboxItem | null>(null);
+  const open = useCallback((it: LightboxItem) => setItem(it), []);
+  useEffect(() => {
+    if (!item) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setItem(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [item]);
+  return (
+    <LightboxContext.Provider value={open}>
+      {children}
+      {item && (
+        <div className="in-lightbox" onClick={() => setItem(null)} role="dialog" aria-modal="true">
+          <button className="in-lightbox-close" onClick={() => setItem(null)} aria-label="Close">
+            ×
+          </button>
+          <figure className="in-lightbox-figure" onClick={(e) => e.stopPropagation()}>
+            <img src={item.src} alt={item.caption ?? 'expanded media'} />
+            {item.caption && <figcaption>{item.caption}</figcaption>}
+          </figure>
+        </div>
+      )}
+    </LightboxContext.Provider>
+  );
+}
+
+/** Clickable media thumbnail — opens the shared lightbox to view full-size. */
 function MediaThumb(props: { state: EventState; mediaId?: string }) {
   const m = mediaById(props.state, props.mediaId);
+  const openLightbox = useLightbox();
   if (!m) return <span className="in-muted">no image</span>;
   return (
-    <div className="in-thumb">
+    <button type="button" className="in-thumb-btn" onClick={() => openLightbox({ src: m.url, caption: m.fileName })}>
       <img src={m.url} alt={m.fileName ?? 'media'} />
-      <label className="in-check">
-        <input
-          type="checkbox"
-          checked={m.approvedForBroadcast}
-          onChange={(e) => MediaService.setApproved(m.id, e.target.checked)}
-        />
-        approve for broadcast
-      </label>
-    </div>
+    </button>
   );
 }
 
@@ -223,6 +254,7 @@ function TeamRow({ state, team, divisions: divs }: { state: EventState; team: Te
       fileName: res.fileName,
       mimeType: res.mimeType,
       byteSize: res.byteSize,
+      approvedForBroadcast: true,
     });
     u(role === 'team_photo' ? { teamPhotoId: media.id } : { logoId: media.id });
   };
@@ -394,6 +426,7 @@ function RocketRow({ state, rocket }: { state: EventState; rocket: Rocket }) {
       fileName: res.fileName,
       mimeType: res.mimeType,
       byteSize: res.byteSize,
+      approvedForBroadcast: true,
     });
     u({ rocketPhotoId: media.id });
   };
@@ -817,6 +850,7 @@ function FlightRow({ state, flight }: { state: EventState; flight: Flight }) {
 
 function SubmissionsTab({ state }: { state: EventState }) {
   const pending = pendingSubmissions(state);
+  const openLightbox = useLightbox();
   return (
     <div className="in-stack">
       <div className="in-bar">
@@ -857,16 +891,46 @@ function SubmissionsTab({ state }: { state: EventState }) {
                   ))}
             </div>
 
-            {sub.media.length > 0 && (
-              <div className="in-media-row">
-                {sub.media.map((m) => (
-                  <div key={m.id} className="in-media-col">
-                    <span className="in-label">{m.role}</span>
-                    <div className="in-thumb">
-                      <img src={m.dataUrl} alt={m.fileName} />
-                    </div>
-                  </div>
-                ))}
+            {(sub.media.length > 0 || sub.ork) && (
+              <div className="in-sub-media">
+                <span className="in-label">uploads</span>
+                <div className="in-media-grid">
+                  {sub.media.map((m) => {
+                    const src = m.url ?? m.dataUrl;
+                    return (
+                      <figure key={m.id} className="in-media-tile">
+                        {src ? (
+                          <button
+                            type="button"
+                            className="in-thumb-btn"
+                            onClick={() => openLightbox({ src, caption: `${m.role.replace(/_/g, ' ')} · ${m.fileName}` })}
+                          >
+                            <img src={src} alt={m.fileName} />
+                          </button>
+                        ) : (
+                          <div className="in-thumb-missing">no preview</div>
+                        )}
+                        <figcaption>{m.role.replace(/_/g, ' ')}</figcaption>
+                      </figure>
+                    );
+                  })}
+                  {sub.ork && (
+                    <figure className="in-media-tile">
+                      {sub.ork.fileUrl ? (
+                        <a className="in-doc-tile" href={sub.ork.fileUrl} target="_blank" rel="noreferrer">
+                          <span className="in-doc-icon">ORK</span>
+                          <span className="in-doc-name">{sub.ork.fileName}</span>
+                        </a>
+                      ) : (
+                        <div className="in-doc-tile is-local">
+                          <span className="in-doc-icon">ORK</span>
+                          <span className="in-doc-name">{sub.ork.fileName}</span>
+                        </div>
+                      )}
+                      <figcaption>openrocket</figcaption>
+                    </figure>
+                  )}
+                </div>
               </div>
             )}
 
@@ -882,11 +946,10 @@ function SubmissionsTab({ state }: { state: EventState }) {
                   const recipients = team ? teamEmails(team) : [];
                   const code = team?.validationCode ?? '(none)';
                   const proceed = window.confirm(
-                    `Approved — team code "${code}" assigned.\n\n` +
+                    `Approved — team code "${code}" assigned. Uploaded photos are now live on broadcast.\n\n` +
                       (recipients.length
                         ? `Email the code + self-service instructions to ${recipients.length} recipient(s)?\n${recipients.join(', ')}`
-                        : 'No member/contact emails on file, so no email will be sent.') +
-                      '\n\nUploaded images are NOT yet broadcast-approved — approve each in TEAMS/ROCKETS.',
+                        : 'No member/contact emails on file, so no email will be sent.'),
                   );
                   if (proceed && team && recipients.length) {
                     void sendTeamApprovalEmail(team).then((res) => {
@@ -1219,6 +1282,7 @@ export function InputPage() {
   const pending = useMemo(() => pendingSubmissions(state), [state]);
 
   return (
+    <LightboxProvider>
     <div className="input-page">
       <header className="input-header">
         <div className="input-title">
@@ -1260,5 +1324,6 @@ export function InputPage() {
         {tab === 'audit' && <AuditTab state={state} />}
       </main>
     </div>
+    </LightboxProvider>
   );
 }

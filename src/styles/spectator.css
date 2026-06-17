@@ -323,6 +323,95 @@
 }
 
 /* ---------------------------------------------------------------- */
+/* Current weather                                                   */
+/* ---------------------------------------------------------------- */
+
+.sp-weather-strip {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--sp-r);
+  border: 1px solid color-mix(in srgb, var(--sp-accent) 30%, var(--sp-stroke));
+  background:
+    linear-gradient(135deg, var(--gold-tint-soft), transparent 45%),
+    linear-gradient(180deg, var(--sp-surface-2), var(--sp-surface));
+  box-shadow: var(--shadow-card);
+}
+
+.sp-weather-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sp-weather-kicker,
+.sp-weather-source,
+.sp-weather-label,
+.sp-weather-detail,
+.sp-weather-error {
+  font-size: 10.5px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--sp-ink-faint);
+}
+
+.sp-weather-copy h2 {
+  margin: 0;
+  font-family: var(--sp-display);
+  font-size: 18px;
+  line-height: 1.1;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.sp-weather-source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-weather-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sp-weather-metric {
+  min-width: 0;
+  min-height: 76px;
+  padding: 10px 11px;
+  border-radius: var(--sp-r-sm);
+  border: 1px solid var(--sp-stroke);
+  background: color-mix(in srgb, var(--sp-bg-2) 82%, transparent);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.sp-weather-value {
+  font-family: var(--mono);
+  font-size: clamp(19px, 5vw, 28px);
+  line-height: 1.05;
+  color: var(--sp-ink);
+  overflow-wrap: anywhere;
+}
+
+.sp-weather-detail {
+  letter-spacing: 0.5px;
+  color: var(--sp-ink-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp-weather-error {
+  color: var(--sp-hold);
+}
+
+/* ---------------------------------------------------------------- */
 /* Section 0 — On the Range (physical pad map)                      */
 /* ---------------------------------------------------------------- */
 
@@ -1220,6 +1309,11 @@
 /* ================================================================== */
 
 @media (min-width: 720px) {
+  .sp-weather-strip {
+    grid-template-columns: minmax(190px, 0.65fr) 1fr;
+    align-items: center;
+  }
+
   .sp-upnext-grid {
     grid-template-columns: repeat(2, 1fr);
   }

@@ -1,0 +1,14 @@
+{
+  "name": "esra-obs-layouts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone OBS tooling: generates animated super-source layout scenes (2-box / 3-box / PiP) via obs-websocket. Not part of the ESRA app build.",
+  "scripts": {
+    "setup": "node setup-layouts.mjs",
+    "plan": "node setup-layouts.mjs --dry-run"
+  },
+  "dependencies": {
+    "obs-websocket-js": "^5.0.8"
+  }
+}

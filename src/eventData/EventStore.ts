@@ -96,13 +96,11 @@ class EventStore {
       if (!res.ok) return;
       const data = (await res.json()) as EventState & { empty?: boolean };
       if (data && !data.empty && typeof data.version === 'number') {
-        if (data.version >= this.state.version) {
-          this.state = data;
-          this.persist();
-          this.emit();
-        } else {
-          this.persistToServer(); // our local copy is newer — push it up
-        }
+        // The durable DB is the system of record. A higher localStorage version
+        // can be stale if another browser has since accepted portal data.
+        this.state = data;
+        this.persist();
+        this.emit();
       } else {
         this.persistToServer(); // empty DB — seed it from our state
       }
@@ -120,6 +118,8 @@ class EventStore {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(this.state),
+        }).then((res) => {
+          if (res.status === 409) void this.hydrate();
         });
       } catch {
         /* offline — localStorage + bus still hold the state */
@@ -145,7 +145,7 @@ class EventStore {
    * freely (or return a new state). Bumps the version, persists, notifies and
    * broadcasts. Keep mutations small and synchronous.
    */
-  update(mutator: (draft: EventState) => EventState | void): void {
+  update(mutator: (draft: EventState) => EventState | void, opts: { persistServer?: boolean } = {}): void {
     const draft: EventState = structuredClone(this.state);
     const result = mutator(draft) ?? draft;
     result.version = this.state.version + 1;
@@ -153,7 +153,7 @@ class EventStore {
     this.persist();
     this.emit();
     this.broadcast();
-    this.persistToServer();
+    if (opts.persistServer !== false) this.persistToServer();
   }
 
   /** Replace the whole state (import / reset). */

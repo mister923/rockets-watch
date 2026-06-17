@@ -38,6 +38,11 @@ async function readMedia(file: File, role: MediaType): Promise<PortalSubmissionM
     window.alert(err);
     return null;
   }
+  const stored = await putFile(file, file.name, 'image');
+  if (!stored) {
+    window.alert('Could not upload that image. Please try again before submitting.');
+    return null;
+  }
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -51,7 +56,17 @@ async function readMedia(file: File, role: MediaType): Promise<PortalSubmissionM
     mimeType: file.type,
     byteSize: file.size,
     dataUrl,
+    url: stored.url,
   };
+}
+
+function mediaSrc(m?: PortalSubmissionMedia): string {
+  return m?.dataUrl ?? m?.url ?? '';
+}
+
+function cleanText(value?: string): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
 }
 
 type PortalMode = 'submit' | 'manage';
@@ -98,9 +113,18 @@ function SubmitFlow() {
   const [media, setMedia] = useState<PortalSubmissionMedia[]>([]);
   const [targetTeamId, setTargetTeamId] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [submitBusy, setSubmitBusy] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [ork, setOrk] = useState<PortalOrkUpload | null>(null);
   const [orkError, setOrkError] = useState<string | null>(null);
   const [orkBusy, setOrkBusy] = useState(false);
+  const selectedTeam = targetTeamId ? state.teams.find((t) => t.id === targetTeamId) : undefined;
+  const selectedRocket = targetTeamId ? state.rockets.find((r) => r.teamId === targetTeamId) : undefined;
+  const hasExistingRocketInfo = !!selectedRocket && !!(selectedRocket.ork || selectedRocket.orkFileUrl || selectedRocket.rocketName);
+  const effectiveTeamName = cleanText(fields.teamName) ?? selectedTeam?.teamName;
+  const hasRecipientEmail =
+    !!cleanText(fields.contactEmail) || (fields.members ?? []).some((m) => !!cleanText(m.email));
+  const needsOrkUpload = !hasExistingRocketInfo;
 
   // OpenRocket upload (required) — parse client-side + prefill the rocket fields
   const onOrk = async (file: File | null) => {
@@ -165,6 +189,43 @@ function SubmitFlow() {
   const mediaFor = (role: MediaType) => media.find((m) => m.role === role);
   const others = media.filter((m) => m.role === 'other');
 
+  const onClaimTeam = (id?: string) => {
+    setTargetTeamId(id ?? '');
+    if (!id) return;
+    const team = state.teams.find((t) => t.id === id);
+    const rocket = state.rockets.find((r) => r.teamId === id);
+    if (!team) return;
+    setFields((f) => ({
+      ...f,
+      teamNumber: team.teamNumber ?? f.teamNumber,
+      teamName: team.teamName ?? f.teamName,
+      universityName: team.universityName ?? f.universityName,
+      city: team.city ?? f.city,
+      state: team.state ?? f.state,
+      country: team.country ?? f.country,
+      division: team.division ?? f.division,
+      category: team.category ?? f.category,
+      funFact: team.funFact ?? f.funFact,
+      bio: team.bio ?? f.bio,
+      primaryColor: team.primaryColor ?? f.primaryColor,
+      secondaryColor: team.secondaryColor ?? f.secondaryColor,
+      accentColor: team.accentColor ?? f.accentColor,
+      social: team.social ?? f.social,
+      rocketName: rocket?.rocketName ?? f.rocketName,
+      expectedAltitude: rocket?.expectedAltitude ?? f.expectedAltitude,
+      motorClass: rocket?.motorClass ?? f.motorClass,
+      motorType: rocket?.motorType ?? f.motorType,
+      length: rocket?.length ?? f.length,
+      diameter: rocket?.diameter ?? f.diameter,
+      weight: rocket?.weight ?? f.weight,
+      propellantMass: rocket?.propellantMass ?? f.propellantMass,
+      recoverySystem: rocket?.recoverySystem ?? f.recoverySystem,
+      avionics: rocket?.avionics ?? f.avionics,
+      payload: rocket?.payload ?? f.payload,
+      staging: rocket?.staging ?? f.staging,
+    }));
+  };
+
   const paintOrk = (componentId: string, hex: string) => {
     setOrk((prev) => {
       if (!prev) return prev;
@@ -185,9 +246,14 @@ function SubmitFlow() {
 
   const hasSelfie = !!mediaFor('rep_selfie');
 
-  const onSubmit = () => {
-    if (!fields.teamName || !fields.teamName.trim()) {
+  const onSubmit = async () => {
+    if (!effectiveTeamName) {
       window.alert('Please enter your team name (Team info tab) before submitting.');
+      setTab('team');
+      return;
+    }
+    if (!hasRecipientEmail) {
+      window.alert('Please enter at least one current email so we can send or resend your team code.');
       setTab('team');
       return;
     }
@@ -196,26 +262,88 @@ function SubmitFlow() {
       setTab('team');
       return;
     }
-    if (!ork) {
+    if (needsOrkUpload && !ork) {
       window.alert('An OpenRocket (.ork) file is required — upload it under Rocket info.');
       setTab('rocket');
       return;
     }
-    const cleanMembers = (fields.members ?? []).filter((m) => m.name.trim());
+    const storedMedia: PortalSubmissionMedia[] = [];
+    for (const m of media) {
+      const url = m.url;
+      if (!url) {
+        window.alert(`Please re-upload ${m.fileName}; it was not saved to the server.`);
+        return;
+      }
+      storedMedia.push({
+        id: m.id,
+        role: m.role,
+        fileName: m.fileName,
+        mimeType: m.mimeType,
+        byteSize: m.byteSize,
+        url,
+      });
+    }
+    const cleanMembers = (fields.members ?? [])
+      .map((m) => ({
+        name: m.name.trim(),
+        role: cleanText(m.role),
+        email: cleanText(m.email),
+      }))
+      .filter((m) => m.name || m.email);
     const social = fields.social ?? {};
     const cleanSocial: NonNullable<PortalSubmissionFields['social']> = {};
     (['twitter', 'instagram', 'website', 'tiktok'] as const).forEach((k) => {
       const v = social[k];
       if (v && v.trim()) cleanSocial[k] = v.trim();
     });
-    PortalService.submit({
-      fields: { ...fields, members: cleanMembers, social: cleanSocial },
-      media,
-      targetTeamId: targetTeamId || undefined,
-      ork: ork ?? undefined,
-    });
-    setSubmitted(true);
-    reset();
+    const submissionFields: PortalSubmissionFields = {
+      teamNumber: cleanText(fields.teamNumber) ?? selectedTeam?.teamNumber,
+      teamName: cleanText(fields.teamName) ?? selectedTeam?.teamName,
+      universityName: cleanText(fields.universityName) ?? selectedTeam?.universityName,
+      city: cleanText(fields.city) ?? selectedTeam?.city,
+      state: cleanText(fields.state) ?? selectedTeam?.state,
+      country: cleanText(fields.country) ?? selectedTeam?.country,
+      division: cleanText(fields.division) ?? selectedTeam?.division,
+      category: cleanText(fields.category) ?? selectedTeam?.category,
+      rocketName: cleanText(fields.rocketName) ?? selectedRocket?.rocketName,
+      expectedAltitude: cleanText(fields.expectedAltitude) ?? selectedRocket?.expectedAltitude,
+      motorClass: cleanText(fields.motorClass) ?? selectedRocket?.motorClass,
+      motorType: cleanText(fields.motorType) ?? selectedRocket?.motorType,
+      length: cleanText(fields.length) ?? selectedRocket?.length,
+      diameter: cleanText(fields.diameter) ?? selectedRocket?.diameter,
+      weight: cleanText(fields.weight) ?? selectedRocket?.weight,
+      propellantMass: cleanText(fields.propellantMass) ?? selectedRocket?.propellantMass,
+      recoverySystem: cleanText(fields.recoverySystem) ?? selectedRocket?.recoverySystem,
+      avionics: cleanText(fields.avionics) ?? selectedRocket?.avionics,
+      payload: cleanText(fields.payload) ?? selectedRocket?.payload,
+      staging: cleanText(fields.staging) ?? selectedRocket?.staging,
+      funFact: cleanText(fields.funFact) ?? selectedTeam?.funFact,
+      bio: cleanText(fields.bio) ?? selectedTeam?.bio,
+      primaryColor: cleanText(fields.primaryColor) ?? selectedTeam?.primaryColor ?? EMPTY_FIELDS.primaryColor,
+      secondaryColor: cleanText(fields.secondaryColor) ?? selectedTeam?.secondaryColor ?? EMPTY_FIELDS.secondaryColor,
+      accentColor: cleanText(fields.accentColor) ?? selectedTeam?.accentColor ?? EMPTY_FIELDS.accentColor,
+      contactName: cleanText(fields.contactName),
+      contactEmail: cleanText(fields.contactEmail),
+      freeform: cleanText(fields.freeform),
+      social: Object.keys(cleanSocial).length > 0 ? cleanSocial : selectedTeam?.social,
+      members: cleanMembers.length > 0 ? cleanMembers : undefined,
+    };
+    setSubmitBusy(true);
+    setSubmitError(null);
+    try {
+      await PortalService.submit({
+        fields: submissionFields,
+        media: storedMedia,
+        targetTeamId: targetTeamId || undefined,
+        ork: ork ?? undefined,
+      });
+      setSubmitted(true);
+      reset();
+    } catch (e) {
+      setSubmitError(e instanceof Error ? e.message : 'Could not save your submission. Please try again.');
+    } finally {
+      setSubmitBusy(false);
+    }
   };
 
   if (submitted) {
@@ -282,7 +410,7 @@ function SubmitFlow() {
             <div className="portal-upload">
               {selfie ? (
                 <div className="portal-preview">
-                  <img src={selfie.dataUrl} alt="Team rep selfie with badge" />
+                  <img src={mediaSrc(selfie)} alt="Team rep selfie with badge" />
                   <button type="button" className="portal-btn ghost" onClick={() => removeMedia(selfie.id)}>
                     Remove
                   </button>
@@ -307,9 +435,15 @@ function SubmitFlow() {
                 teams={state.teams}
                 value={targetTeamId || undefined}
                 noneLabel="New team (not on roster yet)"
-                onChange={(id) => setTargetTeamId(id ?? '')}
+                onChange={onClaimTeam}
               />
             </label>
+            {selectedTeam && (
+              <p className="portal-help">
+                We already have roster data for {selectedTeam.teamName}. Update anything that is wrong, or leave it
+                as-is. Add a current contact email below so staff can send or resend your team code.
+              </p>
+            )}
           </section>
 
           {/* Team */}
@@ -411,7 +545,7 @@ function SubmitFlow() {
                 <input value={fields.contactName ?? ''} onChange={(e) => set('contactName', e.target.value)} placeholder="e.g. Jordan Lee (team lead)" />
               </label>
               <label className="portal-field">
-                <span>Contact email</span>
+                <span>Contact email *</span>
                 <input type="email" value={fields.contactEmail ?? ''} onChange={(e) => set('contactEmail', e.target.value)} placeholder="you@university.edu" />
               </label>
             </div>
@@ -485,7 +619,7 @@ function SubmitFlow() {
                     <span className="portal-upload-label">{label}</span>
                     {m ? (
                       <div className="portal-preview">
-                        <img src={m.dataUrl} alt={label} />
+                        <img src={mediaSrc(m)} alt={label} />
                         <button type="button" className="portal-btn ghost" onClick={() => removeMedia(m.id)}>
                           Remove
                         </button>
@@ -505,7 +639,7 @@ function SubmitFlow() {
                   <div className="portal-other-grid">
                     {others.map((m) => (
                       <div className="portal-preview small" key={m.id}>
-                        <img src={m.dataUrl} alt={m.fileName} />
+                        <img src={mediaSrc(m)} alt={m.fileName} />
                         <button type="button" className="portal-btn ghost" onClick={() => removeMedia(m.id)}>
                           ✕
                         </button>
@@ -532,11 +666,12 @@ function SubmitFlow() {
         <>
           <section className="portal-card portal-ork">
             <h2>
-              OpenRocket file <span className="portal-req">REQUIRED</span>
+              OpenRocket file {needsOrkUpload ? <span className="portal-req">REQUIRED</span> : <span className="portal-req">OPTIONAL</span>}
             </h2>
             <p className="portal-help">
-              Upload your <strong>.ork</strong> design. We read the geometry, motor, mass and the flight simulation
-              straight from it — that drives your stat cards, the 3D cutaway/anatomy and the flight timeline.
+              {needsOrkUpload
+                ? 'Upload your .ork design. We read the geometry, motor, mass and the flight simulation straight from it.'
+                : `We already have ${selectedRocket?.rocketName ?? 'a rocket'} on file. Upload a replacement only if this needs to change.`}
             </p>
             <label className="portal-orkdrop">
               <input type="file" accept=".ork" onChange={(e) => void onOrk(e.target.files?.[0] ?? null)} />
@@ -639,14 +774,18 @@ function SubmitFlow() {
           <section className="portal-card">
             <h2>Review &amp; submit</h2>
             <ul className="portal-checklist">
-              <li className={fields.teamName?.trim() ? 'ok' : 'bad'}>
-                {fields.teamName?.trim() ? '✓' : '○'} Team name {fields.teamName ? `· ${fields.teamName}` : '(required)'}
+              <li className={effectiveTeamName ? 'ok' : 'bad'}>
+                {effectiveTeamName ? '✓' : '○'} Team name {effectiveTeamName ? `· ${effectiveTeamName}` : '(required)'}
+              </li>
+              <li className={hasRecipientEmail ? 'ok' : 'bad'}>
+                {hasRecipientEmail ? '✓' : '○'} Current email for team code {hasRecipientEmail ? '' : '(required)'}
               </li>
               <li className={hasSelfie ? 'ok' : 'bad'}>
                 {hasSelfie ? '✓' : '○'} Verification selfie with badge {hasSelfie ? '' : '(required)'}
               </li>
-              <li className={ork ? 'ok' : 'bad'}>
-                {ork ? '✓' : '○'} OpenRocket file {ork ? `· ${ork.fileName}` : '(required)'}
+              <li className={ork || !needsOrkUpload ? 'ok' : 'bad'}>
+                {ork || !needsOrkUpload ? '✓' : '○'} OpenRocket file{' '}
+                {ork ? `· ${ork.fileName}` : needsOrkUpload ? '(required)' : '· already on file'}
               </li>
               <li className="ok">✓ {media.length} image{media.length === 1 ? '' : 's'} attached</li>
             </ul>
@@ -671,10 +810,11 @@ function SubmitFlow() {
             <button className="portal-btn" onClick={() => setTab('rocket')}>
               ← Back: Rocket info
             </button>
-            <button className="portal-btn primary big" onClick={onSubmit}>
-              Submit for review
+            <button className="portal-btn primary big" disabled={submitBusy} onClick={onSubmit}>
+              {submitBusy ? 'Submitting...' : 'Submit for review'}
             </button>
           </div>
+          {submitError && <p className="portal-orkerr">{submitError}</p>}
         </>
       )}
     </main>
@@ -1065,17 +1205,20 @@ function ManagePhotos({ team }: { team: Team }) {
 
   const upload = async (file: File | null, role: MediaType) => {
     if (!file) return;
-    const m = await readMedia(file, role);
-    if (!m) return;
     setBusy(true);
     try {
-      await putFile(file, file.name, 'image'); // best-effort durable copy
-    } catch {
-      /* fall back to inline data URL */
+      const m = await readMedia(file, role);
+      if (!m) return;
+      const url = m.url ?? m.dataUrl;
+      if (!url) {
+        setNote('Upload failed — please try that image again.');
+        return;
+      }
+      TeamSelfService.addPhoto(team.id, { type: role, url, fileName: m.fileName, mimeType: m.mimeType, byteSize: m.byteSize });
+      setNote('Uploaded — your photo is now live.');
+    } finally {
+      setBusy(false);
     }
-    TeamSelfService.addPhoto(team.id, { type: role, url: m.dataUrl, fileName: m.fileName, mimeType: m.mimeType, byteSize: m.byteSize });
-    setBusy(false);
-    setNote('Uploaded — pending review before broadcast.');
   };
 
   return (

@@ -26,6 +26,10 @@ import type {
 } from '../eventData/types';
 import { TeamRocketShowcase } from '../graphics3d/TeamRocketShowcase';
 import { SpectatorFlightChart } from './SpectatorFlightChart';
+import { useWeather, compass } from '../weather/useWeather';
+import { skySummary, windDisplay, windUnitLabel } from '../weather/templateData';
+import { DEFAULT_WEATHER } from '../weather/types';
+import type { WeatherReading } from '../weather/types';
 
 /* -------------------------------------------------------------------------- */
 /* Labels + status helpers                                                    */
@@ -127,6 +131,29 @@ function StatusChip({ status, label }: { status: string; label?: string }) {
   );
 }
 
+function formatObsTime(ms?: number): string | null {
+  if (!ms) return null;
+  return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
+function WeatherValue({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: string;
+  detail?: string;
+}) {
+  return (
+    <div className="sp-weather-metric">
+      <span className="sp-weather-label">{label}</span>
+      <span className="sp-weather-value">{value}</span>
+      {detail ? <span className="sp-weather-detail">{detail}</span> : null}
+    </div>
+  );
+}
+
 function TeamAvatar({ url, name, size }: { url?: string; name: string; size: 'sm' | 'lg' }) {
   return url ? (
     <img className={`sp-avatar sp-avatar-${size}`} src={url} alt={name} loading="lazy" />
@@ -140,6 +167,69 @@ function TeamAvatar({ url, name, size }: { url?: string; name: string; size: 'sm
 /* -------------------------------------------------------------------------- */
 /* Section 0 — ON THE RANGE (physical pad map)                                */
 /* -------------------------------------------------------------------------- */
+
+function rangeFallbackReading(state: EventState): WeatherReading | null {
+  if (state.range.temperatureF == null && state.range.windKt == null && !state.range.ceiling) {
+    return null;
+  }
+  return {
+    stationId: 'range',
+    tempF: state.range.temperatureF,
+    windKt: state.range.windKt,
+    skyConditions: state.range.ceiling ? [{ cover: state.range.ceiling }] : undefined,
+  };
+}
+
+function WeatherSection({ state }: { state: EventState }) {
+  const { snapshot, error, loading } = useWeather(DEFAULT_WEATHER, 90_000);
+  const fallback = rangeFallbackReading(state);
+  const reading = snapshot?.reading ?? fallback;
+  const source = snapshot
+    ? snapshot.source === 'metar'
+      ? 'METAR'
+      : snapshot.source === 'forecast'
+        ? 'Forecast'
+        : 'METAR + forecast'
+    : fallback
+      ? 'Range update'
+      : loading
+        ? 'Loading'
+        : 'Unavailable';
+
+  const observed = formatObsTime(reading?.observedAtMs ?? snapshot?.fetchedAtMs);
+  const wind = windDisplay(reading?.windKt, 'mph');
+  const gust = reading?.gustKt != null ? windDisplay(reading.gustKt, 'mph') : undefined;
+  const sky = reading ? skySummary(reading) : '—';
+  const station =
+    reading?.stationName ||
+    (reading?.stationId === 'range' ? DEFAULT_WEATHER.locationLabel : reading?.stationId) ||
+    DEFAULT_WEATHER.locationLabel;
+
+  return (
+    <section className="sp-weather-strip" aria-labelledby="sp-weather-h" aria-live="polite">
+      <div className="sp-weather-copy">
+        <span className="sp-weather-kicker">Current Conditions</span>
+        <h2 id="sp-weather-h">{DEFAULT_WEATHER.locationLabel}</h2>
+        <span className="sp-weather-source">
+          {station} · {source}
+          {observed ? ` · ${observed}` : ''}
+        </span>
+      </div>
+
+      <div className="sp-weather-grid">
+        <WeatherValue label="Temp" value={reading?.tempF != null ? `${reading.tempF}°F` : '—'} />
+        <WeatherValue
+          label="Wind"
+          value={reading?.windKt != null ? `${wind} ${windUnitLabel('mph')}` : '—'}
+          detail={reading?.windKt != null ? `${compass(reading.windDirDeg)}${gust ? ` · Gust ${gust}` : ''}` : undefined}
+        />
+        <WeatherValue label="Sky" value={sky} detail={reading?.visibilityMi != null ? `${reading.visibilityMi} mi vis` : undefined} />
+      </div>
+
+      {!reading && error ? <span className="sp-weather-error">Weather feed unavailable</span> : null}
+    </section>
+  );
+}
 
 /** Display order + spectator-facing names for each physical pad group. */
 const PAD_GROUP_META: { group: PadGroup; label: string }[] = [
@@ -775,6 +865,7 @@ export function SpectatorPage() {
       </header>
 
       <main className="sp-main">
+        <WeatherSection state={state} />
         <RangeMapSection state={state} />
         <UpNextSection state={state} />
         <LaunchedSection state={state} />

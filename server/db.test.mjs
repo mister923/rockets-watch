@@ -6,7 +6,6 @@
  */
 import { execFileSync } from 'node:child_process'
 import { rmSync } from 'node:fs'
-import { loadState, persistState, handleDbHttp } from './db.mjs'
 
 const DB = process.env.EVENT_DB_PATH || '/tmp/rb-db-test.db'
 process.env.EVENT_DB_PATH = DB
@@ -17,6 +16,8 @@ for (const f of [DB, `${DB}-wal`, `${DB}-shm`]) {
 		/* not present */
 	}
 }
+
+const { loadState, persistState, handleDbHttp } = await import('./db.mjs')
 
 let pass = 0
 let fail = 0
@@ -55,6 +56,9 @@ ok(s.flights[0].officialAltitudeFt === 10342, 'flight promoted column intact')
 // re-persist replaces (no duplicates)
 persistState({ ...sample, teams: [sample.teams[0]] })
 ok(loadState().teams.length === 1, 'persist replaces (snapshot semantics, no dupes)')
+persistState(sample)
+persistState({ ...sample, submissions: [{ id: 'sub-2', status: 'pending', fields: { teamName: 'Y' }, media: [] }] })
+ok(loadState().submissions.some((s) => s.id === 'sub-1') && loadState().submissions.some((s) => s.id === 'sub-2'), 'snapshot preserves existing submission rows')
 persistState(sample)
 
 // REST handlers (mock req/res)
