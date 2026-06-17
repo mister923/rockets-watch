@@ -35,7 +35,7 @@ function ExplodedRender({ data, phase, onPhaseDone }: TemplateRenderProps<Rocket
   useEffect(() => {
     const stage = new RocketStage3D(canvasRef.current!, { accent: data.accentColor });
     stageRef.current = stage;
-    const built = buildRocketModel(data.extract.rocket, { skinColor: '#c6d2e3' });
+    const built = buildRocketModel(data.extract.rocket, { skinColor: '#c6d2e3', decals: data.extract.decals });
     stage.setRocket(built);
     // tilt the whole rig diagonally so the exploded chain runs across the 16:9
     // frame (uses the width) and the long axis stays in shot

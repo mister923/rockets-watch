@@ -16,3 +16,6 @@ tsconfig.tsbuildinfo
 
 # SQLite event database (runtime data)
 server/data/
+
+# ingest download cache + reports (runtime artifacts)
+scripts/.ingest-cache/

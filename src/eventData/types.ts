@@ -40,6 +40,12 @@ export interface Team {
   members?: TeamMember[];
   social?: { twitter?: string; instagram?: string; website?: string; tiktok?: string };
   contact?: { name?: string; email?: string };
+  /** Phonetic spelling for commentators, from the team's livestream-graphics form. */
+  pronunciation?: string;
+  /** Team's flyer of record (cert holder). Internal/roster info, not broadcast copy. */
+  flyerOfRecord?: string;
+  /** Public shared-drive folder the team submitted (internal reference). */
+  sharedDriveUrl?: string;
   /** Two-word self-service code assigned on approval (e.g. "carrot-clock"). */
   validationCode?: string;
   active: boolean;
@@ -75,6 +81,29 @@ export interface Rocket {
   notes?: string;
   /** Full OpenRocket extraction (geometry + motor + flight sim) when an .ork was uploaded. */
   ork?: OrkExtract;
+  /** Raw .ork archive in the file store (re-derive geometry/decals any time). */
+  orkFileKey?: string;
+  orkFileUrl?: string;
+  orkFileName?: string;
+  // --- Detailed specs from the IREC progress report (numeric, for gauges/specs) ---
+  airframeDiameterMm?: number;
+  finSemispanMm?: number;
+  payloadWeightKg?: number;
+  liftoffWeightKg?: number;
+  propulsionType?: string; // Solid / Hybrid / Liquid
+  cotsOrSrad?: string; // COTS / SRAD
+  propulsionManufacturer?: string;
+  motorDesignation?: string;
+  totalImpulseNs?: number;
+  railLengthM?: number;
+  exitVelocityMs?: number;
+  staticStabilityPct?: number;
+  drogueDescentMs?: number;
+  mainDeployAltitudeFt?: number;
+  mainDescentMs?: number;
+  payloadNarrative?: string;
+  recoveryNarrative?: string;
+  flightProfileUrl?: string;
   approvedForBroadcast: boolean;
   createdAt: ISODate;
   updatedAt: ISODate;

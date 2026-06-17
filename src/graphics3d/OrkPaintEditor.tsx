@@ -38,7 +38,7 @@ export function OrkPaintEditor({
     const canvas = canvasRef.current!;
     const stage = new RocketStage3D(canvas, { accent });
     stageRef.current = stage;
-    const built = buildRocketModel(extract.rocket, { skinColor: DEFAULT_SKIN });
+    const built = buildRocketModel(extract.rocket, { skinColor: DEFAULT_SKIN, decals: extract.decals });
     builtRef.current = built;
     stage.setRocket(built);
     stage.frame(20, 6);

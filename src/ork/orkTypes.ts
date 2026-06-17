@@ -32,6 +32,23 @@ export type ComponentType =
 
 export type NoseShape = 'ogive' | 'haack' | 'conical' | 'elliptical' | 'power' | 'parabolic';
 
+/**
+ * An OpenRocket decal — the printed wrap / skin graphic applied to a component
+ * surface. `src` is the in-archive image path (e.g. "decals/wrap.png") and a key
+ * into {@link OrkExtract.decals}, which resolves it to a usable image URL
+ * (data: URL in the browser, /api/files/… URL after ingest). `edgemode` mirrors
+ * OpenRocket: STICKER/EDGE clamp, REPEAT tiles. The UV transform
+ * (center/offset/scale/rotation) maps straight onto a three.js texture.
+ */
+export interface DecalSpec {
+  src: string;
+  rotation: number;
+  edgemode: 'STICKER' | 'REPEAT' | 'EDGE';
+  center: { x: number; y: number };
+  offset: { x: number; y: number };
+  scale: { x: number; y: number };
+}
+
 export interface FinGeometry {
   count: number;
   rootChordM: number;
@@ -66,7 +83,7 @@ export interface RocketComponent {
   /** Suggested graphics colour (by type) — hex. */
   color: string;
   /** OpenRocket paint job for this component (or set by the team in the portal). */
-  appearance?: { color: string; shine: number };
+  appearance?: { color: string; shine: number; decal?: DecalSpec };
 }
 
 export interface MotorSpec {
@@ -178,6 +195,14 @@ export interface OrkExtract {
   rocket: RocketSpec;
   flight: FlightData | null;
   source: { creator?: string; version?: string; fileName?: string };
+  /**
+   * Decal images packed alongside rocket.ork in the .ork archive, keyed by their
+   * in-archive path (matching {@link DecalSpec.src}). Values are usable image
+   * URLs — `data:` URLs straight from `extractOrk`, rewritten to durable
+   * /api/files/… URLs by the ingest pipeline. Absent when the design has no
+   * decals.
+   */
+  decals?: Record<string, string>;
 }
 
 export const M_TO_FT = 3.280839895;
