@@ -1,0 +1,206 @@
+/* Spectator interactive 3D rocket showcase. Themed via the shared tool tokens
+   (theme.css) so it tracks the rest of the dark spectator UI, with the team's
+   brand colours injected as --trs-* for accents/glow. */
+.trs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trs__view {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 18%, color-mix(in srgb, var(--trs-accent) 12%, transparent), transparent 62%),
+    radial-gradient(120% 100% at 50% 100%, var(--bg-sunken), var(--bg-elevated));
+}
+
+.trs__canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+.trs__canvas:active {
+  cursor: grabbing;
+}
+
+/* DOM annotation labels, positioned each frame over the canvas. */
+.trs__labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.trs__label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  transform: translate(0, -50%);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  white-space: nowrap;
+}
+.trs__label-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--lc, var(--trs-accent));
+  box-shadow: 0 0 8px var(--lc, var(--trs-accent));
+  flex: none;
+}
+.trs__label-text {
+  font-family: var(--ui-sans);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #fff;
+  background: color-mix(in srgb, var(--lc, #000) 22%, rgba(8, 12, 20, 0.78));
+  border: 1px solid color-mix(in srgb, var(--lc, #fff) 45%, transparent);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.trs__flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(60% 60% at 50% 50%, #fff6e0, #ffb04a 60%, transparent 75%);
+  mix-blend-mode: screen;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.trs__id {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  pointer-events: none;
+}
+.trs__id-team {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--trs-accent);
+  font-weight: 700;
+}
+.trs__id-rkt {
+  font-size: 17px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1.05;
+}
+
+.trs__hint {
+  position: absolute;
+  left: 14px;
+  bottom: 10px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.trs__full-btn {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  padding: 5px 11px;
+  font-family: var(--ui-sans);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--bg-raised) 80%, transparent);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+.trs__full-btn:hover {
+  color: var(--trs-accent);
+  border-color: var(--trs-accent);
+}
+
+/* Mode controls */
+.trs__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.trs__btn {
+  padding: 8px 14px;
+  font-family: var(--ui-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.08s ease;
+}
+.trs__btn:hover:not(:disabled) {
+  border-color: var(--trs-accent);
+}
+.trs__btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.trs__btn.is-on {
+  color: #06121f;
+  background: var(--trs-accent);
+  border-color: var(--trs-accent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--trs-accent) 45%, transparent);
+}
+.trs__btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.trs__btn--boom {
+  margin-left: auto;
+  border-color: color-mix(in srgb, #ff5a3c 55%, var(--border));
+  color: #ff8a6a;
+}
+.trs__btn--boom:hover:not(:disabled) {
+  background: color-mix(in srgb, #ff5a3c 16%, var(--bg-elevated));
+  border-color: #ff5a3c;
+}
+.trs__btn--ghost {
+  color: var(--text-secondary);
+}
+
+/* Fullscreen overlay */
+.trs--full {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  padding: 18px clamp(16px, 4vw, 64px) 22px;
+  background: radial-gradient(80% 60% at 50% 0%, var(--bg-elevated), var(--bg));
+  justify-content: center;
+}
+.trs--full .trs__view {
+  aspect-ratio: 16 / 9;
+  width: auto;
+  margin: 0 auto;
+  max-height: calc(100vh - 140px);
+  max-width: min(100%, calc((100vh - 140px) * 16 / 9));
+}
+.trs--full .trs__bar {
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trs__label {
+    transition: none;
+  }
+}

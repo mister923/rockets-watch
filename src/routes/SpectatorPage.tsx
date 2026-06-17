@@ -24,6 +24,8 @@ import type {
   Rocket,
   Team,
 } from '../eventData/types';
+import { TeamRocketShowcase } from '../graphics3d/TeamRocketShowcase';
+import { SpectatorFlightChart } from './SpectatorFlightChart';
 
 /* -------------------------------------------------------------------------- */
 /* Labels + status helpers                                                    */
@@ -455,18 +457,72 @@ function directoryTeams(state: EventState): Team[] {
   });
 }
 
+/** Resolve a social handle or URL to an absolute link for the given platform. */
+function socialHref(kind: 'website' | 'instagram' | 'twitter' | 'tiktok', v: string): string {
+  const val = v.trim();
+  if (/^https?:\/\//i.test(val)) return val;
+  const handle = val.replace(/^@/, '');
+  switch (kind) {
+    case 'website':
+      return `https://${val.replace(/^\/+/, '')}`;
+    case 'instagram':
+      return `https://instagram.com/${handle}`;
+    case 'twitter':
+      return `https://x.com/${handle}`;
+    case 'tiktok':
+      return `https://tiktok.com/@${handle}`;
+  }
+}
+
+/** Full, broadcast-safe spec sheet for a rocket — prefers the richer numeric
+ *  IREC progress-report fields, falling back to the free-text specs. */
+function rocketSpecRows(r: Rocket): Array<[string, string]> {
+  const exp = altText(r);
+  const rows: Array<[string, string | undefined]> = [
+    ['Length', r.length],
+    ['Diameter', r.airframeDiameterMm != null ? `${r.airframeDiameterMm.toLocaleString()} mm` : r.diameter],
+    ['Liftoff Weight', r.liftoffWeightKg != null ? `${r.liftoffWeightKg.toLocaleString()} kg` : r.weight],
+    ['Payload Weight', r.payloadWeightKg != null ? `${r.payloadWeightKg.toLocaleString()} kg` : undefined],
+    ['Fin Semispan', r.finSemispanMm != null ? `${r.finSemispanMm.toLocaleString()} mm` : undefined],
+    ['Propulsion', [r.propulsionType, r.cotsOrSrad].filter(Boolean).join(' · ') || undefined],
+    ['Motor', r.motorDesignation || [r.motorClass, r.motorType].filter(Boolean).join(' · ') || undefined],
+    ['Motor Manufacturer', r.propulsionManufacturer],
+    ['Total Impulse', r.totalImpulseNs != null ? `${Math.round(r.totalImpulseNs).toLocaleString()} N·s` : undefined],
+    ['Propellant Mass', r.propellantMass],
+    ['Rail Length', r.railLengthM != null ? `${r.railLengthM} m` : undefined],
+    ['Exit Velocity', r.exitVelocityMs != null ? `${Math.round(r.exitVelocityMs)} m/s` : undefined],
+    ['Static Stability', r.staticStabilityPct != null ? `${r.staticStabilityPct}%` : undefined],
+    ['Expected Altitude', exp === '—' ? undefined : exp],
+    ['Recovery System', r.recoverySystem],
+    ['Drogue Descent', r.drogueDescentMs != null ? `${r.drogueDescentMs} m/s` : undefined],
+    ['Main Deploy', r.mainDeployAltitudeFt != null ? `${r.mainDeployAltitudeFt.toLocaleString()} ft` : undefined],
+    ['Main Descent', r.mainDescentMs != null ? `${r.mainDescentMs} m/s` : undefined],
+    ['Avionics', r.avionics],
+    ['Payload', r.payload],
+    ['Staging', r.staging],
+  ];
+  return rows.filter((row): row is [string, string] => !!row[1]);
+}
+
 function TeamDetail({ state, team }: { state: EventState; team: Team }) {
   const rocket = rocketForTeam(state, team.id);
   const photo = mediaUrl(state, team.teamPhotoId);
+  const logo = mediaUrl(state, team.logoId);
+  const rocketPhoto = mediaUrl(state, rocket?.rocketPhotoId ?? team.rocketPhotoId);
   const loc = locationText(team);
 
-  const rocketStats: Array<[string, string | undefined]> = [
-    ['Length', rocket?.length],
-    ['Diameter', rocket?.diameter],
-    ['Weight', rocket?.weight],
-    ['Motor', [rocket?.motorClass, rocket?.motorType].filter(Boolean).join(' · ') || undefined],
-    ['Expected Altitude', rocket ? altText(rocket) : undefined],
+  const ork = rocket?.ork;
+  const flight = ork?.flight && ork.flight.trajectory.length > 1 ? ork.flight : undefined;
+  const specs = rocket ? rocketSpecRows(rocket) : [];
+
+  const social = team.social ?? {};
+  const socialLinks: Array<{ kind: 'website' | 'instagram' | 'twitter' | 'tiktok'; label: string; value?: string }> = [
+    { kind: 'website', label: 'Website', value: social.website },
+    { kind: 'instagram', label: 'Instagram', value: social.instagram },
+    { kind: 'twitter', label: 'X / Twitter', value: social.twitter },
+    { kind: 'tiktok', label: 'TikTok', value: social.tiktok },
   ];
+  const links = socialLinks.filter((l) => !!l.value);
 
   return (
     <div className="sp-detail">
@@ -475,25 +531,76 @@ function TeamDetail({ state, team }: { state: EventState; team: Team }) {
         <div className="sp-detail-headings">
           <span className="sp-team-no">#{team.teamNumber}</span>
           <h3 className="sp-detail-name">{team.teamName}</h3>
+          {team.pronunciation ? <span className="sp-pron">/{team.pronunciation}/</span> : null}
           <p className="sp-uni">{team.universityName}</p>
           {loc ? <p className="sp-detail-loc">{loc}</p> : null}
-          {team.division ? <span className="sp-division-tag">{team.division}</span> : null}
+          <div className="sp-detail-tags">
+            {team.division ? <span className="sp-division-tag">{team.division}</span> : null}
+            {team.category ? <span className="sp-division-tag sp-cat-tag">{team.category}</span> : null}
+          </div>
         </div>
+        {logo ? <img className="sp-detail-logo" src={logo} alt={`${team.teamName} logo`} loading="lazy" /> : null}
+      </div>
+
+      <div className="sp-brand-strip" aria-hidden>
+        <span className="sp-brand-sw" style={{ background: team.primaryColor }} title="Primary" />
+        <span className="sp-brand-sw" style={{ background: team.secondaryColor }} title="Secondary" />
+        <span className="sp-brand-sw" style={{ background: team.accentColor }} title="Accent" />
+        <span className="sp-brand-label">Team colours</span>
       </div>
 
       {rocket ? (
         <div className="sp-detail-block">
           <h4 className="sp-detail-sub">Rocket — {rocket.rocketName}</h4>
-          <dl className="sp-rocket-stats">
-            {rocketStats
-              .filter(([, v]) => !!v)
-              .map(([k, v]) => (
+          {ork ? (
+            <TeamRocketShowcase
+              extract={ork}
+              primary={team.primaryColor}
+              secondary={team.secondaryColor}
+              accent={team.accentColor}
+              teamName={team.teamName}
+              rocketName={rocket.rocketName}
+            />
+          ) : rocketPhoto ? (
+            <img className="sp-rocket-photo" src={rocketPhoto} alt={rocket.rocketName} loading="lazy" />
+          ) : null}
+
+          {specs.length > 0 ? (
+            <dl className="sp-rocket-stats">
+              {specs.map(([k, v]) => (
                 <div key={k} className="sp-rocket-stat">
                   <dt>{k}</dt>
                   <dd>{v}</dd>
                 </div>
               ))}
-          </dl>
+            </dl>
+          ) : null}
+        </div>
+      ) : null}
+
+      {flight ? (
+        <div className="sp-detail-block">
+          <h4 className="sp-detail-sub">Planned Flight</h4>
+          <SpectatorFlightChart
+            flight={flight}
+            primary={team.primaryColor}
+            secondary={team.secondaryColor}
+            accent={team.accentColor}
+          />
+        </div>
+      ) : null}
+
+      {rocket?.payloadNarrative ? (
+        <div className="sp-detail-block">
+          <h4 className="sp-detail-sub">Payload</h4>
+          <p className="sp-bio">{rocket.payloadNarrative}</p>
+        </div>
+      ) : null}
+
+      {rocket?.recoveryNarrative ? (
+        <div className="sp-detail-block">
+          <h4 className="sp-detail-sub">Recovery</h4>
+          <p className="sp-bio">{rocket.recoveryNarrative}</p>
         </div>
       ) : null}
 
@@ -508,6 +615,25 @@ function TeamDetail({ state, team }: { state: EventState; team: Team }) {
         <div className="sp-detail-block">
           <h4 className="sp-detail-sub">About</h4>
           <p className="sp-bio">{team.bio}</p>
+        </div>
+      ) : null}
+
+      {links.length > 0 ? (
+        <div className="sp-detail-block">
+          <h4 className="sp-detail-sub">Follow</h4>
+          <div className="sp-social">
+            {links.map((l) => (
+              <a
+                key={l.kind}
+                className="sp-social-link"
+                href={socialHref(l.kind, l.value!)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {l.label}
+              </a>
+            ))}
+          </div>
         </div>
       ) : null}
 

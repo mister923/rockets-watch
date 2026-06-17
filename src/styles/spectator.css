@@ -939,6 +939,269 @@
 }
 
 /* ---------------------------------------------------------------- */
+/* Rich team detail — logo, pronunciation, brand, specs, social      */
+/* ---------------------------------------------------------------- */
+
+.sp-detail-hero {
+  position: relative;
+}
+
+.sp-detail-logo {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  border-radius: var(--sp-r-sm);
+  background: var(--sp-bg-2);
+  border: 1px solid var(--sp-stroke);
+  padding: 4px;
+  margin-left: auto;
+  align-self: flex-start;
+  flex: none;
+}
+
+.sp-pron {
+  display: inline-block;
+  margin: 2px 0 4px;
+  font-style: italic;
+  font-size: 13px;
+  color: var(--sp-ink-faint);
+}
+
+.sp-detail-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.sp-cat-tag {
+  opacity: 0.85;
+}
+
+.sp-brand-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.sp-brand-sw {
+  width: 26px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid var(--sp-stroke-strong);
+}
+
+.sp-brand-label {
+  margin-left: 4px;
+  font-size: 10.5px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--sp-ink-faint);
+}
+
+.sp-rocket-photo {
+  width: 100%;
+  border-radius: var(--sp-r);
+  border: 1px solid var(--sp-stroke);
+  margin-bottom: 14px;
+  display: block;
+}
+
+/* 3D showcase + chart sit inside a detail block; give them breathing room. */
+.sp-detail-block .trs,
+.sp-detail-block .sp-traj {
+  margin: 4px 0 14px;
+}
+
+.sp-rocket-stats {
+  margin-top: 2px;
+}
+
+.sp-social {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sp-social-link {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--sp-stroke);
+  background: var(--sp-bg-2);
+  color: var(--sp-ink);
+  font-size: 13px;
+  text-decoration: none;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.sp-social-link:hover {
+  border-color: var(--sp-accent);
+  color: var(--sp-accent);
+}
+
+/* ---------------------------------------------------------------- */
+/* Spectator flight trajectory (lean version of the broadcast plot)  */
+/* ---------------------------------------------------------------- */
+
+.sp-traj {
+  --team-primary: var(--sp-accent);
+  --team-secondary: var(--sp-accent);
+  --team-accent: var(--sp-accent);
+}
+
+.sp-traj-plot {
+  position: relative;
+  aspect-ratio: 1000 / 420;
+  width: 100%;
+  border: 1px solid var(--sp-stroke);
+  border-radius: var(--sp-r);
+  background: linear-gradient(180deg, var(--sp-bg-2), var(--sp-surface));
+  overflow: hidden;
+}
+
+.sp-traj-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.sp-traj-grid line {
+  stroke: var(--sp-stroke);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.5;
+}
+
+.sp-traj-axis {
+  stroke: var(--sp-stroke-strong);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.sp-traj-curve {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--team-accent) 40%, transparent));
+}
+
+.sp-traj-nodes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sp-traj-node {
+  position: absolute;
+  left: var(--nx);
+  top: var(--ny);
+  transform: translate(-50%, -50%);
+}
+
+.sp-traj-dot {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--team-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--team-accent) 24%, transparent);
+}
+
+.sp-traj-node.is-apogee .sp-traj-dot {
+  width: 12px;
+  height: 12px;
+  background: #fff;
+  box-shadow: 0 0 10px var(--team-accent);
+}
+
+/* Apogee sits at the top of the plot — drop its label below the dot so it
+   doesn't clip past the top edge. */
+.sp-traj-node.is-apogee .sp-traj-node-label {
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+
+.sp-traj-node-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.sp-traj-node-label b {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sp-ink);
+}
+
+.sp-traj-node-label i {
+  font-style: normal;
+  font-size: 9.5px;
+  font-family: var(--mono);
+  color: var(--sp-ink-faint);
+}
+
+.sp-traj-node-label em {
+  font-style: normal;
+  font-size: 10px;
+  font-family: var(--mono);
+  color: var(--sp-accent);
+}
+
+/* keep edge labels from clipping out of the plot — anchor by x-position
+   (sp-ta-l near the left edge, sp-ta-r near the right edge, else centred). */
+.sp-ta-l .sp-traj-node-label {
+  left: 0;
+  transform: none;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.sp-ta-r .sp-traj-node-label {
+  left: auto;
+  right: 0;
+  transform: none;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.sp-traj-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sp-traj-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--sp-bg-2);
+  border: 1px solid var(--sp-stroke);
+  border-radius: var(--sp-r-sm);
+}
+
+.sp-traj-chip-k {
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--sp-ink-faint);
+}
+
+.sp-traj-chip-v {
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--sp-ink);
+}
+
+/* ---------------------------------------------------------------- */
 /* Footer                                                           */
 /* ---------------------------------------------------------------- */
 
@@ -989,14 +1252,16 @@
   }
 
   .sp-team-list {
-    max-height: 70vh;
+    position: sticky;
+    top: 96px;
+    max-height: calc(100vh - 120px);
     overflow-y: auto;
     padding-right: 4px;
   }
 
+  /* Detail flows with the page — it's long-form now (3D viewer, specs, chart). */
   .sp-detail-panel {
-    position: sticky;
-    top: 96px;
+    position: static;
   }
 
   /* Back button is a mobile-only affordance. */
