@@ -8,7 +8,7 @@
  */
 
 /** SHA-256 of the shared access code. Plaintext is never in the source. */
-const GATE_HASH = '84b7287ccd6b2c3a67428711b4351c1a1e4d07cea999eb5de23be32de5cbd478';
+const GATE_HASH = 'a5445a415105c40dfcf90d79ca3d97d769f17df0b333897b7abf32b6bfbc342a';
 
 const STORAGE_KEY = 'rw-gate-v1';
 
