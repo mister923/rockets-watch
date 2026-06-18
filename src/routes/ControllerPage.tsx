@@ -16,7 +16,13 @@ import { useLayerStack } from '../graphics/useLayerStack';
 import { useEventState } from '../eventData/useEventState';
 import { divisions, rocketForTeam } from '../eventData/selectors';
 import { TeamSelect } from '../components/TeamSelect';
-import type { EventState } from '../eventData/types';
+import { LowerThirdService } from '../eventData/services';
+import {
+  applyInterviewCommand,
+  fetchInterviewCommands,
+  type InterviewCommand,
+} from '../eventData/interviewVoice';
+import type { EventState, LowerThirdSlot } from '../eventData/types';
 import '../templates';
 import '../styles/controller.css';
 
@@ -143,6 +149,59 @@ export function ControllerPage() {
     send({ type: 'CLEAR_OVERLAY' });
     programRef.current.clearAll();
   };
+
+  // ---- People lower-third (interview names) -------------------------------
+  // Driven entirely through THIS controller's take/update path so the PROGRAM
+  // mirror stays the single source of truth (no separate /interview app racing
+  // the cue bus). Voice clips for the "interview" role mutate lowerThirds; while
+  // the graphic is on air we re-cue it through the same path so it stays live.
+  const [voiceFeed, setVoiceFeed] = useState<InterviewCommand[]>([]);
+  const namesLive = program.layers.find((l) => l.templateId === 'lower-third-people' && l.phase !== 'out');
+
+  const toggleNames = () => {
+    if (namesLive) {
+      animateOut(namesLive.layer);
+      return;
+    }
+    const cue: GraphicCue = {
+      ...buildCue('lower-third-people', 'standard', {}, {}, stateRef.current),
+      layer: 'lower',
+      noAutoYield: !autoYield,
+    };
+    send({ type: 'TAKE_GRAPHIC', payload: cue });
+    programRef.current.take(cue);
+  };
+
+  // Poll the shared voice queue, auto-applying confident interview clips.
+  useEffect(() => {
+    let alive = true;
+    const refresh = async () => {
+      const cmds = await fetchInterviewCommands({ limit: 30 });
+      if (!alive) return;
+      setVoiceFeed(cmds);
+      for (const c of cmds.filter((c) => (c.decision === 'auto_commit' || c.decision === 'partial') && !c.committed)) {
+        await applyInterviewCommand(c);
+      }
+    };
+    void refresh();
+    const t = setInterval(() => void refresh(), 2000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, []);
+
+  // While the names graphic is on air, re-cue it whenever the names change
+  // (manual edit or voice) — through the controller's own update path.
+  const ltKey = JSON.stringify(state.lowerThirds?.people ?? []);
+  useEffect(() => {
+    const live = programRef.current.layers.find((l) => l.templateId === 'lower-third-people' && l.phase !== 'out');
+    if (!live) return;
+    const cue = buildCue('lower-third-people', live.variant, {}, {}, stateRef.current);
+    send({ type: 'UPDATE_LIVE_GRAPHIC', payload: { data: cue.data, layer: live.layer } });
+    programRef.current.update(live.layer, cue.data);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ltKey]);
 
   // telemetry + WS + RESOLVE_GRAPHIC resolver
   useEffect(() => {
@@ -340,8 +399,84 @@ export function ControllerPage() {
                 </select>
               </label>
             )}
-            {!needs.team && !needs.pad && !needs.flight && !needs.division && (
-              <p className="ctl__hint">This template uses event-wide / live data — no record selection needed.</p>
+            {selectedId === 'lower-third-people' ? (
+              <div className="ctl__names">
+                <div className="ctl__names-air">
+                  <button
+                    type="button"
+                    className={`ctl__names-toggle ${namesLive ? 'is-live' : ''}`}
+                    onClick={toggleNames}
+                  >
+                    {namesLive ? '■ TAKE NAMES OFF AIR' : '● TAKE NAMES ON AIR'}
+                  </button>
+                  <span className="ctl__names-state">
+                    {namesLive ? 'on air — edits & voice update live' : 'off air'}
+                  </span>
+                </div>
+                {(['left', 'center', 'right'] as LowerThirdSlot[]).map((slot) => {
+                  const p = state.lowerThirds?.people.find((x) => x.slot === slot);
+                  const hasName = !!p?.name;
+                  return (
+                    <div key={slot} className="ctl__names-slot">
+                      <span className="ctl__names-label">{slot}</span>
+                      <input
+                        className="ctl__names-name"
+                        type="text"
+                        placeholder="Name"
+                        value={p?.name ?? ''}
+                        onChange={(e) => LowerThirdService.setPerson(slot, { name: e.target.value })}
+                      />
+                      <input
+                        className="ctl__names-title"
+                        type="text"
+                        placeholder="Title (optional)"
+                        value={p?.title ?? ''}
+                        disabled={!hasName}
+                        onChange={(e) => LowerThirdService.setPerson(slot, { title: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        className="ctl__mini"
+                        disabled={!hasName}
+                        onClick={() => LowerThirdService.clearSlot(slot)}
+                        title="Clear this slot"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  );
+                })}
+                <div className="ctl__names-feed">
+                  <div className="ctl__bind-h">
+                    VOICE · INTERVIEW
+                    {(state.lowerThirds?.people.length ?? 0) > 0 && (
+                      <button className="ctl__clear-all" onClick={() => LowerThirdService.clearAll()}>CLEAR</button>
+                    )}
+                  </div>
+                  {voiceFeed.length === 0 && <p className="ctl__hint">No interview voice clips yet. Field role “Interview Manager”.</p>}
+                  {voiceFeed.slice(0, 6).map((c) => (
+                    <div key={c.id} className={`ctl__names-clip d-${c.decision}`}>
+                      <span className="ctl__names-clip-sum">{c.summary || '—'}</span>
+                      <em className="ctl__names-clip-tx">“{c.transcript || '…'}”</em>
+                      {!c.committed && c.decision !== 'rejected' && (
+                        <button
+                          className="ctl__mini"
+                          onClick={async () => {
+                            await applyInterviewCommand(c, { all: true });
+                            setVoiceFeed(await fetchInterviewCommands({ limit: 30 }));
+                          }}
+                        >
+                          apply
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              !needs.team && !needs.pad && !needs.flight && !needs.division && (
+                <p className="ctl__hint">This template uses event-wide / live data — no record selection needed.</p>
+              )
             )}
           </div>
 

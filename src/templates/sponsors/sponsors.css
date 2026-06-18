@@ -1,0 +1,164 @@
+/* Sponsors — bronze-and-above IREC sponsors, two variants:
+   .spn--bug    = compact corner card that auto-rotates one sponsor at a time
+   .spn--ticker = scrolling marquee of every sponsor along the lower edge
+   Each logo rides a readable plate: .spn-plate--light (white) for dark/colour
+   marks, .spn-plate--dark for knockout/white marks. SolidWorks has no logo and
+   falls back to a text wordmark on its plate. */
+
+.spn {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--ink);
+}
+
+/* ---- shared logo plate ---- */
+.spn-plate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.spn-plate--light {
+  background: linear-gradient(180deg, #ffffff 0%, #eef2f8 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+.spn-plate--dark {
+  background: linear-gradient(180deg, #121822 0%, #0a0e16 100%);
+  box-shadow: inset 0 0 0 1px var(--panel-stroke), 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+.spn-logo { object-fit: contain; display: block; }
+.spn-word {
+  font-family: var(--font-display);
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.spn-plate--light .spn-word { color: #0a0e18; }
+.spn-plate--dark .spn-word { color: #fff; }
+
+/* ============================ CORNER BUG ============================ */
+.spn-bug {
+  position: absolute;
+  top: 56px;
+  right: 70px;
+  width: 330px;
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: linear-gradient(100deg, var(--panel-dark) 0%, var(--panel-mid) 100%);
+  border-bottom: 3px solid color-mix(in srgb, var(--team-accent) 70%, transparent);
+  box-shadow: var(--shadow-panel), inset 0 0 0 1px var(--panel-stroke);
+}
+.spn-bug__head { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
+.spn-bug__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--team-accent);
+  box-shadow: 0 0 12px var(--team-accent);
+}
+.spn-bug__kicker {
+  font-family: var(--font-tech);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: var(--team-secondary);
+}
+
+.spn-bug__stage { position: relative; height: 140px; }
+.spn-bug__item {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.5s ease, transform 0.5s ease;
+}
+.spn-bug__item.is-active { opacity: 1; transform: translateY(0); }
+.spn--bug .spn-plate { width: 270px; height: 92px; padding: 7px 11px; }
+.spn--bug .spn-logo { width: 100%; height: 100%; }
+.spn--bug .spn-word { font-size: 30px; }
+.spn-bug__meta { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.spn-bug__name {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 22px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fff;
+  white-space: nowrap;
+}
+.spn-bug__tier {
+  font-family: var(--font-tech);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+/* ============================ TICKER ============================ */
+.spn--ticker {
+  inset: auto 0 0 0;
+  height: 128px;
+  display: flex;
+  align-items: stretch;
+  background: linear-gradient(180deg, transparent, rgba(6, 10, 20, 0.92) 40%);
+}
+.spn-ticker__lead {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 0 0 auto;
+  padding: 0 40px 0 36px;
+  background: linear-gradient(120deg, var(--team-primary), color-mix(in srgb, var(--team-primary) 55%, #060a14));
+  clip-path: polygon(0 0, 100% 0, calc(100% - 30px) 100%, 0 100%);
+  z-index: 3;
+}
+.spn-ticker__lead-kicker {
+  font-family: var(--font-tech);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: #fff;
+  opacity: 0.85;
+}
+.spn-ticker__lead-main {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 36px;
+  line-height: 0.95;
+  text-transform: uppercase;
+  color: #fff;
+}
+.spn-ticker__viewport {
+  position: relative;
+  flex: 1 1 auto;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+.spn-ticker__track {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  will-change: transform;
+}
+.spn-ticker__item {
+  display: flex;
+  align-items: center;
+  padding: 0 22px;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+.spn--ticker .spn-plate { height: 88px; padding: 6px 14px; }
+.spn--ticker .spn-logo { height: 100%; width: auto; max-width: 340px; }
+.spn--ticker .spn-word { font-size: 28px; padding: 0 6px; }

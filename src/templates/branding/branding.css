@@ -1,0 +1,165 @@
+/* Brand lockups — ESRA & IREC. Two variants share this stylesheet:
+   .brand--full  = full-frame cinematic bumper / standby card (centered lockup)
+   .brand--bug   = compact persistent corner mark
+   Each brand sets its own accent via applyTeamVars (team + glow-color vars).
+   Logos are object-fit:contain (never cropped) — dark/colour marks ride a light
+   plate, white/knockout marks ride the dark backdrop directly. */
+
+.brand {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--ink);
+}
+
+/* ============================ FULL BUMPER ============================ */
+.brand--full {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* cinematic dark backdrop — a brand takeover / standby card */
+.brand__bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 90% at 50% 38%, color-mix(in srgb, var(--team-primary) 32%, #050912) 0%, #050912 62%),
+    linear-gradient(180deg, #070b16 0%, #04060d 100%);
+}
+.brand__grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--hud-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--hud-line) 1px, transparent 1px);
+  background-size: 96px 96px;
+  opacity: 0.5;
+  -webkit-mask-image: radial-gradient(80% 70% at 50% 45%, #000 30%, transparent 78%);
+  mask-image: radial-gradient(80% 70% at 50% 45%, #000 30%, transparent 78%);
+}
+.brand__glow {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 1100px;
+  height: 1100px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--glow-color) 26%, transparent) 0%, transparent 62%);
+  filter: blur(8px);
+}
+
+/* corner ticks — broadcast framing accent */
+.brand__tick {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  border: 3px solid color-mix(in srgb, var(--team-accent) 70%, transparent);
+}
+.brand__tick--tl { top: 60px; left: 60px; border-right: 0; border-bottom: 0; }
+.brand__tick--tr { top: 60px; right: 60px; border-left: 0; border-bottom: 0; }
+.brand__tick--bl { bottom: 60px; left: 60px; border-right: 0; border-top: 0; }
+.brand__tick--br { bottom: 60px; right: 60px; border-left: 0; border-top: 0; }
+
+.brand__center {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 30px;
+}
+
+/* light plate behind dark/colour marks (ESRA) */
+.brand__plate {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 30px 46px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #ffffff 0%, #eef2f8 100%);
+  box-shadow:
+    0 40px 120px rgba(0, 0, 0, 0.6),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+  overflow: hidden;
+}
+
+.brand__logo { display: block; width: auto; object-fit: contain; }
+
+/* lockup row (IREC: patch + wordmark, on the dark backdrop) */
+.brand__lockup {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 48px;
+}
+.brand__divider {
+  width: 3px;
+  height: 372px;
+  background: linear-gradient(180deg, transparent, var(--team-accent) 22%, var(--team-accent) 78%, transparent);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--glow-color) 60%, transparent);
+}
+
+.brand__kicker {
+  font-family: var(--font-tech);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 12px;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--team-secondary);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6);
+}
+.brand__rule {
+  width: 360px;
+  height: 4px;
+  transform-origin: center;
+  background: linear-gradient(90deg, transparent, var(--team-accent) 50%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--glow-color) 60%, transparent);
+}
+
+/* full-bumper sizing per brand */
+.brand--esra .brand__logo { height: 340px; }
+.brand--irec .brand__patch { height: 520px; }
+.brand--irec .brand__wordmark { height: 262px; }
+
+/* ============================ CORNER BUG ============================ */
+.brand--bug { display: block; }
+.brand--bug .brand__bg,
+.brand--bug .brand__grid,
+.brand--bug .brand__glow,
+.brand--bug .brand__tick,
+.brand--bug .brand__rule { display: none; }
+
+.brand--bug .brand__center {
+  position: absolute;
+  top: 56px;
+  left: 70px;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.55));
+}
+.brand--bug .brand__kicker { display: none; }
+
+/* ESRA bug — light chip */
+.brand--bug.brand--esra .brand__plate {
+  padding: 9px 13px;
+  border-radius: 11px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+}
+.brand--bug.brand--esra .brand__logo { height: 66px; }
+
+/* IREC bug — dark glass panel */
+.brand--bug.brand--irec .brand__lockup {
+  gap: 12px;
+  padding: 8px 13px;
+  border-radius: 11px;
+  overflow: hidden;
+  background: linear-gradient(100deg, var(--panel-dark), var(--panel-mid));
+  border-bottom: 3px solid color-mix(in srgb, var(--team-accent) 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--panel-stroke);
+}
+.brand--bug.brand--irec .brand__divider { height: 58px; }
+.brand--bug.brand--irec .brand__patch { height: 70px; }
+.brand--bug.brand--irec .brand__wordmark { height: 46px; }
