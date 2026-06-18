@@ -22,6 +22,10 @@ import './flightTimeline/FlightTimelineTemplate';
 import './recoveryStatus/RecoveryStatusTemplate';
 import './replayStinger/ReplayStingerTemplate';
 import './divisionLeaderboard/DivisionLeaderboardTemplate';
+// --- brand + sponsor graphics ---
+import './branding/BrandEsraTemplate';
+import './branding/BrandIrecTemplate';
+import './sponsors/SponsorsTemplate';
 // --- live-data graphics (clock + weather) ---
 import './timeBug/TimeBugTemplate';
 import './weatherBug/WeatherBugTemplate';
