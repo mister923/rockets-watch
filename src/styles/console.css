@@ -11,7 +11,10 @@
    ========================================================================== */
 
 .cx-app {
-  min-height: 100vh;
+  /* The global reset locks html/body/#root to 100% + overflow:hidden, so the
+     console must be a full-height shell whose panes scroll internally. */
+  height: 100vh;
+  overflow: hidden;
   display: flex;
   background: var(--bg);
   color: var(--text);
@@ -106,7 +109,7 @@
 }
 
 /* --- main / page ----------------------------------------------------------- */
-.cx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cx-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
 .cx-topbar {
   position: sticky;
   top: 0;
