@@ -1,0 +1,124 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import type { Event } from './types';
+import { DEFAULT_EVENT_ID, resolveActiveEventId, nowISO, newId } from './EventStore';
+
+/**
+ * Owns the currently-active event for multi-event support. The active event is
+ * persisted to localStorage and drives which EventState the store hydrates. To
+ * keep the local-first store (one aggregate, one version counter, one cue-bus
+ * scope) simple and correct, switching events reloads the app rather than
+ * hot-swapping the singleton store — an infrequent operator action.
+ */
+
+const ACTIVE_EVENT_KEY = 'rocket-active-event';
+
+function apiBase(): string {
+  try {
+    const p = new URLSearchParams(window.location.search).get('api');
+    return p && p.startsWith('http') ? p.replace(/\/$/, '') : '';
+  } catch {
+    return '';
+  }
+}
+
+interface ActiveEventContextValue {
+  activeEventId: string;
+  events: Event[];
+  loading: boolean;
+  setActiveEvent: (eventId: string) => void;
+  createEvent: (input: { name: string; slug?: string; status?: Event['status'] }) => Promise<Event | null>;
+  refresh: () => Promise<void>;
+}
+
+const ActiveEventContext = createContext<ActiveEventContextValue | null>(null);
+
+export function ActiveEventProvider({ children }: { children: ReactNode }) {
+  const [activeEventId] = useState(() => resolveActiveEventId());
+  const [events, setEvents] = useState<Event[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch(`${apiBase()}/api/db/events`);
+      if (!res.ok) return;
+      const rows = (await res.json()) as Event[];
+      if (Array.isArray(rows)) setEvents(rows);
+    } catch {
+      /* relay offline — selector shows just the active event */
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const setActiveEvent = useCallback(
+    (eventId: string) => {
+      if (eventId === activeEventId) return;
+      try {
+        localStorage.setItem(ACTIVE_EVENT_KEY, eventId);
+      } catch {
+        /* ignore storage errors — the reload below still carries ?event */
+      }
+      const url = new URL(window.location.href);
+      url.searchParams.set('event', eventId);
+      window.location.href = url.toString();
+    },
+    [activeEventId],
+  );
+
+  const createEvent = useCallback(
+    async ({ name, slug, status = 'draft' }: { name: string; slug?: string; status?: Event['status'] }): Promise<Event | null> => {
+      const id = (slug || name)
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || newId();
+      const evt: Event = {
+        id,
+        slug: id,
+        name: name.trim() || id,
+        status,
+        createdAt: nowISO(),
+        updatedAt: nowISO(),
+      };
+      try {
+        const res = await fetch(`${apiBase()}/api/db/events`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(evt),
+        });
+        if (!res.ok) return null;
+        await refresh();
+        return evt;
+      } catch {
+        return null;
+      }
+    },
+    [refresh],
+  );
+
+  return (
+    <ActiveEventContext.Provider value={{ activeEventId, events, loading, setActiveEvent, createEvent, refresh }}>
+      {children}
+    </ActiveEventContext.Provider>
+  );
+}
+
+export function useActiveEvent(): ActiveEventContextValue {
+  const ctx = useContext(ActiveEventContext);
+  if (!ctx) {
+    // Safe fallback if a surface renders outside the provider (e.g. /overlay).
+    return {
+      activeEventId: DEFAULT_EVENT_ID,
+      events: [],
+      loading: false,
+      setActiveEvent: () => {},
+      createEvent: async () => null,
+      refresh: async () => {},
+    };
+  }
+  return ctx;
+}

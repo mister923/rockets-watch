@@ -18,6 +18,8 @@ import { handleCueHttp } from './cueHttp.mjs';
 import { handleWeatherHttp } from './weatherHttp.mjs';
 import { observe as observeState, handleInfoHttp } from './stateCache.mjs';
 import { handleDbHttp, loadState } from './db.mjs';
+import { handleAuthHttp } from './auth.mjs';
+import { handlePaymentsHttp } from './payments.mjs';
 import { handleFilesHttp } from './filesHttp.mjs';
 import { handleEmailHttp } from './emailHttp.mjs';
 import { handleVoiceHttp } from './voiceHttp.mjs';
@@ -32,6 +34,14 @@ const httpServer = createServer((req, res) => {
   }
   if (url.pathname.startsWith('/api/weather/')) {
     void handleWeatherHttp(req, res, url);
+    return;
+  }
+  if (url.pathname.startsWith('/api/auth/')) {
+    void handleAuthHttp(req, res, url);
+    return;
+  }
+  if (url.pathname.startsWith('/api/payments/')) {
+    void handlePaymentsHttp(req, res, url);
     return;
   }
   if (url.pathname.startsWith('/api/db/')) {

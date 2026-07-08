@@ -1,0 +1,230 @@
+/* ==========================================================================
+   Console shell — the clean, LIGHT app frame for the audience-specific
+   surfaces: Team Portal (submitter), Competition Management (pre-event org),
+   and the Judge portal. Deliberately distinct from the dark launch-ops console
+   (.in-* / input.css), which stays a field/control-room tool.
+
+   Reuses the theme tokens in theme.css (--bg, --bg-raised, --gold, --text …),
+   so inner .in-* content harmonises. Adds a sidebar-nav app frame, page
+   headers with real hierarchy, stat rows, a two-pane split, and the
+   feedback / private-note treatments for judging.
+   ========================================================================== */
+
+.cx-app {
+  min-height: 100vh;
+  display: flex;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--ui-sans);
+}
+
+/* --- sidebar --------------------------------------------------------------- */
+.cx-side {
+  width: 250px;
+  flex: 0 0 250px;
+  background: var(--bg-raised);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+.cx-side-brand {
+  padding: 1.25rem 1.25rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.cx-side-brand strong {
+  display: block;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+}
+.cx-side-brand span {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.cx-side-ctx {
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+.cx-nav {
+  padding: 0.75rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  flex: 1;
+}
+.cx-nav-label {
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 0.75rem 0.65rem 0.3rem;
+}
+.cx-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  font-weight: 500;
+  text-decoration: none;
+  border-left: 2px solid transparent;
+  cursor: pointer;
+  background: none;
+  text-align: left;
+  width: 100%;
+  transition: background 120ms ease, color 120ms ease;
+}
+.cx-nav-link:hover { background: var(--bg-sunken); color: var(--text); }
+.cx-nav-link.is-active {
+  background: var(--gold-tint-strong);
+  color: var(--gold);
+  border-left-color: var(--gold);
+  font-weight: 600;
+}
+.cx-nav-link .cx-nav-badge {
+  margin-left: auto;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--live);
+  background: var(--live-soft);
+  border-radius: var(--radius-pill);
+  padding: 0.05rem 0.45rem;
+}
+
+/* --- main / page ----------------------------------------------------------- */
+.cx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cx-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.7rem 2rem;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+.cx-topbar .cx-crumb { font-size: 0.82rem; color: var(--text-muted); }
+.cx-topbar .cx-crumb b { color: var(--text); font-weight: 600; }
+
+.cx-page { max-width: 1180px; width: 100%; margin: 0 auto; padding: 2rem; }
+.cx-page.wide { max-width: 1480px; }
+.cx-page-head { margin-bottom: 1.5rem; }
+.cx-eyebrow {
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--gold);
+}
+.cx-page-head h1 {
+  font-size: 1.7rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0.35rem 0 0.4rem;
+}
+.cx-page-desc { color: var(--text-muted); font-size: 0.95rem; max-width: 62ch; margin: 0; }
+
+.cx-section { margin-top: 1.75rem; }
+.cx-section > h2 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin: 0 0 0.85rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.cx-section-desc { color: var(--text-muted); font-size: 0.85rem; margin: -0.5rem 0 0.85rem; }
+
+/* --- stat row -------------------------------------------------------------- */
+.cx-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.85rem; }
+.cx-stat {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.1rem;
+}
+.cx-stat .cx-stat-n { font-size: 1.9rem; font-weight: 700; line-height: 1; font-family: var(--mono); }
+.cx-stat .cx-stat-l { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 0.4rem; }
+.cx-stat.accent .cx-stat-n { color: var(--gold); }
+
+/* --- two-pane judge split -------------------------------------------------- */
+.cx-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 1.25rem; align-items: start; }
+@media (max-width: 1100px) { .cx-split { grid-template-columns: 1fr; } }
+.cx-pane {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.cx-pane-head {
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.cx-pane-body { padding: 1rem; }
+/* document viewer pane — sticky so it stays while the judge scrolls the rubric */
+.cx-doc { position: sticky; top: 4.5rem; }
+.cx-doc .cx-pane-body { max-height: calc(100vh - 8rem); overflow-y: auto; }
+.cx-doc-field { padding: 0.5rem 0; border-bottom: 1px dashed var(--border); font-size: 0.9rem; }
+.cx-doc-field .k { color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; display: block; }
+.cx-doc-file {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.5rem 0.75rem; border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: var(--bg-sunken); font-family: var(--mono); font-size: 0.85rem;
+}
+
+/* --- feedback vs private notes -------------------------------------------- */
+.cx-feedback, .cx-private { border-radius: var(--radius); padding: 0.9rem 1rem; margin-top: 0.75rem; }
+.cx-feedback { border: 1px solid color-mix(in srgb, var(--upper) 40%, var(--border)); background: var(--upper-soft); }
+.cx-private { border: 1px solid color-mix(in srgb, var(--mid) 45%, var(--border)); background: var(--gold-tint-soft); }
+.cx-note-label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.4rem; }
+.cx-feedback .cx-note-label { color: var(--upper); }
+.cx-private .cx-note-label { color: var(--gold-soft); }
+.cx-note-label .tag { font-weight: 600; font-size: 0.66rem; padding: 0.05rem 0.4rem; border-radius: var(--radius-pill); }
+.cx-feedback textarea, .cx-private textarea, .cx-feedback input, .cx-private input {
+  width: 100%; background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 0.6rem; font-family: var(--ui-sans); font-size: 0.9rem; color: var(--text); resize: vertical; min-height: 4.5rem;
+}
+
+/* --- generic light card / table helpers reused by the sections ------------ */
+.cx-card { background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.1rem 1.2rem; }
+.cx-row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.cx-between { justify-content: space-between; }
+.cx-muted { color: var(--text-muted); }
+.cx-empty { color: var(--text-muted); font-size: 0.9rem; padding: 1.5rem; text-align: center; }
+
+.cx-btn {
+  font-family: var(--ui-sans); font-size: 0.83rem; font-weight: 600; cursor: pointer;
+  padding: 0.45rem 0.85rem; border-radius: var(--radius); border: 1px solid var(--border-strong);
+  background: var(--bg-raised); color: var(--text); transition: background 120ms ease, border-color 120ms ease;
+}
+.cx-btn:hover { background: var(--bg-sunken); }
+.cx-btn.primary { background: var(--gold); border-color: var(--gold); color: #fff; }
+.cx-btn.primary:hover { background: var(--gold-hover); }
+.cx-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.cx-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.cx-table th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); }
+.cx-table td { padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.cx-table tr:hover td { background: var(--bg-elevated); }

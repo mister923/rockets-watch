@@ -7,6 +7,8 @@ import type { PortalOrkUpload } from '../eventData/types';
 import { OrkPaintEditor } from '../graphics3d/OrkPaintEditor';
 import { putFile } from '../lib/fileStore';
 import { TeamSelect } from '../components/TeamSelect';
+import { TeamCheckpoints } from './portal/TeamCheckpoints';
+import { TeamScorePanel } from './portal/TeamScorePanel';
 import type {
   MediaType,
   PortalSubmissionFields,
@@ -825,7 +827,7 @@ function SubmitFlow() {
 // MANAGE FLOW — code-gated. Team info | Rocket info | Team status.
 // ===========================================================================
 
-type ManageTab = 'team' | 'rocket' | 'status';
+type ManageTab = 'team' | 'rocket' | 'status' | 'checkpoints' | 'score';
 
 function ManageFlow() {
   const state = useEventState();
@@ -906,11 +908,19 @@ function ManageFlow() {
         <button className={tab === 'status' ? 'on' : ''} onClick={() => setTab('status')}>
           Team status
         </button>
+        <button className={tab === 'checkpoints' ? 'on' : ''} onClick={() => setTab('checkpoints')}>
+          Checkpoints
+        </button>
+        <button className={tab === 'score' ? 'on' : ''} onClick={() => setTab('score')}>
+          My score
+        </button>
       </nav>
 
       {tab === 'status' && <ManageStatus team={team} pads={state.pads} state={state} />}
       {tab === 'team' && <ManageTeamInfo team={team} />}
       {tab === 'rocket' && <ManageRocketInfo team={team} rocket={rocket} />}
+      {tab === 'checkpoints' && <TeamCheckpoints team={team} state={state} />}
+      {tab === 'score' && <TeamScorePanel team={team} state={state} />}
     </main>
   );
 }

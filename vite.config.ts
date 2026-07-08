@@ -10,6 +10,8 @@ import { handleWeatherHttp } from './server/weatherHttp.mjs';
 import { observe as observeState, handleInfoHttp } from './server/stateCache.mjs';
 // @ts-expect-error — plain .mjs helper, shared with the standalone server
 import { handleDbHttp, loadState } from './server/db.mjs';
+import { handleAuthHttp } from './server/auth.mjs';
+import { handlePaymentsHttp } from './server/payments.mjs';
 // @ts-expect-error — plain .mjs helper, shared with the standalone server
 import { handleFilesHttp } from './server/filesHttp.mjs';
 // @ts-expect-error — plain .mjs helper, shared with the standalone server
@@ -77,6 +79,14 @@ function cueRelay(): Plugin {
     }
     if (url.pathname.startsWith('/api/weather/')) {
       void handleWeatherHttp(req, res, url);
+      return;
+    }
+    if (url.pathname.startsWith('/api/auth/')) {
+      void handleAuthHttp(req, res, url);
+      return;
+    }
+    if (url.pathname.startsWith('/api/payments/')) {
+      void handlePaymentsHttp(req, res, url);
       return;
     }
     if (url.pathname.startsWith('/api/db/')) {

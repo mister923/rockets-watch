@@ -11,6 +11,21 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const DIR = process.env.FILES_DIR || resolve(here, 'data', 'files');
 
+/** Infer a content type from the file extension (prod stores it explicitly; dev
+ *  serves from disk, so we map from the key's extension to serve PDFs/images inline). */
+const MIME = {
+  pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+  gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', txt: 'text/plain',
+  csv: 'text/csv', json: 'application/json',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+};
+function contentTypeFor(key) {
+  const ext = (key.split('.').pop() || '').toLowerCase();
+  return MIME[ext] || 'application/octet-stream';
+}
+
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -57,6 +72,9 @@ export async function handleFilesHttp(req, res, url) {
       return true;
     }
     res.statusCode = 200;
+    res.setHeader('Content-Type', contentTypeFor(key));
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     createReadStream(full).pipe(res);
     return true;
   }

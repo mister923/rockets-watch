@@ -7,6 +7,8 @@ import type {
   Team,
 } from './types';
 import { standardPads } from './pads';
+import { standardFees, standardCheckpoints, standardOpsPipeline } from './seeds';
+import { irec2026Scheme } from '../scoring';
 
 /**
  * Seeded from a published collegiate-rocketry team list
@@ -282,6 +284,7 @@ export function makeSampleEventState(): EventState {
   const flights: Flight[] = [flight(7, 10342), flight(8, 9875)];
 
   return {
+    eventId: 'irec-2026',
     version: 1,
     meta: {
       name: 'ROCKETS.watch',
@@ -307,5 +310,18 @@ export function makeSampleEventState(): EventState {
     submissions: [],
     audit: [{ id: 'aud-seed', at: T, actor: 'system', action: 'seed', detail: `Loaded ${teams.length} teams from published roster` }],
     lowerThirds: { people: [], onAir: false, updatedAt: T },
+    fees: standardFees('irec-2026'),
+    payments: [],
+    checkpoints: standardCheckpoints('irec-2026'),
+    checkpointSubmissions: [],
+    rubrics: irec2026Scheme.defaultRubrics('irec-2026'),
+    scoreSheets: [],
+    judgeAssignments: [],
+    ledgerEntries: [],
+    teamScores: [],
+    sessions: [],
+    sessionSlots: [],
+    awards: [],
+    opsPipelines: [standardOpsPipeline('irec-2026')],
   };
 }

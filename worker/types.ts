@@ -10,6 +10,16 @@ export interface Env {
   RELAY: DurableObjectNamespace;
   /** Resend API key — `wrangler secret put RESEND_API_KEY`. */
   RESEND_API_KEY?: string;
+  /** HMAC secret for signed auth tokens — `wrangler secret put AUTH_SECRET`. */
+  AUTH_SECRET?: string;
+  /** Stripe — `wrangler secret put STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`. */
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  /** Clerk (Phase 11 go-live) — set to switch verifyToken from local HMAC to Clerk. */
+  CLERK_SECRET_KEY?: string;
+  CLERK_JWKS_URL?: string;
+  /** Flip /api/* authz from log-only to enforced once clients attach tokens. */
+  AUTHZ_ENFORCE?: string;
   /** From address for outbound email (defaults to Resend's shared sender). */
   EMAIL_FROM?: string;
   /** OpenAI key for the voice pipeline — `wrangler secret put OPENAI_KEY`. */

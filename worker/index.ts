@@ -1,6 +1,8 @@
 /// <reference types="@cloudflare/workers-types" />
 import type { Env } from './types';
 import { handleDbHttp, loadState } from './db';
+import { handleAuth, authenticate } from './auth';
+import { handlePayments } from './payments';
 import { handleWeather } from './weather';
 import { handleFiles } from './files';
 import { handleEmail } from './email';
@@ -99,13 +101,26 @@ export default {
       return relay().fetch(new Request(`https://relay${path === '/api/catalog' ? '/catalog' : '/status'}`));
     }
 
-    // /api/state from the durable DB (survives cold starts)
+    // /api/state from the durable DB (survives cold starts). Event-scoped: ?event
+    // selects an event; otherwise the active event (the on-air default).
     if (path === '/api/state') {
-      const s = await loadState(env);
+      const s = await loadState(env, url.searchParams.get('event') ?? undefined);
       return json(s ? deriveEntities(s) : { ok: true, teams: [], pads: [], flights: [], divisions: [] });
     }
 
-    if (path.startsWith('/api/db/')) return handleDbHttp(req, env, url);
+    if (path.startsWith('/api/auth/')) return handleAuth(req, env, url);
+    if (path.startsWith('/api/payments/')) return handlePayments(req, env, url);
+    if (path.startsWith('/api/db/')) {
+      // Authz on writes. Log-only by default; set AUTHZ_ENFORCE=1 (once clients
+      // attach tokens) to require authentication. Full per-permission RBAC via
+      // roles.can() is the remaining hardening step (needs the shared role map).
+      if (req.method !== 'GET' && req.method !== 'OPTIONS') {
+        const principal = await authenticate(env, req);
+        if (env.AUTHZ_ENFORCE && !principal) return json({ ok: false, error: 'authentication required' }, 401);
+        console.log(`[authz:${env.AUTHZ_ENFORCE ? 'enforce' : 'log-only'}] ${req.method} ${path} — ${principal ? principal.email : 'ANONYMOUS'}`);
+      }
+      return handleDbHttp(req, env, url);
+    }
     if (path.startsWith('/api/weather/')) return handleWeather(req, url, ctx);
     if (path === '/api/files' || path.startsWith('/api/files/')) return handleFiles(req, env, url);
     if (path === '/api/email' || path.startsWith('/api/email/')) return handleEmail(req, env, url);

@@ -50,6 +50,11 @@ export interface GraphicBinding {
   assignmentId?: string;
   division?: string;
   metric?: 'actual' | 'expected' | 'score';
+  /** Expansion dimensions (scoring/awards/sessions/checkpoints). */
+  categoryId?: string;
+  awardId?: string;
+  checkpointId?: string;
+  sessionId?: string;
   /** Free-form overrides the operator typed in (merged over resolved data). */
   overrides?: Record<string, unknown>;
 }

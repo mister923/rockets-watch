@@ -17,7 +17,8 @@ for (const f of [DB, `${DB}-wal`, `${DB}-shm`]) {
 	}
 }
 
-const { loadState, persistState, handleDbHttp } = await import('./db.mjs')
+const { loadState, persistState, handleDbHttp, DEFAULT_EVENT_ID } = await import('./db.mjs')
+const E = DEFAULT_EVENT_ID
 
 let pass = 0
 let fail = 0
@@ -44,22 +45,45 @@ console.log('\nEvent DB (SQLite) test\n')
 
 ok(loadState() === null, 'empty DB → loadState() null')
 
-persistState(sample)
+persistState(E, sample)
 const s = loadState()
 ok(s && s.version === 3, 'version round-trips')
+ok(s.eventId === E, 'state carries eventId')
 ok(s.teams.length === 2 && s.teams[0].teamName === 'GRT', 'teams round-trip')
+ok(s.teams.every((t) => t.eventId === E), 'entities stamped with eventId')
 ok(Array.isArray(s.teams[0].members) && s.teams[0].members[0].name === 'A', 'nested JSON (members) round-trips')
 ok(s.teams[0].approvedForBroadcast === true, 'boolean round-trips')
-ok(s.meta.name === 'ROCKETS 2026' && s.range.windKt === 11, 'meta + range round-trip')
+ok(s.meta.name === 'ROCKETS 2026' && s.range.windKt === 11, 'meta + range round-trip (from events row)')
 ok(s.flights[0].officialAltitudeFt === 10342, 'flight promoted column intact')
 
 // re-persist replaces (no duplicates)
-persistState({ ...sample, teams: [sample.teams[0]] })
+persistState(E, { ...sample, teams: [sample.teams[0]] })
 ok(loadState().teams.length === 1, 'persist replaces (snapshot semantics, no dupes)')
-persistState(sample)
-persistState({ ...sample, submissions: [{ id: 'sub-2', status: 'pending', fields: { teamName: 'Y' }, media: [] }] })
+persistState(E, sample)
+persistState(E, { ...sample, submissions: [{ id: 'sub-2', status: 'pending', fields: { teamName: 'Y' }, media: [] }] })
 ok(loadState().submissions.some((s) => s.id === 'sub-1') && loadState().submissions.some((s) => s.id === 'sub-2'), 'snapshot preserves existing submission rows')
-persistState(sample)
+persistState(E, sample)
+
+// --- multi-event isolation (the riskiest change) ---------------------------
+const eventB = {
+  version: 1,
+  meta: { name: 'Event B' },
+  range: { status: 'range_open', updatedAt: 'T' },
+  teams: [{ id: 'tb-1', teamNumber: '1', teamName: 'BRAVO', universityName: 'B U', approvedForBroadcast: false, active: true }],
+  rockets: [], pads: [], assignments: [], flights: [], media: [],
+  submissions: [{ id: 'sub-b1', status: 'pending', fields: {}, media: [] }],
+  audit: [],
+}
+persistState('event-b', eventB)
+ok(loadState('irec-2026').teams.length === 2, 'event A intact after event B write (no cross-event wipe)')
+ok(loadState('event-b').teams.length === 1 && loadState('event-b').teams[0].teamName === 'BRAVO', 'event B scoped correctly')
+ok(loadState('event-b').meta.name === 'Event B', 'event B has its own meta')
+ok(loadState('event-b').submissions.length === 1, 'event B submissions scoped')
+// re-persisting A must not touch B, and B preserve-merge stays event-scoped
+persistState(E, { ...sample, teams: [sample.teams[0]] })
+ok(loadState('event-b').teams.length === 1, 'event B untouched by event A re-persist')
+ok(loadState('irec-2026').submissions.some((x) => x.id === 'sub-1') && !loadState('irec-2026').submissions.some((x) => x.id === 'sub-b1'), "event A preserve-merge doesn't pull event B rows")
+persistState(E, sample)
 
 // REST handlers (mock req/res)
 const mock = (method, pathname, body) => {
@@ -87,6 +111,9 @@ ok((await call('GET', '/api/db/teams')).body.length === 3, 'list reflects POST')
 ok((await call('PATCH', '/api/db/teams/team-9', { teamName: 'RENAMED' })).body.row.teamName === 'RENAMED', 'PATCH merges')
 ok((await call('DELETE', '/api/db/teams/team-9')).body.ok === true, 'DELETE removes')
 ok((await call('GET', '/api/db/teams')).body.length === 2, 'list reflects DELETE')
+ok((await call('GET', '/api/db/events')).body.some((e) => e.id === 'irec-2026'), 'GET /api/db/events lists the registry (unscoped)')
+ok((await call('GET', '/api/db/events')).body.some((e) => e.id === 'event-b'), 'registry includes event B')
+ok((await call('GET', '/api/db/teams')).body.every((t) => t.eventId === 'irec-2026'), 'GET /api/db/teams is event-scoped to the active event')
 ok((await call('GET', '/api/db/state')).body.teams.length === 2, 'GET /api/db/state returns full state')
 ok((await call('PUT', '/api/db/state', { ...sample, version: 7 })).body.version === 7, 'PUT /api/db/state persists snapshot')
 ok(loadState().version === 7, 'PUT persisted (version 7)')

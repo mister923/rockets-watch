@@ -31,12 +31,23 @@ const OPERATOR_SEGMENTS = new Set([
 /** The overlay route is transparent broadcast output — never themed. */
 const UNTHEMED_SEGMENTS = new Set(['overlay']);
 
+/**
+ * Audience surfaces that are ALWAYS light — the team, competition-management and
+ * judge consoles are designed for a clean light system and must not be flipped
+ * dark by the global operator override.
+ */
+const LIGHT_LOCKED_SEGMENTS = new Set(['team-portal', 'manage', 'judge']);
+
 function firstSegment(pathname: string): string {
   return pathname.split('/')[1] ?? '';
 }
 
 export function isUnthemed(pathname: string): boolean {
   return UNTHEMED_SEGMENTS.has(firstSegment(pathname));
+}
+
+export function isLightLocked(pathname: string): boolean {
+  return LIGHT_LOCKED_SEGMENTS.has(firstSegment(pathname));
 }
 
 export function defaultThemeFor(pathname: string): Theme {
@@ -60,8 +71,10 @@ function writeOverride(theme: Theme): void {
   }
 }
 
-/** Effective theme for a route = explicit user override, else route default. */
+/** Effective theme for a route = explicit user override, else route default.
+ *  Light-locked audience surfaces ignore the override entirely. */
 function effectiveTheme(pathname: string): Theme {
+  if (isLightLocked(pathname)) return 'light';
   return readOverride() ?? defaultThemeFor(pathname);
 }
 
@@ -79,6 +92,7 @@ function applyTheme(theme: Theme): void {
 export function ThemeController() {
   const { pathname } = useLocation();
   const unthemed = isUnthemed(pathname);
+  const lightLocked = isLightLocked(pathname);
   const [theme, setTheme] = useState<Theme>(() => effectiveTheme(pathname));
 
   useEffect(() => {
@@ -89,6 +103,8 @@ export function ThemeController() {
   }, [pathname, unthemed]);
 
   if (unthemed) return null;
+  // Light-locked audience surfaces don't offer a theme toggle — they're always light.
+  if (lightLocked) return null;
 
   const choose = (next: Theme) => {
     writeOverride(next);

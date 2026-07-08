@@ -1,0 +1,197 @@
+import { useState, type ComponentType } from 'react';
+import { Link } from 'react-router-dom';
+import { useEventState } from '../../eventData/useEventState';
+import { useAuth } from '../../lib/auth';
+import { EventSelector } from '../../components/EventSelector';
+import { pendingSubmissions } from '../../eventData/selectors';
+import { standings } from '../../eventData/awardService';
+import { categoryLabel } from '../../eventData/categories';
+import { CheckpointService } from '../../eventData/checkpointService';
+import type { EventState } from '../../eventData/types';
+import { LightboxProvider, TeamsTab, SubmissionsTab } from '../InputPage';
+import { FeesTab } from '../input/FeesTab';
+import { CheckpointsTab } from '../input/CheckpointsTab';
+import { ScoringTab } from '../input/ScoringTab';
+import { RubricsTab } from '../input/RubricsTab';
+import { SessionsTab } from '../input/SessionsTab';
+import { AwardsTab } from '../input/AwardsTab';
+import { JudgeAssign } from './JudgeAssign';
+import '../../styles/input.css';
+import '../../styles/console.css';
+
+type SectionId =
+  | 'overview' | 'teams' | 'submissions' | 'fees'
+  | 'checkpoints' | 'rubrics' | 'judges' | 'scoring'
+  | 'sessions' | 'awards';
+
+interface SectionDef {
+  id: SectionId;
+  label: string;
+  title: string;
+  desc: string;
+  Body: ComponentType<{ state: EventState }>;
+}
+
+const NAV: { group: string; items: SectionId[] }[] = [
+  { group: 'Overview', items: ['overview'] },
+  { group: 'Registration', items: ['teams', 'submissions', 'fees'] },
+  { group: 'Pre-event judging', items: ['checkpoints', 'rubrics', 'judges', 'scoring'] },
+  { group: 'Ceremony', items: ['sessions', 'awards'] },
+];
+
+const SECTIONS: Record<SectionId, SectionDef> = {
+  overview: { id: 'overview', label: 'Overview', title: 'Overview', desc: 'Where the competition stands right now.', Body: Overview },
+  teams: { id: 'teams', label: 'Teams', title: 'Teams & roster', desc: 'The registered teams — identity, category, and broadcast profile.', Body: TeamsTab },
+  submissions: { id: 'submissions', label: 'Submissions', title: 'Registration review', desc: 'Review and approve team-portal submissions into the roster.', Body: SubmissionsTab },
+  fees: { id: 'fees', label: 'Fees', title: 'Fees & payments', desc: 'The fee schedule and each team’s payment + registration status.', Body: FeesTab },
+  checkpoints: { id: 'checkpoints', label: 'Checkpoints', title: 'Checkpoints', desc: 'The progress-report schedule and each checkpoint’s review queue.', Body: CheckpointsTab },
+  rubrics: { id: 'rubrics', label: 'Rubrics', title: 'Rubrics', desc: 'The scoring rubrics judges use, validated against the scoring engine.', Body: RubricsTab },
+  judges: { id: 'judges', label: 'Judge assignment', title: 'Judges & assignment', desc: 'Add judges and assign which teams each one scores.', Body: JudgeAssign },
+  scoring: { id: 'scoring', label: 'Scoring', title: 'Scoring & standings', desc: 'Consolidated multi-judge scores, penalties, and publishing.', Body: ScoringTab },
+  sessions: { id: 'sessions', label: 'Sessions', title: 'Poster & podium sessions', desc: 'Schedule sessions and select the podium teams.', Body: SessionsTab },
+  awards: { id: 'awards', label: 'Awards', title: 'Awards', desc: 'Score-derived and manual awards for the ceremony.', Body: AwardsTab },
+};
+
+function initialSection(): SectionId {
+  try {
+    const s = new URLSearchParams(window.location.search).get('section') as SectionId | null;
+    if (s && s in SECTIONS) return s;
+  } catch {
+    /* default */
+  }
+  return 'overview';
+}
+
+export function ManageConsole() {
+  const state = useEventState();
+  const { user, signOut } = useAuth();
+  const [section, setSection] = useState<SectionId>(initialSection);
+  const pending = pendingSubmissions(state);
+  const def = SECTIONS[section];
+  const Body = def.Body;
+
+  const go = (id: SectionId) => {
+    setSection(id);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('section', id);
+      window.history.replaceState({}, '', url);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  return (
+    <LightboxProvider>
+      <div className="cx-app">
+        <aside className="cx-side">
+          <div className="cx-side-brand">
+            <strong>Competition Management</strong>
+            <span>{state.meta.name}{state.meta.edition ? ` · ${state.meta.edition}` : ''}</span>
+          </div>
+          <div className="cx-side-ctx">
+            <EventSelector showManage={false} />
+            <Link to="/admin/events" className="cx-muted" style={{ fontSize: '0.75rem' }}>Manage events →</Link>
+            {user ? (
+              <span className="cx-muted">
+                {user.email} · <button className="cx-btn" style={{ padding: '0.1rem 0.4rem' }} onClick={signOut}>sign out</button>
+              </span>
+            ) : (
+              <Link to="/login" className="cx-muted">Sign in</Link>
+            )}
+          </div>
+          <nav className="cx-nav">
+            {NAV.map((grp) => (
+              <div key={grp.group}>
+                <div className="cx-nav-label">{grp.group}</div>
+                {grp.items.map((id) => (
+                  <button key={id} className={`cx-nav-link${section === id ? ' is-active' : ''}`} onClick={() => go(id)}>
+                    {SECTIONS[id].label}
+                    {id === 'submissions' && pending > 0 && <span className="cx-nav-badge">{pending}</span>}
+                  </button>
+                ))}
+              </div>
+            ))}
+            <div style={{ marginTop: 'auto', paddingTop: '1rem' }}>
+              <div className="cx-nav-label">Other consoles</div>
+              <Link className="cx-nav-link" to="/input">Launch Ops →</Link>
+              <Link className="cx-nav-link" to="/judge">Judge portal →</Link>
+              <Link className="cx-nav-link" to="/team-portal">Team portal →</Link>
+            </div>
+          </nav>
+        </aside>
+
+        <main className="cx-main">
+          <div className="cx-topbar">
+            <span className="cx-crumb">Competition Management / <b>{def.label}</b></span>
+            <span className="cx-muted" style={{ fontSize: '0.8rem' }}>{state.teams.length} teams</span>
+          </div>
+          <div className="cx-page wide">
+            <div className="cx-page-head">
+              <div className="cx-eyebrow">Pre-event</div>
+              <h1>{def.title}</h1>
+              <p className="cx-page-desc">{def.desc}</p>
+            </div>
+            <Body state={state} />
+          </div>
+        </main>
+      </div>
+    </LightboxProvider>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Overview dashboard
+// ---------------------------------------------------------------------------
+
+function Overview({ state }: { state: EventState }) {
+  const scores = state.teamScores ?? [];
+  const rank = standings(state).slice(0, 10);
+  const checkpoints = CheckpointService.list();
+  const pending = pendingSubmissions(state);
+
+  const stat = (n: number | string, l: string, accent = false) => (
+    <div className={`cx-stat${accent ? ' accent' : ''}`}>
+      <div className="cx-stat-n">{n}</div>
+      <div className="cx-stat-l">{l}</div>
+    </div>
+  );
+
+  return (
+    <>
+      <div className="cx-stats">
+        {stat(state.teams.length, 'Teams')}
+        {stat(pending, 'Pending submissions', pending > 0)}
+        {stat(checkpoints.length, 'Checkpoints')}
+        {stat(scores.filter((s) => s.computed).length, 'Scored')}
+        {stat(scores.filter((s) => s.published).length, 'Published')}
+        {stat(scores.filter((s) => s.computed?.disqualified).length, 'Disqualified')}
+      </div>
+
+      <div className="cx-section">
+        <h2>Top standings</h2>
+        {rank.length === 0 ? (
+          <p className="cx-empty">No scores computed yet — score teams in the Scoring section.</p>
+        ) : (
+          <div className="cx-card" style={{ padding: 0 }}>
+            <table className="cx-table">
+              <thead>
+                <tr><th>#</th><th>Team</th><th>Category</th><th>Final</th></tr>
+              </thead>
+              <tbody>
+                {rank.map((s, i) => (
+                  <tr key={s.ts.teamId}>
+                    <td>{i + 1}</td>
+                    <td><strong>{s.team?.teamName ?? s.ts.teamId}</strong></td>
+                    <td className="cx-muted">{categoryLabel(s.ts.category)}</td>
+                    <td>{s.score.toFixed(1)}{s.dq && ' · DQ'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

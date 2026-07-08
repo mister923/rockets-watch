@@ -1,22 +1,30 @@
 import { getEventStore, newId, nowISO } from './EventStore';
 import { toRocketFields } from '../ork/toRocketRecord';
 import { generateValidationCode, normalizeCode } from './validationCode';
+import { guessCategory } from './categories';
+import { authHeader } from '../lib/auth';
 import type {
   AssignmentStatus,
+  Fee,
   Flight,
   FlightStatus,
   LaunchPad,
   LowerThirdPerson,
   LowerThirdSlot,
   LowerThirdsState,
+  Membership,
   MediaAsset,
   MediaType,
   PadStatus,
+  Payment,
+  PaymentStatus,
   PortalSubmission,
   RangeState,
   RecoveryStatus,
+  Role,
   Rocket,
   Team,
+  User,
 } from './types';
 
 /**
@@ -37,10 +45,10 @@ function apiBase(): string {
   }
 }
 
-async function postEntity<T extends { id?: string }>(entity: string, row: T): Promise<T> {
+export async function postEntity<T extends { id?: string }>(entity: string, row: T): Promise<T> {
   const res = await fetch(`${apiBase()}/api/db/${entity}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify(row),
   });
   if (!res.ok) throw new Error(`Could not save ${entity} (${res.status})`);
@@ -50,7 +58,7 @@ async function postEntity<T extends { id?: string }>(entity: string, row: T): Pr
 }
 
 async function deleteEntity(entity: string, id: string): Promise<void> {
-  const res = await fetch(`${apiBase()}/api/db/${entity}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  const res = await fetch(`${apiBase()}/api/db/${entity}/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { ...authHeader() } });
   if (!res.ok) throw new Error(`Could not delete ${entity} (${res.status})`);
   const data = (await res.json()) as { ok?: boolean; error?: string };
   if (!data.ok) throw new Error(data.error || `Could not delete ${entity}`);
@@ -667,6 +675,9 @@ export const PortalService = {
         if (m.role === 'rocket_photo' && rocket) rocket.rocketPhotoId = mediaId;
       }
 
+      team.registrationStatus = 'registered';
+      if (!team.category) team.category = guessCategory(rocket);
+
       sub.status = 'approved';
       sub.reviewedAt = nowISO();
       sub.targetTeamId = team.id;
@@ -968,5 +979,137 @@ export const LowerThirdService = {
       lt.updatedAt = nowISO();
     });
     audit('lowerThird.onAir', String(onAir));
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Fees & payments (Phase 3)
+// ---------------------------------------------------------------------------
+
+export const FeeService = {
+  create(partial: Partial<Fee>): Fee {
+    const fee: Fee = {
+      id: partial.id ?? `fee-${newId()}`,
+      eventId: store().get().eventId,
+      key: partial.key ?? `custom-${newId()}`,
+      label: partial.label ?? 'Fee',
+      amount: partial.amount ?? 0,
+      currency: partial.currency ?? 'USD',
+      dueDate: partial.dueDate,
+      refundable: partial.refundable ?? true,
+      refundDeadline: partial.refundDeadline,
+      createdAt: nowISO(),
+      updatedAt: nowISO(),
+    };
+    store().update((s) => {
+      (s.fees ??= []).push(fee);
+    });
+    audit('fee.create', fee.label);
+    return fee;
+  },
+  update(id: string, patch: Partial<Fee>): void {
+    store().update((s) => {
+      const fee = (s.fees ??= []).find((x) => x.id === id);
+      if (fee) Object.assign(fee, patch, { updatedAt: nowISO() });
+    });
+  },
+  remove(id: string): void {
+    store().update((s) => {
+      s.fees = (s.fees ?? []).filter((x) => x.id !== id);
+    });
+  },
+};
+
+export const PaymentService = {
+  /** Record (or update) a team's payment for a fee. */
+  record(teamId: string, feeKey: string, patch: Partial<Payment> = {}): Payment {
+    const s0 = store().get();
+    const fee = (s0.fees ?? []).find((x) => x.key === feeKey);
+    let payment: Payment | undefined = (s0.payments ?? []).find((p) => p.teamId === teamId && p.feeKey === feeKey);
+    const now = nowISO();
+    if (!payment) {
+      payment = {
+        id: `pay-${newId()}`,
+        eventId: s0.eventId,
+        teamId,
+        feeKey,
+        feeId: fee?.id,
+        amount: patch.amount ?? fee?.amount ?? 0,
+        status: patch.status ?? 'unpaid',
+        method: patch.method,
+        paidAt: patch.status === 'paid' ? now : undefined,
+        provider: patch.provider ?? 'manual',
+        providerRef: patch.providerRef,
+        notes: patch.notes,
+        createdAt: now,
+        updatedAt: now,
+      };
+      store().update((s) => {
+        (s.payments ??= []).push(payment!);
+      });
+    } else {
+      store().update((s) => {
+        const p = (s.payments ??= []).find((x) => x.id === payment!.id);
+        if (p) Object.assign(p, patch, { updatedAt: now, paidAt: patch.status === 'paid' ? (p.paidAt ?? now) : p.paidAt });
+      });
+    }
+    audit('payment.record', `${teamId} · ${feeKey} · ${patch.status ?? payment.status}`);
+    return payment;
+  },
+  setStatus(teamId: string, feeKey: string, status: PaymentStatus): void {
+    this.record(teamId, feeKey, { status, ...(status === 'refunded' ? { refundedAt: nowISO() } : {}) });
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Accounts (global tables — written via /api/db, outside per-event state)
+// ---------------------------------------------------------------------------
+
+export const UserService = {
+  async upsert(partial: Partial<User> & { email: string }): Promise<User> {
+    const user: User = {
+      id: partial.id ?? `usr-${newId()}`,
+      email: partial.email.toLowerCase(),
+      displayName: partial.displayName,
+      kind: partial.kind ?? 'org',
+      authProvider: partial.authProvider ?? 'local',
+      externalId: partial.externalId,
+      active: partial.active ?? true,
+      createdAt: partial.createdAt ?? nowISO(),
+      lastLoginAt: partial.lastLoginAt,
+    };
+    return postEntity('users', user);
+  },
+};
+
+export const MembershipService = {
+  async add(partial: Omit<Membership, 'id' | 'createdAt'> & { id?: string }): Promise<Membership> {
+    const m: Membership = { id: partial.id ?? `mem-${newId()}`, createdAt: nowISO(), ...partial } as Membership;
+    return postEntity('memberships', m);
+  },
+  async grant(userId: string, role: Role, opts: { eventId?: string | null; teamId?: string } = {}): Promise<Membership> {
+    return this.add({ userId, role, eventId: opts.eventId ?? store().get().eventId, teamId: opts.teamId });
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Registration — ties a captain account to an approved team
+// ---------------------------------------------------------------------------
+
+export const RegistrationService = {
+  /** Ensure a team has a captain account + membership, from its contact email. */
+  async ensureCaptain(teamId: string): Promise<void> {
+    const s = store().get();
+    const team = s.teams.find((t) => t.id === teamId);
+    const email = team?.contact?.email;
+    if (!team || !email) return;
+    const user = await UserService.upsert({ email, displayName: team.contact?.name, kind: 'team' });
+    await MembershipService.grant(user.id, 'teamCaptain', { eventId: s.eventId, teamId });
+    TeamService.update(teamId, { registeredByUserId: user.id, registrationStatus: 'registered' });
+  },
+  /** Mark a team withdrawn (refund handled per the fee schedule's deadline). */
+  withdraw(teamId: string): void {
+    TeamService.update(teamId, { registrationStatus: 'withdrawn', active: false });
+    audit('team.withdraw', teamId);
   },
 };

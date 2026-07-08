@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { OverlayPage } from './routes/OverlayPage';
 import { ControllerPage } from './routes/ControllerPage';
 import { ControlPage } from './routes/ControlPage';
@@ -10,7 +10,13 @@ import { SpectatorPage } from './routes/SpectatorPage';
 import { FieldVoicePage } from './routes/FieldVoicePage';
 import { DevPreviewPage } from './routes/DevPreviewPage';
 import { CompanionPage } from './routes/CompanionPage';
+import { EventsAdminPage } from './routes/admin/EventsAdminPage';
+import { LoginPage } from './routes/LoginPage';
+import { JudgePage } from './routes/JudgePage';
+import { ManageConsole } from './routes/manage/ManageConsole';
 import { PageGate } from './routes/PageGate';
+import { ActiveEventProvider } from './eventData/ActiveEventProvider';
+import { AuthProvider } from './lib/auth';
 import { ThemeController } from './lib/theme';
 
 import './styles/theme.css';
@@ -25,8 +31,10 @@ import './styles/control.css';
 const ROUTES: Array<{ path: string; label: string; group: 'public' | 'protected' }> = [
   { path: '/spectator', label: 'Spectator Board', group: 'public' },
   { path: '/team-portal', label: 'Team Portal', group: 'public' },
+  { path: '/manage', label: 'Competition Management', group: 'protected' },
+  { path: '/judge', label: 'Judge Portal', group: 'protected' },
+  { path: '/input', label: 'Launch Ops', group: 'protected' },
   { path: '/controller', label: 'Graphics Controller', group: 'protected' },
-  { path: '/input', label: 'Event Input', group: 'protected' },
   { path: '/overlay', label: 'OBS Overlay', group: 'protected' },
   { path: '/field-voice', label: 'Field Voice', group: 'protected' },
   { path: '/companion', label: 'Companion Deck', group: 'protected' },
@@ -228,20 +236,29 @@ function Index() {
 createRoot(document.getElementById('root')!).render(
   <BrowserRouter>
     <ThemeController />
-    <Routes>
-      {/* Public: landing, spectator dashboard, and team portal. */}
-      <Route path="/" element={<Index />} />
-      <Route path="/team-portal" element={<TeamPortalPage />} />
-      <Route path="/spectator" element={<SpectatorPage />} />
-      {/* Everything else is behind the access code.
-          /overlay is gated too — the OBS source unlocks via ?gate=<hash>. */}
-      <Route path="/overlay" element={<PageGate><OverlayPage /></PageGate>} />
-      <Route path="/field-voice" element={<PageGate><FieldVoicePage /></PageGate>} />
-      <Route path="/controller" element={<PageGate><ControllerPage /></PageGate>} />
-      <Route path="/control" element={<PageGate><ControlPage /></PageGate>} />
-      <Route path="/input" element={<PageGate><InputPage /></PageGate>} />
-      <Route path="/dev-preview" element={<PageGate><DevPreviewPage /></PageGate>} />
-      <Route path="/companion" element={<PageGate><CompanionPage /></PageGate>} />
-    </Routes>
+    <ActiveEventProvider>
+      <AuthProvider>
+      <Routes>
+        {/* Public: landing, spectator dashboard, and team portal. */}
+        <Route path="/" element={<Index />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/team-portal" element={<TeamPortalPage />} />
+        <Route path="/spectator" element={<SpectatorPage />} />
+        {/* Everything else is behind the access code.
+            /overlay is gated too — the OBS source unlocks via ?gate=<hash>. */}
+        <Route path="/overlay" element={<PageGate><OverlayPage /></PageGate>} />
+        <Route path="/field-voice" element={<PageGate><FieldVoicePage /></PageGate>} />
+        <Route path="/controller" element={<PageGate><ControllerPage /></PageGate>} />
+        <Route path="/control" element={<PageGate><ControlPage /></PageGate>} />
+        <Route path="/input" element={<PageGate><InputPage /></PageGate>} />
+        <Route path="/judge" element={<PageGate><JudgePage /></PageGate>} />
+        <Route path="/manage" element={<PageGate><ManageConsole /></PageGate>} />
+        <Route path="/competition-manager" element={<Navigate to="/manage" replace />} />
+        <Route path="/admin/events" element={<PageGate><EventsAdminPage /></PageGate>} />
+        <Route path="/dev-preview" element={<PageGate><DevPreviewPage /></PageGate>} />
+        <Route path="/companion" element={<PageGate><CompanionPage /></PageGate>} />
+      </Routes>
+      </AuthProvider>
+    </ActiveEventProvider>
   </BrowserRouter>,
 );

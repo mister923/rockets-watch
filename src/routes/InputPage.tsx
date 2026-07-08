@@ -15,6 +15,7 @@ import {
   PadService,
   PortalService,
   QueueService,
+  RegistrationService,
   RocketService,
   TeamService,
 } from '../eventData/services';
@@ -29,6 +30,9 @@ import { getEventStore } from '../eventData/EventStore';
 import { sendTeamApprovalEmail, teamEmails } from '../lib/email';
 import { padsByGroup } from '../eventData/pads';
 import { TeamSelect } from '../components/TeamSelect';
+import { EventSelector } from '../components/EventSelector';
+import { OpsTab } from './input/OpsTab';
+import { Link } from 'react-router-dom';
 import type {
   AssignmentStatus,
   EventState,
@@ -48,15 +52,17 @@ import '../styles/input.css';
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-type Tab = 'teams' | 'rockets' | 'pads' | 'queue' | 'results' | 'submissions' | 'voice' | 'range' | 'audit';
+// Launch Ops (field / control-room) tabs only. Pre-event registration, judging,
+// scoring, rubrics, sessions, awards and fees now live in the light /manage console.
+type Tab = 'teams' | 'rockets' | 'pads' | 'queue' | 'ops' | 'results' | 'voice' | 'range' | 'audit';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'teams', label: 'TEAMS' },
   { id: 'rockets', label: 'ROCKETS' },
   { id: 'pads', label: 'PADS' },
   { id: 'queue', label: 'QUEUE' },
+  { id: 'ops', label: 'OPS' },
   { id: 'results', label: 'RESULTS' },
-  { id: 'submissions', label: 'SUBMISSIONS' },
   { id: 'voice', label: 'VOICE' },
   { id: 'range', label: 'RANGE' },
   { id: 'audit', label: 'AUDIT' },
@@ -181,7 +187,7 @@ type LightboxItem = { src: string; caption?: string };
 const LightboxContext = createContext<(item: LightboxItem) => void>(() => {});
 const useLightbox = () => useContext(LightboxContext);
 
-function LightboxProvider({ children }: { children: ReactNode }) {
+export function LightboxProvider({ children }: { children: ReactNode }) {
   const [item, setItem] = useState<LightboxItem | null>(null);
   const open = useCallback((it: LightboxItem) => setItem(it), []);
   useEffect(() => {
@@ -226,7 +232,7 @@ function MediaThumb(props: { state: EventState; mediaId?: string }) {
 // TEAMS
 // ---------------------------------------------------------------------------
 
-function TeamsTab({ state }: { state: EventState }) {
+export function TeamsTab({ state }: { state: EventState }) {
   const divs = divisions(state);
   return (
     <div className="in-stack">
@@ -848,7 +854,7 @@ function FlightRow({ state, flight }: { state: EventState; flight: Flight }) {
 // SUBMISSIONS
 // ---------------------------------------------------------------------------
 
-function SubmissionsTab({ state }: { state: EventState }) {
+export function SubmissionsTab({ state }: { state: EventState }) {
   const pending = pendingSubmissions(state);
   const openLightbox = useLightbox();
   return (
@@ -942,6 +948,7 @@ function SubmissionsTab({ state }: { state: EventState }) {
                 onClick={() => {
                   const r = PortalService.approve(sub.id);
                   if (!r) return;
+                  void RegistrationService.ensureCaptain(r.teamId);
                   const team = getEventStore().get().teams.find((t) => t.id === r.teamId);
                   const recipients = team ? teamEmails(team) : [];
                   const code = team?.validationCode ?? '(none)';
@@ -1278,7 +1285,15 @@ function VoiceTab() {
 
 export function InputPage() {
   const state = useEventState();
-  const [tab, setTab] = useState<Tab>('teams');
+  const [tab, setTab] = useState<Tab>(() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get('tab');
+      if (q && TABS.some((t) => t.id === q)) return q as Tab;
+    } catch {
+      /* default */
+    }
+    return 'teams';
+  });
   const pending = useMemo(() => pendingSubmissions(state), [state]);
 
   return (
@@ -1286,16 +1301,17 @@ export function InputPage() {
     <div className="input-page">
       <header className="input-header">
         <div className="input-title">
-          <h1>EVENT STATE — INPUT</h1>
+          <h1>LAUNCH OPS</h1>
           <span className="input-event">{state.meta.name || 'Untitled event'}{state.meta.edition ? ` · ${state.meta.edition}` : ''}</span>
         </div>
         <div className="input-head-right">
+          <EventSelector />
           {pending > 0 && (
-            <button className="in-pill warn clickable" onClick={() => setTab('submissions')}>
+            <Link className="in-pill warn clickable" to="/manage?section=submissions">
               {pending} PENDING SUBMISSION{pending === 1 ? '' : 'S'}
-            </button>
+            </Link>
           )}
-          <span className="in-muted">Source of truth — the controller &amp; overlay read from this.</span>
+          <Link className="in-muted" to="/manage" style={{ textDecoration: 'underline' }}>Competition Management →</Link>
         </div>
       </header>
 
@@ -1307,7 +1323,6 @@ export function InputPage() {
             onClick={() => setTab(t.id)}
           >
             {t.label}
-            {t.id === 'submissions' && pending > 0 && <span className="tab-badge">{pending}</span>}
           </button>
         ))}
       </nav>
@@ -1318,7 +1333,7 @@ export function InputPage() {
         {tab === 'pads' && <PadsTab state={state} />}
         {tab === 'queue' && <QueueTab state={state} />}
         {tab === 'results' && <ResultsTab state={state} />}
-        {tab === 'submissions' && <SubmissionsTab state={state} />}
+        {tab === 'ops' && <OpsTab state={state} />}
         {tab === 'voice' && <VoiceTab />}
         {tab === 'range' && <RangeTab state={state} />}
         {tab === 'audit' && <AuditTab state={state} />}

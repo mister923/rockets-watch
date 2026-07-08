@@ -19,8 +19,10 @@ import { getCueBus } from '../cue/CueBus';
  */
 
 // Bump when the seed roster changes so a fresh seed isn't shadowed by an older
-// persisted snapshot. v5 = ROCKETS.watch rebrand (event name/meta) + grouped pads.
-const STORAGE_KEY = 'rocket-event-state-v5';
+// persisted snapshot. v6 = multi-event (per-event storage key + eventId scoping).
+const STORAGE_PREFIX = 'rocket-event-state-v6';
+const ACTIVE_EVENT_KEY = 'rocket-active-event';
+export const DEFAULT_EVENT_ID = 'irec-2026';
 
 export type StoreListener = (state: EventState) => void;
 
@@ -28,9 +30,24 @@ function uid(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function loadPersisted(): EventState | null {
+/** Active event: ?event= (headless/deep-links) → localStorage → default. */
+export function resolveActiveEventId(): string {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const q = new URLSearchParams(window.location.search).get('event');
+    if (q) return q;
+    const saved = localStorage.getItem(ACTIVE_EVENT_KEY);
+    if (saved) return saved;
+  } catch {
+    /* no window/storage — fall through to default */
+  }
+  return DEFAULT_EVENT_ID;
+}
+
+const storageKeyFor = (eventId: string): string => `${STORAGE_PREFIX}:${eventId}`;
+
+function loadPersisted(eventId: string): EventState | null {
+  try {
+    const raw = localStorage.getItem(storageKeyFor(eventId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as EventState;
     if (parsed && typeof parsed === 'object' && Array.isArray(parsed.teams)) return parsed;
@@ -50,20 +67,45 @@ function apiBase(): string {
   }
 }
 
+function emptyEventState(eventId: string): EventState {
+  const now = new Date().toISOString();
+  return {
+    eventId,
+    version: 1,
+    meta: { name: eventId },
+    range: { status: 'range_open', updatedAt: now },
+    teams: [],
+    rockets: [],
+    pads: [],
+    assignments: [],
+    flights: [],
+    media: [],
+    submissions: [],
+    audit: [],
+    lowerThirds: { people: [], onAir: false, updatedAt: now },
+  };
+}
+
 class EventStore {
   private state: EventState;
   private listeners = new Set<StoreListener>();
   private readonly clientId = uid();
+  private readonly eventId: string;
   private bus = getCueBus();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private serverTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor() {
-    this.state = loadPersisted() ?? makeSampleEventState();
+  constructor(eventId: string = resolveActiveEventId()) {
+    this.eventId = eventId;
+    const seed = loadPersisted(eventId) ?? (eventId === DEFAULT_EVENT_ID ? makeSampleEventState() : emptyEventState(eventId));
+    this.state = { ...seed, eventId };
 
     this.bus.subscribe((msg) => {
       if (msg.type === 'EVENT_STATE_SYNC') {
         if (msg.payload.origin === this.clientId) return;
+        // Load-bearing guard: never accept another event's state off the shared
+        // bus — per-event version counters aren't comparable across events.
+        if (msg.payload.eventId !== this.eventId) return;
         const incoming = msg.payload.state;
         if (incoming.version >= this.state.version) {
           this.state = incoming;
@@ -72,13 +114,14 @@ class EventStore {
         }
       } else if (msg.type === 'EVENT_STATE_REQUEST') {
         if (msg.payload.origin === this.clientId) return;
+        if (msg.payload.eventId !== this.eventId) return;
         // a peer just joined — share what we have so they converge
         this.broadcast();
       }
     });
 
     // ask the network for anything fresher than our persisted snapshot
-    this.bus.send({ type: 'EVENT_STATE_REQUEST', payload: { origin: this.clientId } });
+    this.bus.send({ type: 'EVENT_STATE_REQUEST', payload: { origin: this.clientId, eventId: this.eventId } });
     // ...then publish our own snapshot so late joiners (a fresh overlay, the
     // relay's /api/state cache, the Companion module) converge even if no peer
     // is around to answer the request.
@@ -89,16 +132,20 @@ class EventStore {
     void this.hydrate();
   }
 
+  private stateUrl(): string {
+    return `${apiBase()}/api/db/state?event=${encodeURIComponent(this.eventId)}`;
+  }
+
   /** Pull the durable snapshot from the relay DB; seed it if empty. */
   private async hydrate(): Promise<void> {
     try {
-      const res = await fetch(`${apiBase()}/api/db/state`);
+      const res = await fetch(this.stateUrl());
       if (!res.ok) return;
       const data = (await res.json()) as EventState & { empty?: boolean };
       if (data && !data.empty && typeof data.version === 'number') {
         // The durable DB is the system of record. A higher localStorage version
         // can be stale if another browser has since accepted portal data.
-        this.state = data;
+        this.state = { ...data, eventId: this.eventId };
         this.persist();
         this.emit();
       } else {
@@ -114,7 +161,7 @@ class EventStore {
     if (this.serverTimer) clearTimeout(this.serverTimer);
     this.serverTimer = setTimeout(() => {
       try {
-        void fetch(`${apiBase()}/api/db/state`, {
+        void fetch(this.stateUrl(), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(this.state),
@@ -174,7 +221,7 @@ class EventStore {
   private broadcast(): void {
     this.bus.send({
       type: 'EVENT_STATE_SYNC',
-      payload: { state: this.state, origin: this.clientId },
+      payload: { state: this.state, origin: this.clientId, eventId: this.eventId },
     });
   }
 
@@ -183,7 +230,7 @@ class EventStore {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+        localStorage.setItem(storageKeyFor(this.eventId), JSON.stringify(this.state));
       } catch {
         /* quota / private mode — in-memory state still works for the session */
       }
@@ -191,11 +238,15 @@ class EventStore {
   }
 }
 
-let shared: EventStore | null = null;
+const stores = new Map<string, EventStore>();
 
-export function getEventStore(): EventStore {
-  if (!shared) shared = new EventStore();
-  return shared;
+export function getEventStore(eventId: string = resolveActiveEventId()): EventStore {
+  let s = stores.get(eventId);
+  if (!s) {
+    s = new EventStore(eventId);
+    stores.set(eventId, s);
+  }
+  return s;
 }
 
 export const nowISO = (): string => new Date().toISOString();

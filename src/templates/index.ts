@@ -4,6 +4,7 @@
  * dev-preview all import this once. Add a new template's import here and it
  * appears everywhere automatically. See docs/ADD_A_TEMPLATE.md.
  */
+import './awardCard/AwardCardTemplate';
 import './rocketIntro/RocketIntroTemplate';
 import './launchLineup/LaunchLineupTemplate';
 import './lowerThirdTeam/LowerThirdTeamTemplate';

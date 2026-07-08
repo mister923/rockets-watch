@@ -851,3 +851,9 @@ a.in-doc-tile:hover {
 .in-voicelog__row:hover { background: var(--bg-row-alt); }
 .in-clip { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .in-audio { height: 30px; max-width: 200px; }
+
+/* Multi-event selector in the operator header. */
+.event-selector { display: inline-flex; align-items: center; gap: 0.5rem; }
+.event-selector .in-field.compact { flex-direction: row; align-items: center; gap: 0.4rem; margin: 0; }
+.event-selector .in-field.compact select { min-width: 9rem; }
+.event-selector-manage { text-decoration: underline; white-space: nowrap; }

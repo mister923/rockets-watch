@@ -154,6 +154,11 @@ export interface CueBinding {
   assignmentId?: string;
   division?: string;
   metric?: 'actual' | 'expected' | 'score';
+  /** Expansion dimensions (scoring/awards/sessions/checkpoints). */
+  categoryId?: string;
+  awardId?: string;
+  checkpointId?: string;
+  sessionId?: string;
   overrides?: Record<string, unknown>;
 }
 
@@ -209,8 +214,8 @@ export interface CatalogEntry {
 /** Event-state synchronisation (input ⇄ controller) + catalog announce.
  *  The overlay ignores these; the relay sniffs them to serve /api/state etc. */
 export type StateSyncMessage =
-  | { type: 'EVENT_STATE_SYNC'; payload: { state: EventState; origin: string } }
-  | { type: 'EVENT_STATE_REQUEST'; payload: { origin: string } }
+  | { type: 'EVENT_STATE_SYNC'; payload: { state: EventState; origin: string; eventId: string } }
+  | { type: 'EVENT_STATE_REQUEST'; payload: { origin: string; eventId: string } }
   | { type: 'CATALOG_ANNOUNCE'; payload: { catalog: CatalogEntry[] } };
 
 /** Overlay → control telemetry. */

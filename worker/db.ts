@@ -3,22 +3,54 @@ import type { Env } from './types';
 
 /**
  * D1 implementation of the event database — the Cloudflare counterpart of
- * server/db.mjs. Same per-entity tables (id + promoted columns + JSON `doc`)
- * and the same /api/db/* REST contract, so the client is unchanged. Async (D1).
+ * server/db.mjs. Same per-entity tables (id + promoted columns + JSON `doc`),
+ * the same MULTI-EVENT model (every scoped row carries an eventId; the `events`
+ * registry row holds that event's meta/range/lowerThirds/version), and the same
+ * /api/db/* REST contract, so the client is unchanged. Async (D1).
+ *
+ * Keep this in lockstep with server/db.mjs — any drift is a dev/prod divergence
+ * on the most destructive path (the event-scoped replace-all in persistState).
  */
 
+export const DEFAULT_EVENT_ID = 'irec-2026';
+
 const TABLES: Record<string, { cols: string[]; bools: string[] }> = {
-  teams: { cols: ['teamNumber', 'teamName', 'universityName', 'division', 'country'], bools: ['approvedForBroadcast', 'active'] },
-  rockets: { cols: ['teamId', 'rocketName', 'expectedAltitudeFt'], bools: ['approvedForBroadcast'] },
-  pads: { cols: ['label', 'status', 'currentTeamId'], bools: [] },
-  assignments: { cols: ['teamId', 'padId', 'status', 'queuePosition'], bools: [] },
-  flights: { cols: ['teamId', 'status', 'officialAltitudeFt', 'actualAltitudeFt'], bools: [] },
-  media: { cols: ['ownerType', 'ownerId', 'type'], bools: ['approvedForBroadcast'] },
-  submissions: { cols: ['status', 'targetTeamId'], bools: [] },
-  audit: { cols: ['at', 'actor', 'action'], bools: [] },
+  events: { cols: ['slug', 'status'], bools: [] },
+  teams: { cols: ['eventId', 'teamNumber', 'teamName', 'universityName', 'division', 'country'], bools: ['approvedForBroadcast', 'active'] },
+  rockets: { cols: ['eventId', 'teamId', 'rocketName', 'expectedAltitudeFt'], bools: ['approvedForBroadcast'] },
+  pads: { cols: ['eventId', 'label', 'status', 'currentTeamId'], bools: [] },
+  assignments: { cols: ['eventId', 'teamId', 'padId', 'status', 'queuePosition'], bools: [] },
+  flights: { cols: ['eventId', 'teamId', 'status', 'officialAltitudeFt', 'actualAltitudeFt'], bools: [] },
+  media: { cols: ['eventId', 'ownerType', 'ownerId', 'type'], bools: ['approvedForBroadcast'] },
+  submissions: { cols: ['eventId', 'status', 'targetTeamId'], bools: [] },
+  audit: { cols: ['eventId', 'at', 'actor', 'action'], bools: [] },
+  fees: { cols: ['eventId', 'key'], bools: [] },
+  payments: { cols: ['eventId', 'teamId', 'feeKey', 'status'], bools: [] },
+  checkpoints: { cols: ['eventId', 'key'], bools: [] },
+  checkpointSubmissions: { cols: ['eventId', 'checkpointId', 'teamId', 'status'], bools: [] },
+  rubrics: { cols: ['eventId', 'schemeId', 'component'], bools: [] },
+  scoreSheets: { cols: ['eventId', 'teamId', 'judgeId', 'component', 'status'], bools: [] },
+  judgeAssignments: { cols: ['eventId', 'judgeId', 'teamId', 'component', 'status'], bools: [] },
+  ledgerEntries: { cols: ['eventId', 'teamId', 'kind'], bools: [] },
+  teamScores: { cols: ['eventId', 'teamId', 'category'], bools: [] },
+  sessions: { cols: ['eventId', 'kind'], bools: [] },
+  sessionSlots: { cols: ['eventId', 'sessionId', 'teamId'], bools: [] },
+  awards: { cols: ['eventId', 'kind', 'categoryId'], bools: [] },
+  opsPipelines: { cols: ['eventId'], bools: [] },
+  users: { cols: ['email', 'kind'], bools: ['active'] },
+  memberships: { cols: ['userId', 'eventId', 'teamId', 'role'], bools: [] },
 };
-const ENTITY_NAMES = Object.keys(TABLES);
+const SCOPED = [
+  'teams', 'rockets', 'pads', 'assignments', 'flights', 'media', 'submissions', 'audit',
+  'fees', 'payments', 'checkpoints', 'checkpointSubmissions',
+  'rubrics', 'scoreSheets', 'judgeAssignments', 'ledgerEntries', 'teamScores',
+  'sessions', 'sessionSlots', 'awards', 'opsPipelines',
+];
+const PRESERVE = ['submissions', 'audit', 'checkpointSubmissions', 'scoreSheets', 'judgeAssignments', 'ledgerEntries', 'payments'];
 type Row = Record<string, unknown>;
+
+const defaultRange = () => ({ status: 'range_open', updatedAt: new Date().toISOString() });
+const defaultLowerThirds = () => ({ people: [], onAir: false, updatedAt: new Date().toISOString() });
 
 function insertStmt(env: Env, name: string, obj: Row) {
   const { cols, bools } = TABLES[name];
@@ -33,9 +65,18 @@ function insertStmt(env: Env, name: string, obj: Row) {
   return env.DB.prepare(sql).bind(...values);
 }
 
-async function docs(env: Env, name: string): Promise<Row[]> {
-  const r = await env.DB.prepare(`SELECT doc FROM ${name}`).all<{ doc: string }>();
+async function docs(env: Env, name: string, eventId?: string): Promise<Row[]> {
+  const scoped = eventId != null && SCOPED.includes(name);
+  const stmt = scoped
+    ? env.DB.prepare(`SELECT doc FROM ${name} WHERE eventId=?`).bind(eventId)
+    : env.DB.prepare(`SELECT doc FROM ${name}`);
+  const r = await stmt.all<{ doc: string }>();
   return (r.results ?? []).map((x) => JSON.parse(x.doc) as Row);
+}
+
+async function eventRow(env: Env, id: string): Promise<Row | null> {
+  const r = await env.DB.prepare('SELECT doc FROM events WHERE id=?').bind(id).first<{ doc: string }>();
+  return r ? (JSON.parse(r.doc) as Row) : null;
 }
 
 function mergeRowsById(incoming: Row[] = [], existing: Row[] = []): Row[] {
@@ -49,49 +90,91 @@ async function kvGet<T>(env: Env, key: string, fallback: T): Promise<T> {
   return r ? (JSON.parse(r.value) as T) : fallback;
 }
 
-export async function loadState(env: Env): Promise<Record<string, unknown> | null> {
-  const teamCount = await env.DB.prepare('SELECT COUNT(*) AS n FROM teams').first<{ n: number }>();
-  const hasMeta = await env.DB.prepare('SELECT 1 FROM kv WHERE key=?').bind('meta').first();
-  if ((teamCount?.n ?? 0) === 0 && !hasMeta) return null;
-  const [teams, rockets, pads, assignments, flights, media, submissions, audit] = await Promise.all(
-    ENTITY_NAMES.map((n) => docs(env, n)),
-  );
-  return {
-    version: await kvGet(env, 'version', 1),
-    meta: await kvGet(env, 'meta', {}),
-    range: await kvGet(env, 'range', { status: 'range_open', updatedAt: new Date().toISOString() }),
-    lowerThirds: await kvGet(env, 'lowerThirds', { people: [], onAir: false, updatedAt: new Date().toISOString() }),
-    teams,
-    rockets,
-    pads,
-    assignments,
-    flights,
-    media,
-    submissions,
-    audit,
-  };
+async function resolveEventId(env: Env, explicit?: string | null): Promise<string> {
+  if (explicit) return explicit;
+  return kvGet(env, 'activeEventId', DEFAULT_EVENT_ID);
 }
 
-export async function persistState(env: Env, state: Record<string, unknown>): Promise<void> {
-  const preserved: Record<string, Row[]> = {
-    submissions: await docs(env, 'submissions'),
-    audit: await docs(env, 'audit'),
+export async function loadState(env: Env, eventId?: string): Promise<Record<string, unknown> | null> {
+  const id = await resolveEventId(env, eventId);
+  const evt = await eventRow(env, id);
+  const teamCount = await env.DB.prepare('SELECT COUNT(*) AS n FROM teams WHERE eventId=?').bind(id).first<{ n: number }>();
+  if (!evt && (teamCount?.n ?? 0) === 0) return null;
+  const arrays = await Promise.all(SCOPED.map((n) => docs(env, n, id)));
+  const state: Record<string, unknown> = {
+    eventId: id,
+    version: (evt?.version as number) ?? 1,
+    meta: evt
+      ? { name: evt.name, edition: evt.edition, location: evt.location, eventRecordFt: evt.eventRecordFt, eventRecordHolder: evt.eventRecordHolder }
+      : {},
+    range: evt?.range ?? defaultRange(),
+    lowerThirds: evt?.lowerThirds ?? defaultLowerThirds(),
   };
-  const stmts: D1PreparedStatement[] = [
-    env.DB.prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').bind('version', JSON.stringify(state.version ?? 1)),
-    env.DB.prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').bind('meta', JSON.stringify(state.meta ?? {})),
-    env.DB.prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').bind('range', JSON.stringify(state.range ?? {})),
-    env.DB.prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').bind('lowerThirds', JSON.stringify(state.lowerThirds ?? { people: [], onAir: false })),
-  ];
-  for (const name of ENTITY_NAMES) {
-    stmts.push(env.DB.prepare(`DELETE FROM ${name}`));
-    const items =
-      name === 'submissions' || name === 'audit'
-        ? mergeRowsById((state[name] as Row[]) ?? [], preserved[name] ?? [])
-        : ((state[name] as Row[]) ?? []);
-    for (const item of items) stmts.push(insertStmt(env, name, item));
+  SCOPED.forEach((n, i) => {
+    state[n] = arrays[i];
+  });
+  return state;
+}
+
+export async function persistState(env: Env, eventId: string | undefined, state: Record<string, unknown>): Promise<void> {
+  const id = await resolveEventId(env, eventId ?? (state.eventId as string | undefined));
+  const cur = (await eventRow(env, id)) ?? { id, slug: id, status: 'live', createdAt: new Date().toISOString() };
+  const m = (state.meta ?? {}) as Row;
+  const nextEvent: Row = {
+    ...cur,
+    id,
+    name: m.name ?? cur.name ?? 'Untitled Event',
+    edition: m.edition ?? cur.edition,
+    location: m.location ?? cur.location,
+    eventRecordFt: m.eventRecordFt ?? cur.eventRecordFt,
+    eventRecordHolder: m.eventRecordHolder ?? cur.eventRecordHolder,
+    range: state.range ?? cur.range ?? defaultRange(),
+    lowerThirds: state.lowerThirds ?? cur.lowerThirds ?? defaultLowerThirds(),
+    version: state.version ?? cur.version ?? 1,
+    updatedAt: new Date().toISOString(),
+  };
+
+  const preserved: Record<string, Row[]> = {};
+  for (const n of PRESERVE) preserved[n] = await docs(env, n, id);
+
+  const stmts: D1PreparedStatement[] = [insertStmt(env, 'events', nextEvent)];
+  for (const name of SCOPED) {
+    stmts.push(env.DB.prepare(`DELETE FROM ${name} WHERE eventId=?`).bind(id));
+    const items = PRESERVE.includes(name)
+      ? mergeRowsById((state[name] as Row[]) ?? [], preserved[name] ?? [])
+      : ((state[name] as Row[]) ?? []);
+    for (const item of items) stmts.push(insertStmt(env, name, { ...item, eventId: id }));
   }
   await env.DB.batch(stmts);
+}
+
+// ---- accounts (used by the auth seam) --------------------------------------
+
+export async function getUserByEmail(env: Env, email: string): Promise<Row | null> {
+  const r = await env.DB.prepare('SELECT doc FROM users WHERE email=?').bind(String(email).toLowerCase()).first<{ doc: string }>();
+  return r ? (JSON.parse(r.doc) as Row) : null;
+}
+export async function upsertUser(env: Env, user: Row): Promise<Row> {
+  if (!user.id) user.id = `usr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  user.email = String(user.email).toLowerCase();
+  await insertStmt(env, 'users', user).run();
+  return user;
+}
+export async function listMembershipsForUser(env: Env, userId: string): Promise<Row[]> {
+  const r = await env.DB.prepare('SELECT doc FROM memberships WHERE userId=?').bind(userId).all<{ doc: string }>();
+  return (r.results ?? []).map((x) => JSON.parse(x.doc) as Row);
+}
+
+/** Mark a team's fee payment as paid (called from the Stripe webhook). */
+export async function recordPaymentPaid(env: Env, args: { eventId: string; teamId: string; feeKey: string; amount: number; providerRef?: string }): Promise<void> {
+  const existing = await env.DB.prepare('SELECT doc FROM payments WHERE eventId=? AND teamId=? AND feeKey=?')
+    .bind(args.eventId, args.teamId, args.feeKey)
+    .first<{ doc: string }>();
+  const now = new Date().toISOString();
+  const row: Row = existing
+    ? { ...(JSON.parse(existing.doc) as Row), status: 'paid', paidAt: now, provider: 'stripe', providerRef: args.providerRef, updatedAt: now }
+    : { id: `pay-${Date.now().toString(36)}`, eventId: args.eventId, teamId: args.teamId, feeKey: args.feeKey, amount: args.amount, status: 'paid', paidAt: now, provider: 'stripe', providerRef: args.providerRef, createdAt: now, updatedAt: now };
+  await insertStmt(env, 'payments', row).run();
 }
 
 // ---- generic per-entity REST -----------------------------------------------
@@ -102,34 +185,39 @@ async function getEntity(env: Env, name: string, id: string): Promise<Row | null
 }
 
 function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+  });
 }
 
 export async function handleDbHttp(req: Request, env: Env, url: URL): Promise<Response> {
   const rest = url.pathname.slice('/api/db/'.length);
   const [entity, id] = rest.split('/');
+  const eventId = await resolveEventId(env, url.searchParams.get('event'));
 
   if (entity === 'state') {
-    if (req.method === 'GET') return json((await loadState(env)) ?? { empty: true });
+    if (req.method === 'GET') return json((await loadState(env, eventId)) ?? { empty: true });
     if (req.method === 'PUT') {
-      await persistState(env, await req.json());
+      await persistState(env, eventId, (await req.json()) as Record<string, unknown>);
       return json({ ok: true });
     }
     return json({ ok: false, error: 'method' }, 405);
   }
 
-  if (!ENTITY_NAMES.includes(entity)) return json({ ok: false, error: 'unknown entity' }, 404);
+  if (!Object.keys(TABLES).includes(entity)) return json({ ok: false, error: 'unknown entity' }, 404);
 
   if (req.method === 'GET') {
     if (id) {
       const row = await getEntity(env, entity, id);
       return json(row ?? { error: 'not found' }, row ? 200 : 404);
     }
-    return json(await docs(env, entity));
+    return json(await docs(env, entity, entity === 'events' ? undefined : eventId));
   }
   if (req.method === 'POST') {
     const obj = (await req.json()) as Row;
     if (!obj.id) obj.id = `${entity.slice(0, 3)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    if (SCOPED.includes(entity) && obj.eventId == null) obj.eventId = eventId;
     await insertStmt(env, entity, obj).run();
     return json({ ok: true, row: obj });
   }

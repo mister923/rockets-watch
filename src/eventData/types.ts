@@ -11,8 +11,15 @@
  */
 
 import type { OrkExtract } from '../ork/orkTypes';
+import type { LedgerKind, Rubric, ScoringComponentKey, ScoringResult } from '../scoring/types';
+import type { Checkpoint, CheckpointSubmission } from './checkpointTypes';
+import type { OpsPipeline } from './opsTypes';
 
 export type ISODate = string;
+
+export type { Rubric, ScoringComponentKey } from '../scoring/types';
+export type { Checkpoint, CheckpointSubmission, FieldDef } from './checkpointTypes';
+export type { OpsPipeline, OpsStep } from './opsTypes';
 
 // ---------------------------------------------------------------------------
 // Teams + rockets
@@ -48,6 +55,18 @@ export interface Team {
   sharedDriveUrl?: string;
   /** Two-word self-service code assigned on approval (e.g. "carrot-clock"). */
   validationCode?: string;
+  /** Registration lifecycle (Phase 3). */
+  registrationStatus?: 'pending' | 'registered' | 'withdrawn';
+  registeredByUserId?: string;
+  /** Institution grouping for the two-teams-per-school eligibility rule. */
+  institutionId?: string;
+  /** Category locks once the Technical Report is submitted (§2.0). */
+  categoryLocked?: boolean;
+  /** Team Video Challenge / Live Rocket Video Challenge submissions. */
+  videoSubmissionUrl?: string;
+  liveVideoUrl?: string;
+  /** Media-obligation compliance checkboxes (§2.7). */
+  mediaObligations?: Record<string, boolean>;
   active: boolean;
   approvedForBroadcast: boolean;
   createdAt: ISODate;
@@ -58,6 +77,9 @@ export interface TeamMember {
   name: string;
   role?: string;
   email?: string;
+  /** Linked account (set when the invited teammate first logs in). */
+  userId?: string;
+  inviteStatus?: 'invited' | 'accepted';
 }
 
 export interface Rocket {
@@ -159,6 +181,11 @@ export interface LaunchAssignment {
   status: AssignmentStatus;
   queuePosition?: number;
   scheduledTime?: string;
+  /** Launch-ops pipeline position (Phase 8) — the current step and its stamps. */
+  opsStepKey?: string;
+  opsStamps?: Record<string, ISODate>;
+  opsHolds?: { role: string; note: string; at: ISODate }[];
+  eventId?: string;
   updatedAt: ISODate;
 }
 
@@ -195,6 +222,8 @@ export interface Flight {
   officialAltitudeFt?: number;
   resultNotes?: string;
   recoveryStatus?: RecoveryStatus;
+  /** Absolute post-flight recovery deadline (launchTime + 45 min) — Phase 8. */
+  recoveryDeadline?: ISODate;
   score?: string;
   scoreValue?: number;
   videoReplayUrl?: string;
@@ -336,6 +365,294 @@ export interface EventMeta {
   eventRecordHolder?: string;
 }
 
+export type EventStatus = 'draft' | 'registration_open' | 'live' | 'archived';
+
+/**
+ * A competition event — the registry record for multi-event support. Its durable
+ * row also holds this event's operational singletons (range, lowerThirds,
+ * version) so there is exactly one source of truth per event; the app projects
+ * `EventMeta` out of the name/edition/location/record fields.
+ */
+export interface Event {
+  id: string; // e.g. 'irec-2026'
+  slug: string; // URL key
+  name: string;
+  edition?: string;
+  location?: string;
+  eventRecordFt?: number;
+  eventRecordHolder?: string;
+  status: EventStatus;
+  startDate?: ISODate;
+  endDate?: ISODate;
+  /** Per-event operational singletons (persisted on this row). */
+  range?: RangeState;
+  lowerThirds?: LowerThirdsState;
+  version?: number;
+  /** Free-form per-event configuration (pad layout ref, division list, etc.). */
+  config?: Record<string, unknown>;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+// ---------------------------------------------------------------------------
+// Accounts & roles (multi-user). Global (not event-scoped) tables; a user holds
+// per-event Memberships. The `authProvider`/`externalId` fields are the seam
+// that lets Clerk drop in later without touching the data model.
+// ---------------------------------------------------------------------------
+
+export type OrgRole =
+  | 'superAdmin'
+  | 'eventAdmin'
+  | 'registration'
+  | 'judge'
+  | 'safetyReviewer'
+  | 'launchOps'
+  | 'padManager'
+  | 'queueManager'
+  | 'livestream'
+  | 'viewer';
+
+export type TeamRole = 'teamCaptain' | 'teamMember';
+
+export type Role = OrgRole | TeamRole;
+
+export interface User {
+  id: string;
+  email: string;
+  displayName?: string;
+  kind: 'org' | 'team';
+  authProvider: 'local' | 'clerk';
+  /** Clerk (or other IdP) user id — set when authProvider !== 'local'. */
+  externalId?: string;
+  active: boolean;
+  createdAt: ISODate;
+  lastLoginAt?: ISODate;
+}
+
+export interface Membership {
+  id: string;
+  userId: string;
+  role: Role;
+  /** null/undefined = platform-global (superAdmin); otherwise scoped to an event. */
+  eventId?: string | null;
+  /** Set for team-scoped roles (teamCaptain/teamMember). */
+  teamId?: string;
+  /** Scopes a padManager to a pad bank (drives the derived VoiceRole). */
+  padGroup?: PadGroup;
+  createdAt: ISODate;
+}
+
+// ---------------------------------------------------------------------------
+// Fees & payments (Phase 3)
+// ---------------------------------------------------------------------------
+
+export type FeeKey = 'application' | 'project' | 'rocketeer' | (string & {});
+
+export interface Fee {
+  id: string;
+  eventId: string;
+  key: FeeKey;
+  label: string;
+  /** Amount in whole currency units (e.g. dollars). */
+  amount: number;
+  currency: string;
+  dueDate?: ISODate;
+  refundable: boolean;
+  refundDeadline?: ISODate;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export type PaymentStatus = 'unpaid' | 'paid' | 'refunded' | 'waived';
+
+export interface Payment {
+  id: string;
+  eventId: string;
+  teamId: string;
+  feeKey: FeeKey;
+  feeId?: string;
+  amount: number;
+  status: PaymentStatus;
+  method?: string;
+  paidAt?: ISODate;
+  refundedAt?: ISODate;
+  /** Payment provider used ('manual' | 'stripe'). */
+  provider?: string;
+  providerRef?: string;
+  notes?: string;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+// ---------------------------------------------------------------------------
+// Scoring & judging entities (Phase 5). The MATH lives in src/scoring; these
+// are the persisted rows the judge/manager UIs read and write.
+// ---------------------------------------------------------------------------
+
+export interface ScoreLine {
+  criterionId: string;
+  bandId?: string;
+  points: number;
+  pass?: boolean;
+  notes?: string;
+}
+
+export type ScoreSheetStatus = 'draft' | 'submitted';
+
+export interface ScoreSheet {
+  id: string;
+  eventId: string;
+  rubricId: string;
+  schemeId: string;
+  component: ScoringComponentKey;
+  teamId: string;
+  judgeId: string;
+  status: ScoreSheetStatus;
+  lines: ScoreLine[];
+  /** @deprecated superseded by `feedback` — kept for back-compat. */
+  overallNotes?: string;
+  /** Constructive feedback shown to the team when scores are published. */
+  feedback?: string;
+  /** Internal ESRA/judging notes — never shown to the team. */
+  privateNotes?: string;
+  submittedAt?: ISODate;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export type JudgeAssignmentStatus = 'assigned' | 'in_progress' | 'submitted';
+
+export interface JudgeAssignment {
+  id: string;
+  eventId: string;
+  judgeId: string;
+  teamId: string;
+  component: ScoringComponentKey;
+  status: JudgeAssignmentStatus;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export type PayloadCategory = 'mass' | 'independentFunction' | 'locationInterface' | 'restrictedMaterials' | 'formFactor';
+
+export interface LedgerEntry {
+  id: string;
+  eventId: string;
+  teamId: string;
+  kind: LedgerKind;
+  points: number;
+  code?: string;
+  payloadCategory?: PayloadCategory;
+  label: string;
+  notes?: string;
+  recordedBy: string;
+  createdAt: ISODate;
+}
+
+export interface ProgressSubmission {
+  key: 'entry' | 'pr1' | 'pr2' | 'pr3';
+  correctness: boolean;
+  completeness: boolean;
+  timeliness: boolean;
+  namingCorrect: boolean;
+  notes?: string;
+}
+
+export interface ScoreInquiry {
+  status: 'none' | 'open' | 'resolved';
+  openedAt?: ISODate;
+  windowClosesAt?: ISODate;
+  teamMessage?: string;
+  resolution?: string;
+  resolvedBy?: string;
+  resolvedAt?: ISODate;
+}
+
+/** Per-team scoring rollup + team-level inputs + cached engine result. */
+export interface TeamScore {
+  id: string;
+  eventId: string;
+  teamId: string;
+  schemeId: string;
+  category: string;
+  progress: ProgressSubmission[];
+  apogeeTargetFt?: number;
+  /** Barrowman — team-declared pre-launch. */
+  declaredApogeeFt?: number;
+  declaredApogeeLocked?: boolean;
+  declaredApogeeAt?: ISODate;
+  dtegCompliant?: boolean;
+  payloadCubeExempt?: boolean;
+  computed?: ScoringResult;
+  computedAt?: ISODate;
+  published?: boolean;
+  publishedAt?: ISODate;
+  inquiry?: ScoreInquiry;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+// ---------------------------------------------------------------------------
+// Poster / Podium sessions + awards (Phase 7)
+// ---------------------------------------------------------------------------
+
+export type SessionKind = 'poster' | 'podium';
+
+export interface Session {
+  id: string;
+  eventId: string;
+  kind: SessionKind;
+  name: string;
+  date?: ISODate;
+  rubricId?: string;
+  /** Podium selects a subset of teams (≥24 for IREC). */
+  selectedTeamIds?: string[];
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface SessionSlot {
+  id: string;
+  eventId: string;
+  sessionId: string;
+  teamId: string;
+  time?: string;
+  table?: string;
+  room?: string;
+  presenter?: string;
+  status?: 'scheduled' | 'done' | 'no_show';
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export type AwardKind =
+  | 'categoryPlace'
+  | 'overallWinner'
+  | 'furfaro'
+  | 'moore'
+  | 'hoult'
+  | 'barrowman'
+  | 'sportsmanship'
+  | 'teamSpirit'
+  | 'videoChallenge'
+  | 'liveVideoChallenge';
+
+export interface Award {
+  id: string;
+  eventId: string;
+  kind: AwardKind;
+  name: string;
+  categoryId?: string;
+  place?: number;
+  winnerTeamId?: string;
+  runnerUpTeamIds?: string[];
+  order: number;
+  status: 'draft' | 'final';
+  notes?: string;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
 export type RangeStatus =
   | 'range_open'
   | 'range_hold'
@@ -382,8 +699,10 @@ export interface LowerThirdsState {
   updatedAt: ISODate;
 }
 
-/** The complete serialisable competition state. */
+/** The complete serialisable competition state (for one active event). */
 export interface EventState {
+  /** Which event this state belongs to (scopes every entity + the sync bus). */
+  eventId: string;
   version: number;
   meta: EventMeta;
   range: RangeState;
@@ -403,6 +722,20 @@ export interface EventState {
   voiceClock?: Record<string, string>;
   /** Active people lower-thirds (interview/guest names). Optional for back-compat. */
   lowerThirds?: LowerThirdsState;
+  // --- expansion entities (all optional; loadState always returns arrays) ---
+  fees?: Fee[];
+  payments?: Payment[];
+  checkpoints?: Checkpoint[];
+  checkpointSubmissions?: CheckpointSubmission[];
+  rubrics?: Rubric[];
+  scoreSheets?: ScoreSheet[];
+  judgeAssignments?: JudgeAssignment[];
+  ledgerEntries?: LedgerEntry[];
+  teamScores?: TeamScore[];
+  sessions?: Session[];
+  sessionSlots?: SessionSlot[];
+  awards?: Award[];
+  opsPipelines?: OpsPipeline[];
 }
 
 // ---------------------------------------------------------------------------

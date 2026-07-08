@@ -1,0 +1,161 @@
+/// <reference types="@cloudflare/workers-types" />
+import type { Env } from './types';
+import { getUserByEmail, upsertUser, listMembershipsForUser } from './db';
+
+/**
+ * Auth seam (prod / Workers) — the ONE place identity is verified. Mirror of
+ * server/auth.mjs; token format + code derivation are identical.
+ *
+ * "Clerk later" is a swap of `verifyToken` + the request-code/verify endpoints
+ * for Clerk JWKS verification — no call site changes.
+ */
+
+const TOKEN_TTL_SEC = 30 * 24 * 60 * 60;
+const CODE_WINDOW_MS = 10 * 60 * 1000;
+
+export interface Principal {
+  userId: string;
+  email: string;
+}
+
+const enc = new TextEncoder();
+
+function b64url(bytes: Uint8Array): string {
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlToString(s: string): string {
+  const pad = s.length % 4 ? '='.repeat(4 - (s.length % 4)) : '';
+  return atob(s.replace(/-/g, '+').replace(/_/g, '/') + pad);
+}
+
+function secret(env: Env): string {
+  return env.AUTH_SECRET || 'dev-insecure-auth-secret-change-me';
+}
+
+async function hmac(env: Env, data: string): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret(env)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(data));
+  return new Uint8Array(sig);
+}
+
+// ---- tokens ---------------------------------------------------------------
+
+export async function signToken(env: Env, user: { id: string; email: string }): Promise<string> {
+  const payload = { sub: user.id, email: user.email, exp: Math.floor(Date.now() / 1000) + TOKEN_TTL_SEC };
+  const body = b64url(enc.encode(JSON.stringify(payload)));
+  const sig = b64url(await hmac(env, body));
+  return `${body}.${sig}`;
+}
+
+export async function verifyToken(env: Env, token: string | null): Promise<Principal | null> {
+  // CLERK SWAP POINT (Phase 11 go-live): when CLERK_JWKS_URL is set, verify the
+  // token against Clerk's JWKS and map claims → Principal here. This is the ONLY
+  // function that changes to adopt Clerk; every caller is unaffected.
+  // if (env.CLERK_JWKS_URL) return verifyClerkJwt(env, token);
+  if (!token || !token.includes('.')) return null;
+  const [body, sig] = token.split('.');
+  try {
+    const expected = b64url(await hmac(env, body));
+    if (sig.length !== expected.length) return null;
+    let diff = 0;
+    for (let i = 0; i < sig.length; i++) diff |= sig.charCodeAt(i) ^ expected.charCodeAt(i);
+    if (diff !== 0) return null;
+    const payload = JSON.parse(b64urlToString(body)) as { sub: string; email: string; exp: number };
+    if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
+    return { userId: payload.sub, email: payload.email };
+  } catch {
+    return null;
+  }
+}
+
+// ---- one-time login codes (stateless) -------------------------------------
+
+async function deriveCode(env: Env, email: string, windowIndex: number): Promise<string> {
+  const h = await hmac(env, `code:${email.toLowerCase()}:${windowIndex}`);
+  const n = ((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0;
+  return String(n % 1000000).padStart(6, '0');
+}
+function currentWindow(): number {
+  return Math.floor(Date.now() / CODE_WINDOW_MS);
+}
+async function verifyCode(env: Env, email: string, code: string): Promise<boolean> {
+  const w = currentWindow();
+  return code === (await deriveCode(env, email, w)) || code === (await deriveCode(env, email, w - 1));
+}
+
+export async function authenticate(env: Env, req: Request): Promise<Principal | null> {
+  const header = req.headers.get('authorization') || '';
+  const m = /^Bearer\s+(.+)$/i.exec(header);
+  return m ? verifyToken(env, m[1]) : null;
+}
+
+// ---- HTTP -----------------------------------------------------------------
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    },
+  });
+}
+
+async function sendCodeEmail(env: Env, email: string, code: string): Promise<void> {
+  console.log(`[auth] login code for ${email}: ${code}`);
+  if (!env.RESEND_API_KEY) return;
+  try {
+    await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: env.EMAIL_FROM || 'ROCKETS.watch <onboarding@resend.dev>',
+        to: email,
+        subject: `Your sign-in code: ${code}`,
+        text: `Your ROCKETS.watch sign-in code is ${code}. It expires in 10 minutes.`,
+      }),
+    });
+  } catch {
+    /* best-effort */
+  }
+}
+
+export async function handleAuth(req: Request, env: Env, url: URL): Promise<Response> {
+  if (req.method === 'OPTIONS') return json({ ok: true });
+  const route = url.pathname.slice('/api/auth/'.length);
+  try {
+    if (route === 'request-code' && req.method === 'POST') {
+      const { email } = (await req.json()) as { email?: string };
+      if (!email) return json({ ok: false, error: 'email required' }, 400);
+      await sendCodeEmail(env, email.toLowerCase(), await deriveCode(env, email, currentWindow()));
+      return json({ ok: true });
+    }
+    if (route === 'verify' && req.method === 'POST') {
+      const { email, code, displayName } = (await req.json()) as { email?: string; code?: string; displayName?: string };
+      if (!email || !code) return json({ ok: false, error: 'email and code required' }, 400);
+      if (!(await verifyCode(env, email, String(code)))) return json({ ok: false, error: 'invalid code' }, 401);
+      let user = await getUserByEmail(env, email);
+      if (!user) {
+        user = await upsertUser(env, { email, displayName, kind: 'org', authProvider: 'local', active: true, createdAt: new Date().toISOString() });
+      } else {
+        user.lastLoginAt = new Date().toISOString();
+        await upsertUser(env, user);
+      }
+      return json({ ok: true, token: await signToken(env, user as { id: string; email: string }), user });
+    }
+    if (route === 'me' && req.method === 'GET') {
+      const principal = await authenticate(env, req);
+      if (!principal) return json({ ok: false, error: 'unauthenticated' }, 401);
+      const user = await getUserByEmail(env, principal.email);
+      if (!user) return json({ ok: false, error: 'unknown user' }, 401);
+      return json({ ok: true, user, memberships: await listMembershipsForUser(env, user.id as string) });
+    }
+    return json({ ok: false, error: 'unknown auth route' }, 404);
+  } catch (err) {
+    return json({ ok: false, error: String((err as Error)?.message ?? err) }, 500);
+  }
+}
