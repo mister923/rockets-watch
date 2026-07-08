@@ -10,10 +10,12 @@ import { putFile } from '../lib/fileStore';
 import { TeamSelect } from '../components/TeamSelect';
 import { TeamCheckpoints } from './portal/TeamCheckpoints';
 import { TeamScorePanel } from './portal/TeamScorePanel';
-import { TeamOverviewPanel } from './portal/TeamOverviewPanel';
 import { RocketStatePanel } from './portal/RocketStatePanel';
 import { TeamCollaborationPanel } from './portal/TeamCollaborationPanel';
 import { MySubmissionsPanel } from './portal/MySubmissionsPanel';
+import { TeamInbox } from './portal/TeamInbox';
+import { TeamFeesPanel } from './portal/TeamFeesPanel';
+import { TeamAccountService, type TeamMemberAccount } from '../eventData/services';
 import { useAuth } from '../lib/auth';
 import { useActiveEvent } from '../eventData/ActiveEventProvider';
 import { membershipsForEvent } from '../eventData/roles';
@@ -87,7 +89,15 @@ type SubmitTab = 'team' | 'rocket' | 'review';
 // ===========================================================================
 
 export function TeamPortalPage() {
-  const [mode, setMode] = useState<PortalMode>('submit');
+  // A signed-in team member lands on their dashboard; new/returning submitters
+  // start on the submit-and-claim flow.
+  const [mode, setMode] = useState<PortalMode>(() => {
+    try {
+      return localStorage.getItem('rw-auth-token') ? 'manage' : 'submit';
+    } catch {
+      return 'submit';
+    }
+  });
   return (
     <div className="portal-page">
       <header className="portal-hero">
@@ -835,28 +845,28 @@ function SubmitFlow() {
 // MANAGE FLOW — account-based. The one-stop team dashboard.
 // ===========================================================================
 
-type ManageTab = 'overview' | 'rocket' | 'status' | 'checkpoints' | 'submissions' | 'score' | 'team';
+type PortalView = 'home' | 'fees' | 'checkpoints' | 'rocket' | 'score' | 'team' | 'status';
 
-const MANAGE_TABS: { id: ManageTab; label: string }[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'rocket', label: 'Rocket & flight' },
-  { id: 'status', label: 'Launch status' },
-  { id: 'checkpoints', label: 'Checkpoints' },
-  { id: 'submissions', label: 'Submissions' },
-  { id: 'score', label: 'Feedback & score' },
-  { id: 'team', label: 'Team' },
-];
+const DETAIL_TITLES: Record<Exclude<PortalView, 'home'>, string> = {
+  fees: 'Fees & payments',
+  checkpoints: 'Progress reports & checkpoints',
+  rocket: 'Rocket & flight',
+  score: 'Feedback & score',
+  team: 'Team & waivers',
+  status: 'Launch-day status',
+};
 
 function ManageFlow() {
   const state = useEventState();
-  const { user, memberships, isLoading, requestCode, signIn, acceptInvite, joinTeam, refresh } = useAuth();
+  const { user, memberships, isLoading, requestCode, signIn, signOut, acceptInvite, joinTeam, refresh } = useAuth();
   const { activeEventId } = useActiveEvent();
   const [params, setParams] = useSearchParams();
   const inviteToken = params.get('invite');
 
-  const [tab, setTab] = useState<ManageTab>('overview');
+  const [view, setView] = useState<PortalView>('home');
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [inviteMsg, setInviteMsg] = useState<string | null>(null);
+  const [roster, setRoster] = useState<TeamMemberAccount[]>([]);
 
   const myTeamMemberships = useMemo(
     () => membershipsForEvent(memberships, activeEventId).filter((m) => m.role === 'teamCaptain' || m.role === 'teamMember'),
@@ -885,6 +895,25 @@ function ManageFlow() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, inviteToken]);
+
+  // Roster (global memberships + users) — drives waiver tasks + per-member fees.
+  useEffect(() => {
+    if (!teamId) {
+      setRoster([]);
+      return;
+    }
+    let cancelled = false;
+    void TeamAccountService.roster(teamId).then((r) => {
+      if (!cancelled) setRoster(r);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [teamId, memberships]);
+
+  const reloadRoster = () => {
+    if (teamId) void TeamAccountService.roster(teamId).then(setRoster);
+  };
 
   if (isLoading) {
     return <main className="portal-main"><section className="portal-card"><p className="portal-help">Loading…</p></section></main>;
@@ -918,39 +947,56 @@ function ManageFlow() {
     );
   }
 
-  // 3) Active member → the dashboard.
+  // 3) Active member → the task-inbox home + focused detail views.
   const rocket = state.rockets.find((r) => r.teamId === team.id) ?? null;
   return (
     <main
-      className="portal-main"
+      className="portal-main portal-wide"
       style={{ '--p-primary': team.primaryColor, '--p-secondary': team.secondaryColor, '--p-accent': team.accentColor } as CSSProperties}
     >
       {inviteMsg && <div className="portal-banner ok">{inviteMsg}</div>}
-      <div className="portal-banner ok">
-        <strong>{team.teamName}</strong> · #{team.teamNumber} — {isCaptain ? 'you are the team captain.' : 'team member.'}{' '}
-        {activeMemberships.length > 1 && (
-          <select value={teamId ?? ''} onChange={(e) => setSelectedTeamId(e.target.value)} style={{ marginLeft: 8 }}>
-            {activeMemberships.map((m) => {
-              const t = state.teams.find((x) => x.id === m.teamId);
-              return <option key={m.teamId} value={m.teamId}>{t?.teamName ?? m.teamId}</option>;
-            })}
-          </select>
-        )}
+      <div className="portal-topbar">
+        <div className="portal-topbar-team">
+          <strong>{team.teamName}</strong> <span className="portal-help">#{team.teamNumber} · {isCaptain ? 'Captain' : 'Member'}</span>
+          {activeMemberships.length > 1 && (
+            <select value={teamId ?? ''} onChange={(e) => setSelectedTeamId(e.target.value)} style={{ marginLeft: 8 }}>
+              {activeMemberships.map((m) => {
+                const t = state.teams.find((x) => x.id === m.teamId);
+                return <option key={m.teamId} value={m.teamId}>{t?.teamName ?? m.teamId}</option>;
+              })}
+            </select>
+          )}
+        </div>
+        <div className="portal-topbar-right">
+          {view !== 'home' && <button className="portal-link" onClick={() => setView('home')}>← Home</button>}
+          <span className="portal-help">{user.displayName || user.email}</span>
+          <button className="portal-link" onClick={signOut}>Sign out</button>
+        </div>
       </div>
 
-      <nav className="portal-tabs">
-        {MANAGE_TABS.map((t) => (
-          <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
-        ))}
-      </nav>
-
-      {tab === 'overview' && <TeamOverviewPanel team={team} state={state} />}
-      {tab === 'rocket' && <><RocketStatePanel team={team} state={state} /><ManageRocketInfo team={team} rocket={rocket} /></>}
-      {tab === 'status' && <ManageStatus team={team} pads={state.pads} state={state} />}
-      {tab === 'checkpoints' && <TeamCheckpoints team={team} state={state} />}
-      {tab === 'submissions' && <MySubmissionsPanel team={team} state={state} user={user} />}
-      {tab === 'score' && <TeamScorePanel team={team} state={state} />}
-      {tab === 'team' && <><ManageTeamInfo team={team} /><TeamCollaborationPanel team={team} isCaptain={isCaptain} currentUserId={user.id} state={state} /></>}
+      {view === 'home' ? (
+        <TeamInbox
+          team={team}
+          state={state}
+          roster={roster}
+          currentUserId={user.id}
+          onNavigate={(v) => setView(v as PortalView)}
+          onRosterChanged={reloadRoster}
+        />
+      ) : (
+        <div className="portal-detail">
+          <div className="portal-detail-head">
+            <button className="portal-link" onClick={() => setView('home')}>← Home</button>
+            <h1>{DETAIL_TITLES[view]}</h1>
+          </div>
+          {view === 'fees' && <TeamFeesPanel team={team} state={state} roster={roster} currentEmail={user.email} />}
+          {view === 'checkpoints' && <TeamCheckpoints team={team} state={state} />}
+          {view === 'rocket' && <><RocketStatePanel team={team} state={state} /><ManageRocketInfo team={team} rocket={rocket} /></>}
+          {view === 'score' && <><TeamScorePanel team={team} state={state} /><MySubmissionsPanel team={team} state={state} user={user} /></>}
+          {view === 'status' && <ManageStatus team={team} pads={state.pads} state={state} />}
+          {view === 'team' && <><ManageTeamInfo team={team} /><TeamCollaborationPanel team={team} isCaptain={isCaptain} currentUserId={user.id} state={state} /></>}
+        </div>
+      )}
     </main>
   );
 }

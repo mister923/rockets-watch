@@ -1248,6 +1248,18 @@ export const TeamAccountService = {
 };
 
 // ---------------------------------------------------------------------------
+// Waivers — every attendee must sign the IREC release to participate.
+// Stored per-membership (doc-only), so no new table.
+// ---------------------------------------------------------------------------
+
+export const WaiverService = {
+  /** Sign (or clear) a member's waiver. Returns the updated membership. */
+  async sign(membershipId: string, signed = true): Promise<Membership> {
+    return patchEntity<Membership>('memberships', membershipId, { waiverSignedAt: signed ? nowISO() : undefined });
+  },
+};
+
+// ---------------------------------------------------------------------------
 // Registration — ties a captain account to an approved team
 // ---------------------------------------------------------------------------
 

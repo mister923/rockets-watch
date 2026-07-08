@@ -491,6 +491,8 @@ export interface Membership {
    * so the portal can show "awaiting confirmation".
    */
   status?: 'active' | 'pending';
+  /** IREC waiver & release of liability — every attendee must sign to participate. */
+  waiverSignedAt?: ISODate;
   /** Scopes a padManager to a pad bank (drives the derived VoiceRole). */
   padGroup?: PadGroup;
   createdAt: ISODate;
@@ -534,6 +536,12 @@ export interface Fee {
   amount: number;
   currency: string;
   dueDate?: ISODate;
+  /** Amount charged once past `dueDate` (late tier). Absent ⇒ no late escalation. */
+  lateAmount?: number;
+  /** When true the amount is charged PER team member (e.g. Rocketeer fee). */
+  perMember?: boolean;
+  /** Short note for the payer (what the fee covers). */
+  note?: string;
   refundable: boolean;
   refundDeadline?: ISODate;
   createdAt: ISODate;

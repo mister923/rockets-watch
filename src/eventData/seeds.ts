@@ -11,7 +11,7 @@ import type { Fee } from './types';
 
 export function standardFees(eventId: string): Fee[] {
   const now = nowISO();
-  const mk = (key: string, label: string, amount: number, refundable: boolean): Fee => ({
+  const mk = (key: string, label: string, amount: number, refundable: boolean, extra: Partial<Fee> = {}): Fee => ({
     id: `${eventId}-fee-${key}`,
     eventId,
     key,
@@ -21,11 +21,29 @@ export function standardFees(eventId: string): Fee[] {
     refundable,
     createdAt: now,
     updatedAt: now,
+    ...extra,
   });
+  // Real IREC 2026 fee schedule (esrarocket.org). Entry is non-refundable and due
+  // in December; Rocket + Rocketeer are due Apr 10 5pm CT and escalate if late.
+  const rocketDeadline = '2026-04-10T17:00:00-05:00';
   return [
-    mk('application', 'Application Fee', 150, false),
-    mk('project', 'Project Fee', 1000, true),
-    mk('rocketeer', 'Rocketeer Fee', 75, true),
+    mk('application', 'Entry / Application Fee', 400, false, {
+      dueDate: '2025-12-06T23:59:00-06:00',
+      note: 'Facility, equipment and setup costs. Non-refundable; pay soon after acceptance.',
+    }),
+    mk('project', 'Rocket Project Fee', 700, true, {
+      dueDate: rocketDeadline,
+      lateAmount: 1000,
+      refundDeadline: rocketDeadline,
+      note: 'Per-rocket-team costs. Rises to $1,000 after Apr 10 5pm CT; refundable until then.',
+    }),
+    mk('rocketeer', 'Rocketeer Fee', 100, true, {
+      perMember: true,
+      dueDate: rocketDeadline,
+      lateAmount: 150,
+      refundDeadline: rocketDeadline,
+      note: 'Per team member (T-shirts, badges, on-site logistics). Rises to $150/member after Apr 10.',
+    }),
   ];
 }
 
@@ -70,34 +88,35 @@ export function standardCheckpoints(eventId: string): Checkpoint[] {
     f({ key: 'staticStabilityPct', label: 'Static stability', type: 'number', unit: 'cal', mapsTo: { entity: 'rocket', field: 'staticStabilityPct' } }),
   ];
 
+  // Deadlines follow the IREC Integrated Master Schedule cadence (editable per event).
   return [
     mk('entry', 1, 'Entry Form', 'passfail', [
       f({ key: 'teamName', label: 'Team name', type: 'text', required: true, mapsTo: { entity: 'team', field: 'teamName' } }),
       f({ key: 'universityName', label: 'University', type: 'text', required: true, mapsTo: { entity: 'team', field: 'universityName' } }),
       f({ key: 'category', label: 'Category', type: 'select', required: true, options: CATEGORY_OPTIONS, mapsTo: { entity: 'team', field: 'category' } }),
       f({ key: 'contactEmail', label: 'Team captain email', type: 'email', required: true }),
-    ], { reviewerRoles: ['registration'] }),
-    mk('pr1', 2, 'Progress Report 1', 'passfail', rocketSpecFields, { points: 15, requiresOrk: true }),
-    mk('pr2', 3, 'Progress Report 2', 'passfail', rocketSpecFields.map((x) => ({ ...x, prefillFrom: { source: 'priorCheckpoint', path: x.key } })), { points: 15, requiresOrk: true }),
-    mk('pr3', 4, 'Progress Report 3', 'passfail', [
-      f({ key: 'flightVideoUrl', label: 'Safety-review video link', type: 'url', required: true }),
+    ], { reviewerRoles: ['registration'], deadline: '2025-11-15T23:59:00-06:00' }),
+    mk('pr1', 2, 'Progress Report 1', 'passfail', rocketSpecFields, { points: 15, requiresOrk: true, deadline: '2026-01-15T23:59:00-06:00', description: 'First interim design + rocket-spec submission.' }),
+    mk('pr2', 3, 'Progress Report 2', 'passfail', rocketSpecFields.map((x) => ({ ...x, prefillFrom: { source: 'priorCheckpoint', path: x.key } })), { points: 15, requiresOrk: true, deadline: '2026-03-01T23:59:00-06:00', description: 'Second interim update — recovery + avionics maturity.' }),
+    mk('pr3', 4, 'Progress Report 3 · Video Flight Readiness Review', 'passfail', [
+      f({ key: 'flightVideoUrl', label: 'Flight-readiness review video link', type: 'url', required: true }),
       f({ key: 'flyerOfRecordPresent', label: 'Flyer of Record present', type: 'boolean', required: true }),
       f({ key: 'mentorPresent', label: 'Mentor present', type: 'boolean', required: true }),
-    ], { points: 15, requiresOrk: true }),
+    ], { points: 15, requiresOrk: true, deadline: '2026-04-16T23:59:00-05:00', description: 'Video flight-readiness review: walkthrough video + Flyer of Record + Mentor confirmation.' }),
     mk('ptr', 5, 'Project Technical Report', 'rubric', [
       f({ key: 'reportFile', label: 'Technical report (PDF)', type: 'file', required: true, namingConvention: '{teamNumber}_{university}_Technical Report' }),
-    ], { rubricId }),
+    ], { rubricId, deadline: '2026-05-08T23:59:00-05:00', description: 'AIAA-style PDF overviewing the project for the judging panel.' }),
     // Administrative / compliance documents (§2.6.6, §3.0) — reuse the framework.
     mk('school-letter', 6, 'School Participation Letter', 'document', [
       f({ key: 'schoolLetter', label: 'School Participation Letter (PDF)', type: 'file', required: true }),
-    ], { reviewerRoles: ['registration'], latePenalty: undefined }),
+    ], { reviewerRoles: ['registration'], latePenalty: undefined, deadline: '2026-05-01T23:59:00-05:00' }),
     mk('insurance', 7, 'Insurance Certificate', 'document', [
       f({ key: 'insurance', label: 'Certificate of insurance (PDF)', type: 'file', required: true }),
-    ], { reviewerRoles: ['registration'], latePenalty: undefined }),
+    ], { reviewerRoles: ['registration'], latePenalty: undefined, deadline: '2026-05-01T23:59:00-05:00' }),
     mk('itar', 8, 'ITAR Attestation', 'document', [
       f({ key: 'usPersons', label: 'US-persons ITAR attestation acknowledged', type: 'boolean', required: true }),
       f({ key: 'itarNotes', label: 'Notes', type: 'textarea' }),
-    ], { reviewerRoles: ['registration'], latePenalty: undefined }),
+    ], { reviewerRoles: ['registration'], latePenalty: undefined, deadline: '2026-05-01T23:59:00-05:00' }),
   ];
 }
 
