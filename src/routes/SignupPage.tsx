@@ -66,7 +66,8 @@ export function SignupPage() {
     }
     let cancelled = false;
     void (async () => {
-      await MembershipService.grant(user.id, 'judge', { eventId: activeEventId, status: 'active' });
+      // Deterministic id → re-running upserts the same row rather than duplicating.
+      await MembershipService.add({ id: `mem-judge-${user.id}-${activeEventId}`, userId: user.id, role: 'judge', eventId: activeEventId, status: 'active' });
       await refresh();
       if (!cancelled) setDone('Judge access granted.');
     })();

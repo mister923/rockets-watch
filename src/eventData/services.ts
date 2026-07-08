@@ -162,28 +162,18 @@ export const TeamService = {
 
 export const RocketService = {
   create(teamId: string, partial: Partial<Rocket>): Rocket {
+    const now = nowISO();
+    // Spread the full partial (keeps .ork extract, orkFile* links and any IREC
+    // numeric specs), then force the required fields with sensible defaults.
     const rocket: Rocket = {
+      ...partial,
       id: partial.id ?? `rkt-${newId()}`,
       teamId,
       rocketName: partial.rocketName ?? 'NEW ROCKET',
-      modelUrl: partial.modelUrl,
-      rocketPhotoId: partial.rocketPhotoId,
       expectedAltitude: partial.expectedAltitude ?? '10,000 FT',
-      expectedAltitudeFt: partial.expectedAltitudeFt,
-      motorClass: partial.motorClass,
-      motorType: partial.motorType,
-      length: partial.length,
-      diameter: partial.diameter,
-      weight: partial.weight,
-      propellantMass: partial.propellantMass,
-      recoverySystem: partial.recoverySystem,
-      avionics: partial.avionics,
-      payload: partial.payload,
-      staging: partial.staging,
-      notes: partial.notes,
       approvedForBroadcast: partial.approvedForBroadcast ?? false,
-      createdAt: nowISO(),
-      updatedAt: nowISO(),
+      createdAt: now,
+      updatedAt: now,
     };
     store().update((s) => {
       s.rockets.push(rocket);
@@ -1110,34 +1100,35 @@ export const PaymentService = {
   record(teamId: string, feeKey: string, patch: Partial<Payment> = {}): Payment {
     const s0 = store().get();
     const fee = (s0.fees ?? []).find((x) => x.key === feeKey);
-    let payment: Payment | undefined = (s0.payments ?? []).find((p) => p.teamId === teamId && p.feeKey === feeKey);
+    const existing = (s0.payments ?? []).find((p) => p.teamId === teamId && p.feeKey === feeKey);
     const now = nowISO();
-    if (!payment) {
-      payment = {
-        id: `pay-${newId()}`,
-        eventId: s0.eventId,
-        teamId,
-        feeKey,
-        feeId: fee?.id,
-        amount: patch.amount ?? fee?.amount ?? 0,
-        status: patch.status ?? 'unpaid',
-        method: patch.method,
-        paidAt: patch.status === 'paid' ? now : undefined,
-        provider: patch.provider ?? 'manual',
-        providerRef: patch.providerRef,
-        notes: patch.notes,
-        createdAt: now,
-        updatedAt: now,
-      };
-      store().update((s) => {
-        (s.payments ??= []).push(payment!);
-      });
-    } else {
-      store().update((s) => {
-        const p = (s.payments ??= []).find((x) => x.id === payment!.id);
-        if (p) Object.assign(p, patch, { updatedAt: now, paidAt: patch.status === 'paid' ? (p.paidAt ?? now) : p.paidAt });
-      });
-    }
+    const payment: Payment = existing
+      ? { ...existing, ...patch, updatedAt: now, paidAt: patch.status === 'paid' ? (existing.paidAt ?? now) : existing.paidAt }
+      : {
+          id: `pay-${newId()}`,
+          eventId: s0.eventId,
+          teamId,
+          feeKey,
+          feeId: fee?.id,
+          amount: patch.amount ?? fee?.amount ?? 0,
+          status: patch.status ?? 'unpaid',
+          method: patch.method,
+          paidAt: patch.status === 'paid' ? now : undefined,
+          provider: patch.provider ?? 'manual',
+          providerRef: patch.providerRef,
+          notes: patch.notes,
+          createdAt: now,
+          updatedAt: now,
+        };
+    // payments is a PRESERVE table — write per-row so the whole-state PUT can't
+    // clobber a Stripe-webhook update, and mirror locally without re-persisting.
+    void postEntity('payments', payment);
+    store().update((s) => {
+      const arr = (s.payments ??= []);
+      const i = arr.findIndex((p) => p.id === payment.id);
+      if (i >= 0) arr[i] = payment;
+      else arr.push(payment);
+    }, { persistServer: false });
     audit('payment.record', `${teamId} · ${feeKey} · ${patch.status ?? payment.status}`);
     return payment;
   },
@@ -1269,7 +1260,15 @@ export function ensureJoinCode(teamId: string): string | undefined {
   const team = s.teams.find((t) => t.id === teamId);
   if (!team) return undefined;
   if (team.joinCode) return team.joinCode;
-  const taken = s.teams.map((t) => t.joinCode).filter(Boolean) as string[];
+  return regenerateJoinCode(teamId);
+}
+
+/** Mint a fresh unique join code (rotates an existing one). */
+export function regenerateJoinCode(teamId: string): string | undefined {
+  const s = store().get();
+  const team = s.teams.find((t) => t.id === teamId);
+  if (!team) return undefined;
+  const taken = s.teams.filter((t) => t.id !== teamId).map((t) => t.joinCode).filter(Boolean) as string[];
   const code = generateValidationCode(taken);
   TeamService.update(teamId, { joinCode: code });
   return code;

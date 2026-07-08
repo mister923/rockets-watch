@@ -1,7 +1,8 @@
 /**
  * Default seed content for a fresh IREC event — the fee schedule, the checkpoint
  * schedule, and the launch-day ops pipeline. Prepopulated for IREC 2026; an admin
- * can edit these per event. Fee amounts are placeholders (see DECISIONS.md).
+ * can edit these per event. Fee amounts + deadlines match the published 2026 IREC
+ * schedule (Entry $400, Rocket $700→$1,000 late, Rocketeer $100→$150/member).
  */
 import { nowISO } from './EventStore';
 import { IREC2026_CATEGORIES } from '../scoring/irec2026';

@@ -1,7 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Checkpoint, CheckpointFieldValue, FieldDef } from '../../eventData/checkpointTypes';
+import type { PortalOrkUpload } from '../../eventData/types';
 import { CheckpointSubmissionService, prefillValues, validateSubmission } from '../../eventData/checkpointService';
 import { putFile } from '../../lib/fileStore';
+import { extractOrk, toRocketFields } from '../../ork';
 
 /**
  * Data-driven checkpoint form — renders a Checkpoint's FieldDef list by type,
@@ -20,6 +22,7 @@ export function CheckpointForm({ checkpoint, teamId, onDone }: { checkpoint: Che
   const [values, setValues] = useState<Map<string, CheckpointFieldValue>>(new Map(initial));
   const [errors, setErrors] = useState<string[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
+  const [ork, setOrk] = useState<PortalOrkUpload | undefined>(existing?.ork);
   const locked = existing?.status && ['passed', 'scored'].includes(existing.status);
 
   const setVal = (key: string, patch: Partial<CheckpointFieldValue>) => {
@@ -28,6 +31,28 @@ export function CheckpointForm({ checkpoint, teamId, onDone }: { checkpoint: Che
       next.set(key, { key, ...next.get(key), ...patch });
       return next;
     });
+  };
+
+  // Parse an uploaded .ork, keep it with the submission, and prefill any spec
+  // fields this checkpoint maps onto the rocket (airframe/impulse/etc.).
+  const onOrk = async (file: File, stored: { key?: string; url?: string }) => {
+    try {
+      const extract = extractOrk(new Uint8Array(await file.arrayBuffer()), file.name);
+      setOrk({ fileName: file.name, sizeBytes: file.size, extract, fileKey: stored.key, fileUrl: stored.url });
+      const rf = toRocketFields(extract) as Record<string, unknown>;
+      setValues((m) => {
+        const next = new Map(m);
+        for (const f of checkpoint.fields) {
+          const mapped = f.mapsTo?.entity === 'rocket' ? rf[f.mapsTo.field] : undefined;
+          if (mapped != null && (next.get(f.key)?.value == null || next.get(f.key)?.value === '')) {
+            next.set(f.key, { key: f.key, ...next.get(f.key), value: mapped as CheckpointFieldValue['value'] });
+          }
+        }
+        return next;
+      });
+    } catch {
+      /* keep the raw file even if parse fails */
+    }
   };
 
   const asArray = (): CheckpointFieldValue[] => checkpoint.fields.map((f) => values.get(f.key) ?? { key: f.key });
@@ -41,7 +66,7 @@ export function CheckpointForm({ checkpoint, teamId, onDone }: { checkpoint: Che
       }
     }
     setErrors([]);
-    await CheckpointSubmissionService.save(teamId, checkpoint.id, asArray(), { status });
+    await CheckpointSubmissionService.save(teamId, checkpoint.id, asArray(), { status, ork });
     setMsg(status === 'submitted' ? 'Submitted.' : 'Draft saved.');
     onDone?.();
   };
@@ -49,7 +74,7 @@ export function CheckpointForm({ checkpoint, teamId, onDone }: { checkpoint: Che
   return (
     <div className="in-stack">
       {checkpoint.fields.map((f) => (
-        <FieldInput key={f.key} def={f} value={values.get(f.key)} disabled={!!locked} onChange={(patch) => setVal(f.key, patch)} />
+        <FieldInput key={f.key} def={f} value={values.get(f.key)} disabled={!!locked} onChange={(patch) => setVal(f.key, patch)} onOrk={f.type === 'ork' ? onOrk : undefined} />
       ))}
       {errors.length > 0 && (
         <ul className="portal-orkerr">
@@ -79,11 +104,13 @@ function FieldInput({
   value,
   disabled,
   onChange,
+  onOrk,
 }: {
   def: FieldDef;
   value?: CheckpointFieldValue;
   disabled: boolean;
   onChange: (patch: Partial<CheckpointFieldValue>) => void;
+  onOrk?: (file: File, stored: { key?: string; url?: string }) => void;
 }) {
   const v = value?.value;
   const label = (
@@ -134,7 +161,7 @@ function FieldInput({
     case 'file':
     case 'image':
     case 'ork':
-      return <FileField def={def} value={value} disabled={disabled} onChange={onChange} label={label} />;
+      return <FileField def={def} value={value} disabled={disabled} onChange={onChange} label={label} onOrk={onOrk} />;
     case 'date':
       return (
         <label className="in-field">
@@ -159,12 +186,14 @@ function FileField({
   disabled,
   onChange,
   label,
+  onOrk,
 }: {
   def: FieldDef;
   value?: CheckpointFieldValue;
   disabled: boolean;
   onChange: (patch: Partial<CheckpointFieldValue>) => void;
   label: ReactNode;
+  onOrk?: (file: File, stored: { key?: string; url?: string }) => void;
 }) {
   const [uploading, setUploading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -180,6 +209,7 @@ function FileField({
       setErr('Upload failed — try again.');
       onChange({ fileName: file.name, value: file.name });
     }
+    if (def.type === 'ork' && onOrk) onOrk(file, { key: stored?.key, url: stored?.url });
   };
 
   return (

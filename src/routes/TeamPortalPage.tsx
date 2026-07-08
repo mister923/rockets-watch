@@ -15,6 +15,7 @@ import { TeamCollaborationPanel } from './portal/TeamCollaborationPanel';
 import { MySubmissionsPanel } from './portal/MySubmissionsPanel';
 import { TeamInbox } from './portal/TeamInbox';
 import { TeamFeesPanel } from './portal/TeamFeesPanel';
+import { MediaChallengesPanel } from './portal/MediaChallengesPanel';
 import { TeamAccountService, type TeamMemberAccount } from '../eventData/services';
 import { useAuth } from '../lib/auth';
 import { useActiveEvent } from '../eventData/ActiveEventProvider';
@@ -93,6 +94,9 @@ export function TeamPortalPage() {
   // start on the submit-and-claim flow.
   const [mode, setMode] = useState<PortalMode>(() => {
     try {
+      const q = new URLSearchParams(window.location.search);
+      // An invite link or ?tab=manage, or an existing session, opens the dashboard.
+      if (q.get('tab') === 'manage' || q.get('invite')) return 'manage';
       return localStorage.getItem('rw-auth-token') ? 'manage' : 'submit';
     } catch {
       return 'submit';
@@ -845,7 +849,7 @@ function SubmitFlow() {
 // MANAGE FLOW — account-based. The one-stop team dashboard.
 // ===========================================================================
 
-type PortalView = 'home' | 'fees' | 'checkpoints' | 'rocket' | 'score' | 'team' | 'status';
+type PortalView = 'home' | 'fees' | 'checkpoints' | 'rocket' | 'score' | 'team' | 'status' | 'media';
 
 const DETAIL_TITLES: Record<Exclude<PortalView, 'home'>, string> = {
   fees: 'Fees & payments',
@@ -854,6 +858,7 @@ const DETAIL_TITLES: Record<Exclude<PortalView, 'home'>, string> = {
   score: 'Feedback & score',
   team: 'Team & waivers',
   status: 'Launch-day status',
+  media: 'Media challenges',
 };
 
 function ManageFlow() {
@@ -864,6 +869,7 @@ function ManageFlow() {
   const inviteToken = params.get('invite');
 
   const [view, setView] = useState<PortalView>('home');
+  const [navRef, setNavRef] = useState<string | undefined>();
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [inviteMsg, setInviteMsg] = useState<string | null>(null);
   const [roster, setRoster] = useState<TeamMemberAccount[]>([]);
@@ -949,6 +955,13 @@ function ManageFlow() {
 
   // 3) Active member → the task-inbox home + focused detail views.
   const rocket = state.rockets.find((r) => r.teamId === team.id) ?? null;
+  // Confirmed members only — pending join-requests shouldn't inflate per-member
+  // fees or trigger waiver nags before the captain confirms them.
+  const activeRoster = roster.filter((r) => r.membership.status !== 'pending');
+  const go = (v: PortalView, ref?: string) => {
+    setView(v);
+    setNavRef(ref);
+  };
   return (
     <main
       className="portal-main portal-wide"
@@ -978,9 +991,9 @@ function ManageFlow() {
         <TeamInbox
           team={team}
           state={state}
-          roster={roster}
+          roster={activeRoster}
           currentUserId={user.id}
-          onNavigate={(v) => setView(v as PortalView)}
+          onNavigate={(v, ref) => go(v as PortalView, ref)}
           onRosterChanged={reloadRoster}
         />
       ) : (
@@ -989,12 +1002,13 @@ function ManageFlow() {
             <button className="portal-link" onClick={() => setView('home')}>← Home</button>
             <h1>{DETAIL_TITLES[view]}</h1>
           </div>
-          {view === 'fees' && <TeamFeesPanel team={team} state={state} roster={roster} currentEmail={user.email} />}
-          {view === 'checkpoints' && <TeamCheckpoints team={team} state={state} />}
+          {view === 'fees' && <TeamFeesPanel team={team} state={state} roster={activeRoster} currentEmail={user.email} />}
+          {view === 'checkpoints' && <TeamCheckpoints team={team} state={state} openCheckpointId={navRef} />}
           {view === 'rocket' && <><RocketStatePanel team={team} state={state} /><ManageRocketInfo team={team} rocket={rocket} /></>}
           {view === 'score' && <><TeamScorePanel team={team} state={state} /><MySubmissionsPanel team={team} state={state} user={user} /></>}
           {view === 'status' && <ManageStatus team={team} pads={state.pads} state={state} />}
-          {view === 'team' && <><ManageTeamInfo team={team} /><TeamCollaborationPanel team={team} isCaptain={isCaptain} currentUserId={user.id} state={state} /></>}
+          {view === 'media' && <MediaChallengesPanel team={team} />}
+          {view === 'team' && <><ManageTeamInfo team={team} /><TeamCollaborationPanel team={team} isCaptain={isCaptain} currentUserId={user.id} state={state} onChanged={reloadRoster} /></>}
         </div>
       )}
     </main>

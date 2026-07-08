@@ -78,7 +78,7 @@ export function RocketsManage({ state }: { state: EventState }) {
         </div>
         {orkErr && <p className="cx-muted" style={{ color: 'var(--gold-hover)' }}>⚠ {orkErr}</p>}
         {orkFields && (
-          <p className="cx-muted">Parsed: {[orkFields.motorDesignation, orkFields.expectedAltitude, orkFields.propulsionType].filter(Boolean).join(' · ') || 'specs ready'}</p>
+          <p className="cx-muted">Parsed: {[orkFields.expectedAltitude, orkFields.motorType || orkFields.motorClass, orkFields.recoverySystem].filter(Boolean).join(' · ') || 'specs ready'}</p>
         )}
       </div>
 

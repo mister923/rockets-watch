@@ -6,7 +6,7 @@ import { rocketForTeam } from '../../eventData/selectors';
 import { teamFeeSummary } from '../../eventData/fees';
 import { buildTeamTasks, teamReadiness, teamScoreLine, type TaskItem } from '../../eventData/teamTasks';
 
-type PortalView = 'home' | 'fees' | 'checkpoints' | 'rocket' | 'score' | 'team' | 'status';
+type PortalView = 'home' | 'fees' | 'checkpoints' | 'rocket' | 'score' | 'team' | 'status' | 'media';
 type Filter = 'all' | 'dueSoon' | 'payments' | 'submissions' | 'team' | 'optional';
 
 const LAUNCH_ISO = '2026-06-15T00:00:00-05:00';

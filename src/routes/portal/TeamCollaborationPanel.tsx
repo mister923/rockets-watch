@@ -4,7 +4,8 @@ import {
   InviteService,
   MembershipService,
   TeamAccountService,
-  ensureJoinCode,
+  WaiverService,
+  regenerateJoinCode,
   type TeamMemberAccount,
 } from '../../eventData/services';
 
@@ -14,7 +15,7 @@ import {
  * controls. Members and invites are GLOBAL rows (users/memberships/invites), so
  * this fetches them directly rather than reading EventState.
  */
-export function TeamCollaborationPanel({ team, isCaptain, currentUserId, state }: { team: Team; isCaptain: boolean; currentUserId?: string; state: EventState }) {
+export function TeamCollaborationPanel({ team, isCaptain, currentUserId, state, onChanged }: { team: Team; isCaptain: boolean; currentUserId?: string; state: EventState; onChanged?: () => void }) {
   const [roster, setRoster] = useState<TeamMemberAccount[]>([]);
   const [invites, setInvites] = useState<TeamInvite[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,6 +37,7 @@ export function TeamCollaborationPanel({ team, isCaptain, currentUserId, state }
 
   const joinCode = team.joinCode ?? '';
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const signedCount = roster.filter((r) => r.membership.waiverSignedAt).length;
 
   const act = async (fn: () => Promise<unknown>, note: string) => {
     setBusy(true);
@@ -43,6 +45,7 @@ export function TeamCollaborationPanel({ team, isCaptain, currentUserId, state }
       await fn();
       setMsg(note);
       await load();
+      onChanged?.();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Something went wrong.');
     } finally {
@@ -61,7 +64,7 @@ export function TeamCollaborationPanel({ team, isCaptain, currentUserId, state }
             <div className="portal-inline">
               <input readOnly value={joinCode || '—'} />
               {isCaptain && (
-                <button className="portal-btn ghost" disabled={busy} onClick={() => act(async () => { ensureJoinCode(team.id); }, 'Join code ready.')}>
+                <button className="portal-btn ghost" disabled={busy} onClick={() => act(async () => { regenerateJoinCode(team.id); }, joinCode ? 'New join code generated.' : 'Join code ready.')}>
                   {joinCode ? 'Regenerate' : 'Generate'}
                 </button>
               )}
@@ -71,7 +74,8 @@ export function TeamCollaborationPanel({ team, isCaptain, currentUserId, state }
       </section>
 
       <section className="portal-card">
-        <h2>Members</h2>
+        <h2>Members &amp; waivers</h2>
+        <p className="portal-help">Every attendee must sign the IREC waiver to participate — <strong>{signedCount} of {roster.length}</strong> signed.</p>
         {loading ? (
           <p className="portal-help">Loading roster…</p>
         ) : roster.length === 0 ? (
@@ -79,17 +83,23 @@ export function TeamCollaborationPanel({ team, isCaptain, currentUserId, state }
         ) : (
           <table className="portal-table">
             <thead className="portal-memberhead">
-              <tr><th>Member</th><th>Role</th><th>Status</th>{isCaptain && <th></th>}</tr>
+              <tr><th>Member</th><th>Role</th><th>Status</th><th>Waiver</th>{isCaptain && <th></th>}</tr>
             </thead>
             <tbody>
               {roster.map(({ membership, user }) => {
                 const pending = membership.status === 'pending';
                 const isSelf = user?.id === currentUserId;
+                const signed = !!membership.waiverSignedAt;
                 return (
                   <tr key={membership.id}>
                     <td>{user?.displayName || user?.email || membership.userId}{isSelf ? ' (you)' : ''}</td>
                     <td>{membership.role === 'teamCaptain' ? 'Captain' : 'Member'}</td>
                     <td><span className={`portal-pill ${pending ? 'warn' : 'ok'}`}>{pending ? 'pending' : 'active'}</span></td>
+                    <td>
+                      {signed ? <span className="portal-pill ok">signed</span>
+                        : isSelf ? <button className="portal-btn primary sm" disabled={busy} onClick={() => act(() => WaiverService.sign(membership.id), 'Waiver signed.')}>Sign</button>
+                        : <span className="portal-pill warn">pending</span>}
+                    </td>
                     {isCaptain && (
                       <td className="portal-rowactions">
                         {pending && <button className="portal-btn ghost sm" disabled={busy} onClick={() => act(() => MembershipService.confirm(membership.id), 'Member confirmed.')}>Confirm</button>}

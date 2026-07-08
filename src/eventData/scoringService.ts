@@ -257,10 +257,13 @@ export const LedgerService = {
     audit('ledger.add', `${entry.teamId} · ${entry.label} (${entry.points})`);
     return row;
   },
-  remove(id: string): void {
+  // ledgerEntries is a PRESERVE table — delete server-side FIRST so the row
+  // isn't resurrected by the preserve-merge on the next whole-state PUT.
+  async remove(id: string): Promise<void> {
+    await deleteEntity('ledgerEntries', id);
     store().update((s) => {
       s.ledgerEntries = (s.ledgerEntries ?? []).filter((x) => x.id !== id);
-    });
+    }, { persistServer: false });
   },
 };
 

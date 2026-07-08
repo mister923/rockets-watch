@@ -19,6 +19,7 @@ import { JudgeAssign } from './JudgeAssign';
 import { RocketsManage } from './RocketsManage';
 import { ViewAsPicker } from '../../components/ViewAsPicker';
 import { getPreset, PresetService, DEFAULT_PRESET_ID } from '../../eventData/presets';
+import { RegistrationService } from '../../eventData/services';
 import '../../styles/input.css';
 import '../../styles/console.css';
 
@@ -154,6 +155,13 @@ function Overview({ state }: { state: EventState }) {
   const rank = standings(state).slice(0, 10);
   const checkpoints = CheckpointService.list();
   const pending = pendingSubmissions(state);
+  const [backfill, setBackfill] = useState<string | null>(null);
+
+  const runBackfill = async () => {
+    setBackfill('Provisioning…');
+    const res = await RegistrationService.ensureAllCaptains();
+    setBackfill(`Provisioned captain accounts + join codes for ${res.processed} approved team(s).`);
+  };
 
   const stat = (n: number | string, l: string, accent = false) => (
     <div className={`cx-stat${accent ? ' accent' : ''}`}>
@@ -181,6 +189,16 @@ function Overview({ state }: { state: EventState }) {
           </button>
         </div>
       )}
+      <div className="cx-card" style={{ marginBottom: '1rem' }}>
+        <div className="cx-row cx-between">
+          <div>
+            <strong>Captain accounts</strong>
+            <p className="cx-muted" style={{ margin: '0.25rem 0 0' }}>Provision passwordless captain accounts + join codes for every approved team (idempotent; sends no email). New approvals do this automatically.</p>
+          </div>
+          <button className="cx-btn" onClick={() => void runBackfill()}>Provision captain accounts</button>
+        </div>
+        {backfill && <p className="cx-muted" style={{ marginTop: '0.5rem' }}>{backfill}</p>}
+      </div>
       <div className="cx-stats">
         {stat(state.teams.length, 'Teams')}
         {stat(pending, 'Pending submissions', pending > 0)}

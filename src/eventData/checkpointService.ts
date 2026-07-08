@@ -223,6 +223,7 @@ export const CheckpointSubmissionService = {
 
   /** Staff review of a pass/fail or document checkpoint. */
   review(id: string, decision: 'passed' | 'failed' | 'changes_requested', note?: string, reviewer = 'admin'): void {
+    let saved: CheckpointSubmission | undefined;
     store().update((s) => {
       const sub = (s.checkpointSubmissions ??= []).find((x) => x.id === id);
       if (!sub) return;
@@ -238,7 +239,11 @@ export const CheckpointSubmissionService = {
       }
       if (decision === 'failed') sub.scoreValue = 0;
       sub.updatedAt = nowISO();
-    });
+      saved = { ...sub };
+    }, { persistServer: false });
+    // checkpointSubmissions is PRESERVE — persist the reviewed row per-row so the
+    // whole-state PUT can't revert a concurrent team resubmission.
+    if (saved) void postEntity('checkpointSubmissions', saved);
     audit('checkpoint.review', `${id} → ${decision}`, reviewer);
   },
 

@@ -870,8 +870,12 @@ export function SubmissionsTab({ state }: { state: EventState }) {
     const team = getEventStore().get().teams.find((t) => t.id === r.teamId);
     const recipients = team ? teamEmails(team) : [];
     const code = team?.joinCode ?? team?.validationCode ?? '(none)';
+    // A captain account is only created when the team has a contact email.
+    const captainLine = team?.contact?.email
+      ? `A captain account for ${team.contact.email} was created — they sign in with that email. Share the join code "${code}" with teammates.`
+      : `No contact email on file, so NO captain account was created — add one on the team, then re-approve or run "Provision captain accounts". Join code: "${code}".`;
     const proceed = window.confirm(
-      `Approved — join code "${code}" assigned. The captain can sign in with their email; share the join code with teammates. Uploaded photos are now live on broadcast.\n\n` +
+      `Approved. ${captainLine} Uploaded photos are now live on broadcast.\n\n` +
         (recipients.length
           ? `Email approval + sign-in instructions to ${recipients.length} recipient(s)?\n${recipients.join(', ')}`
           : 'No member/contact emails on file, so no email will be sent.'),
