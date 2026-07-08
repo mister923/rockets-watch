@@ -6,6 +6,7 @@ import { ScoreSheetService, JudgeAssignmentService } from '../eventData/scoringS
 import { CheckpointSubmissionService, CheckpointService } from '../eventData/checkpointService';
 import { rocketForTeam } from '../eventData/selectors';
 import { categoryLabel } from '../eventData/categories';
+import { TeamSelect } from '../components/TeamSelect';
 import type { Criterion, Rubric } from '../scoring/types';
 import type { EventState, ScoreLine, ScoringComponentKey, Team } from '../eventData/types';
 import '../styles/input.css';
@@ -59,11 +60,7 @@ export function JudgePage() {
             <div className="cx-row">
               <label className="cx-row">
                 <span className="cx-muted">Team</span>
-                <select value={teamId} onChange={(e) => setTeamId(e.target.value)}>
-                  {teamOptions.map((t) => (
-                    <option key={t.id} value={t.id}>#{t.teamNumber} {t.teamName}</option>
-                  ))}
-                </select>
+                <TeamSelect teams={teamOptions} value={teamId} onChange={(id) => setTeamId(id ?? '')} placeholder="Search teams…" />
               </label>
               <label className="cx-row">
                 <span className="cx-muted">Component</span>

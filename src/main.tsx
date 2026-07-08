@@ -12,6 +12,8 @@ import { DevPreviewPage } from './routes/DevPreviewPage';
 import { CompanionPage } from './routes/CompanionPage';
 import { EventsAdminPage } from './routes/admin/EventsAdminPage';
 import { LoginPage } from './routes/LoginPage';
+import { SignupPage } from './routes/SignupPage';
+import { ViewAsBar } from './components/ViewAsBar';
 import { JudgePage } from './routes/JudgePage';
 import { ManageConsole } from './routes/manage/ManageConsole';
 import { PageGate } from './routes/PageGate';
@@ -194,8 +196,9 @@ function Index() {
           <h1 id="landing-title">ROCKETS.watch</h1>
           <p className="landing-lede">Launch-day data, team profiles, and live show control for collegiate rocketry.</p>
           <div className="landing-actions" aria-label="Primary routes">
-            <Link className="landing-action primary" to="/spectator">Spectator Board</Link>
-            <Link className="landing-action" to="/controller">Control Room</Link>
+            <Link className="landing-action primary" to="/signup">Sign up / Register a team</Link>
+            <Link className="landing-action" to="/spectator">Spectator Board</Link>
+            <Link className="landing-action" to="/login">Sign in</Link>
           </div>
         </div>
       </section>
@@ -238,10 +241,12 @@ createRoot(document.getElementById('root')!).render(
     <ThemeController />
     <ActiveEventProvider>
       <AuthProvider>
+      <ViewAsBar />
       <Routes>
         {/* Public: landing, spectator dashboard, and team portal. */}
         <Route path="/" element={<Index />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/signup" element={<SignupPage />} />
         <Route path="/team-portal" element={<TeamPortalPage />} />
         <Route path="/spectator" element={<SpectatorPage />} />
         {/* Everything else is behind the access code.

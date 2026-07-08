@@ -26,7 +26,7 @@ interface ActiveEventContextValue {
   events: Event[];
   loading: boolean;
   setActiveEvent: (eventId: string) => void;
-  createEvent: (input: { name: string; slug?: string; status?: Event['status'] }) => Promise<Event | null>;
+  createEvent: (input: { name: string; slug?: string; status?: Event['status']; preset?: string | null }) => Promise<Event | null>;
   refresh: () => Promise<void>;
 }
 
@@ -70,7 +70,7 @@ export function ActiveEventProvider({ children }: { children: ReactNode }) {
   );
 
   const createEvent = useCallback(
-    async ({ name, slug, status = 'draft' }: { name: string; slug?: string; status?: Event['status'] }): Promise<Event | null> => {
+    async ({ name, slug, status = 'draft', preset }: { name: string; slug?: string; status?: Event['status']; preset?: string | null }): Promise<Event | null> => {
       const id = (slug || name)
         .toLowerCase()
         .trim()
@@ -91,6 +91,18 @@ export function ActiveEventProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify(evt),
         });
         if (!res.ok) return null;
+        // Seed the new (blank) event from a preset so it isn't empty. Default to
+        // the IREC preset; pass preset:null to skip. Dynamic import avoids a
+        // static import cycle (presets → services → auth → ActiveEventProvider).
+        if (preset !== null) {
+          try {
+            const { getPreset, DEFAULT_PRESET_ID, PresetService } = await import('./presets');
+            const p = getPreset(preset ?? DEFAULT_PRESET_ID);
+            if (p) await PresetService.applyToEvent(id, p, 'fill-empty');
+          } catch {
+            /* preset seeding is best-effort */
+          }
+        }
         await refresh();
         return evt;
       } catch {

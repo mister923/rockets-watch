@@ -1,6 +1,14 @@
 /// <reference types="@cloudflare/workers-types" />
 import type { Env } from './types';
-import { getUserByEmail, upsertUser, listMembershipsForUser } from './db';
+import {
+  getUserByEmail,
+  upsertUser,
+  listMembershipsForUser,
+  getInviteByToken,
+  getTeamByJoinCode,
+  upsertInvite,
+  upsertMembership,
+} from './db';
 
 /**
  * Auth seam (prod / Workers) — the ONE place identity is verified. Mirror of
@@ -19,6 +27,10 @@ export interface Principal {
 }
 
 const enc = new TextEncoder();
+
+function newRowId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
 
 function b64url(bytes: Uint8Array): string {
   let s = '';
@@ -153,6 +165,55 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
       const user = await getUserByEmail(env, principal.email);
       if (!user) return json({ ok: false, error: 'unknown user' }, 401);
       return json({ ok: true, user, memberships: await listMembershipsForUser(env, user.id as string) });
+    }
+    // Accept a team invite — the token↔email binding is the security property.
+    if (route === 'accept-invite' && req.method === 'POST') {
+      const principal = await authenticate(env, req);
+      if (!principal) return json({ ok: false, error: 'unauthenticated' }, 401);
+      const { token } = (await req.json()) as { token?: string };
+      if (!token) return json({ ok: false, error: 'token required' }, 400);
+      const invite = await getInviteByToken(env, token);
+      if (!invite || invite.status !== 'pending') return json({ ok: false, error: 'invalid or used invite' }, 404);
+      if (String(invite.email).toLowerCase() !== principal.email.toLowerCase()) {
+        return json({ ok: false, error: 'invite is for a different email' }, 403);
+      }
+      const user = await getUserByEmail(env, principal.email);
+      if (!user) return json({ ok: false, error: 'unknown user' }, 401);
+      const userId = user.id as string;
+      const now = new Date().toISOString();
+      const existing = (await listMembershipsForUser(env, userId)).find(
+        (m) => String(m.teamId) === String(invite.teamId) && String(m.role) === String(invite.role),
+      );
+      const membership = existing
+        ? { ...existing, status: 'active' }
+        : { id: newRowId('mem'), userId, role: invite.role, eventId: invite.eventId, teamId: invite.teamId, status: 'active', createdAt: now };
+      await upsertMembership(env, membership);
+      user.kind = 'team';
+      await upsertUser(env, user);
+      invite.status = 'accepted';
+      invite.acceptedAt = now;
+      invite.acceptedUserId = userId;
+      await upsertInvite(env, invite);
+      return json({ ok: true, memberships: await listMembershipsForUser(env, userId) });
+    }
+    // Join a team by its captain-shared join code — creates a PENDING membership.
+    if (route === 'join-team' && req.method === 'POST') {
+      const principal = await authenticate(env, req);
+      if (!principal) return json({ ok: false, error: 'unauthenticated' }, 401);
+      const { eventId, joinCode } = (await req.json()) as { eventId?: string; joinCode?: string };
+      if (!eventId || !joinCode) return json({ ok: false, error: 'eventId and joinCode required' }, 400);
+      const team = await getTeamByJoinCode(env, eventId, joinCode);
+      if (!team) return json({ ok: false, error: 'no team matches that join code' }, 404);
+      const user = await getUserByEmail(env, principal.email);
+      if (!user) return json({ ok: false, error: 'unknown user' }, 401);
+      const userId = user.id as string;
+      const existing = (await listMembershipsForUser(env, userId)).find((m) => String(m.teamId) === String(team.id));
+      if (existing) {
+        return json({ ok: true, status: existing.status ?? 'active', teamId: team.id, teamName: team.teamName });
+      }
+      const now = new Date().toISOString();
+      await upsertMembership(env, { id: newRowId('mem'), userId, role: 'teamMember', eventId, teamId: team.id, status: 'pending', createdAt: now });
+      return json({ ok: true, status: 'pending', teamId: team.id, teamName: team.teamName });
     }
     return json({ ok: false, error: 'unknown auth route' }, 404);
   } catch (err) {

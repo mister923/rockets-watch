@@ -1,7 +1,8 @@
 import { getEventStore, newId, nowISO } from './EventStore';
 import { toRocketFields } from '../ork/toRocketRecord';
-import { generateValidationCode, normalizeCode } from './validationCode';
+import { generateValidationCode } from './validationCode';
 import { guessCategory } from './categories';
+import { DEMO_JUDGES, demoSlug } from './demoJudges';
 import { authHeader } from '../lib/auth';
 import type {
   AssignmentStatus,
@@ -24,7 +25,10 @@ import type {
   Role,
   Rocket,
   Team,
+  TeamInvite,
+  TeamRole,
   User,
+  ChangeRequestMessage,
 } from './types';
 
 /**
@@ -57,16 +61,37 @@ export async function postEntity<T extends { id?: string }>(entity: string, row:
   return data.row ?? row;
 }
 
-async function deleteEntity(entity: string, id: string): Promise<void> {
+export async function deleteEntity(entity: string, id: string): Promise<void> {
   const res = await fetch(`${apiBase()}/api/db/${entity}/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { ...authHeader() } });
   if (!res.ok) throw new Error(`Could not delete ${entity} (${res.status})`);
   const data = (await res.json()) as { ok?: boolean; error?: string };
   if (!data.ok) throw new Error(data.error || `Could not delete ${entity}`);
 }
 
-function audit(action: string, detail?: string, actor = 'admin') {
+/** Shallow-merge PATCH for a single global-table row (users/memberships/invites). */
+export async function patchEntity<T>(entity: string, id: string, patch: Partial<T>): Promise<T> {
+  const res = await fetch(`${apiBase()}/api/db/${entity}/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw new Error(`Could not update ${entity} (${res.status})`);
+  const data = (await res.json()) as { ok?: boolean; row?: T; error?: string };
+  if (!data.ok) throw new Error(data.error || `Could not update ${entity}`);
+  return data.row as T;
+}
+
+/** GET a global (unscoped) entity list — users/memberships/invites return every row as a bare array. */
+export async function listEntity<T>(entity: string): Promise<T[]> {
+  const res = await fetch(`${apiBase()}/api/db/${entity}`, { headers: { ...authHeader() } });
+  if (!res.ok) return [];
+  const data = (await res.json()) as unknown;
+  return Array.isArray(data) ? (data as T[]) : [];
+}
+
+function audit(action: string, detail?: string, actor = 'admin', teamId?: string) {
   store().update((s) => {
-    s.audit.unshift({ id: newId(), at: nowISO(), actor, action, detail });
+    s.audit.unshift({ id: newId(), at: nowISO(), actor, action, detail, teamId });
     if (s.audit.length > 500) s.audit.length = 500;
   });
 }
@@ -511,6 +536,22 @@ export const EventService = {
 // Portal submissions + approval workflow
 // ---------------------------------------------------------------------------
 
+/**
+ * Read the freshest submission row, mutate it, persist per-row (submissions is a
+ * PRESERVE table written via postEntity), and mirror into the store WITHOUT the
+ * destructive whole-state PUT. The single write path for all submission edits.
+ */
+async function mutateSubmission(id: string, fn: (sub: PortalSubmission) => void): Promise<void> {
+  let saved: PortalSubmission | undefined;
+  store().update((s) => {
+    const sub = s.submissions.find((x) => x.id === id);
+    if (!sub) return;
+    fn(sub);
+    saved = { ...sub };
+  }, { persistServer: false });
+  if (saved) await postEntity('submissions', saved);
+}
+
 export const PortalService = {
   async submit(submission: Omit<PortalSubmission, 'id' | 'status' | 'submittedAt'>): Promise<PortalSubmission> {
     const sub: PortalSubmission = {
@@ -535,14 +576,70 @@ export const PortalService = {
     return saved;
   },
 
-  setStatus(id: string, status: PortalSubmission['status'], note?: string): void {
-    store().update((s) => {
-      const sub = s.submissions.find((x) => x.id === id);
-      if (sub) {
-        sub.status = status;
-        sub.reviewedAt = nowISO();
-        sub.reviewNote = note;
+  async setStatus(id: string, status: PortalSubmission['status'], note?: string, reviewedBy?: string): Promise<void> {
+    await mutateSubmission(id, (sub) => {
+      sub.status = status;
+      sub.reviewedAt = nowISO();
+      sub.reviewNote = note;
+      if (reviewedBy) sub.reviewedBy = reviewedBy;
+    });
+  },
+
+  // --- Structured, threaded change requests (embedded in the submission doc) ---
+
+  /** Reviewer flags one or more specific items for change; moves the submission to changes_requested. */
+  async requestChanges(id: string, items: { target: string; targetLabel?: string; body: string }[], reviewer?: { id?: string; name?: string; email?: string }): Promise<void> {
+    await mutateSubmission(id, (sub) => {
+      const now = nowISO();
+      sub.changeRequests ??= [];
+      for (const it of items) {
+        sub.changeRequests.push({
+          id: `cr-${newId()}`,
+          target: it.target,
+          targetLabel: it.targetLabel,
+          status: 'open',
+          createdBy: reviewer?.email ?? reviewer?.id ?? 'staff',
+          createdByName: reviewer?.name,
+          createdAt: now,
+          messages: [{ id: `crm-${newId()}`, author: 'reviewer', authorUserId: reviewer?.id, authorName: reviewer?.name, body: it.body, at: now }],
+        });
       }
+      sub.status = 'changes_requested';
+      sub.reviewedAt = now;
+      sub.reviewedBy = reviewer?.email ?? reviewer?.id ?? sub.reviewedBy;
+    });
+  },
+
+  async addChangeMessage(id: string, crId: string, msg: { author: ChangeRequestMessage['author']; body: string; userId?: string; name?: string }): Promise<void> {
+    await mutateSubmission(id, (sub) => {
+      const cr = (sub.changeRequests ?? []).find((c) => c.id === crId);
+      if (!cr) return;
+      cr.messages.push({ id: `crm-${newId()}`, author: msg.author, authorUserId: msg.userId, authorName: msg.name, body: msg.body, at: nowISO() });
+    });
+  },
+
+  async replyToChangeRequest(id: string, crId: string, body: string, team?: { userId?: string; name?: string }): Promise<void> {
+    return this.addChangeMessage(id, crId, { author: 'team', body, userId: team?.userId, name: team?.name });
+  },
+
+  /** Reviewer resolves one change request; when none remain open, the submission returns to pending. */
+  async resolveChangeRequest(id: string, crId: string, reviewer?: { id?: string; email?: string }): Promise<void> {
+    await mutateSubmission(id, (sub) => {
+      const cr = (sub.changeRequests ?? []).find((c) => c.id === crId);
+      if (!cr) return;
+      cr.status = 'resolved';
+      cr.resolvedAt = nowISO();
+      cr.resolvedBy = reviewer?.email ?? reviewer?.id;
+      if ((sub.changeRequests ?? []).every((c) => c.status === 'resolved') && sub.status === 'changes_requested') {
+        sub.status = 'pending';
+      }
+    });
+  },
+
+  /** Team edits a flagged field value on the submission itself. */
+  async updateSubmissionField(id: string, key: string, value: string): Promise<void> {
+    await mutateSubmission(id, (sub) => {
+      (sub.fields as Record<string, unknown>)[key] = value;
     });
   },
 
@@ -559,7 +656,7 @@ export const PortalService = {
    * submissions page, there is no second per-image approval step), and mark the
    * submission approved.
    */
-  approve(id: string): { teamId: string } | null {
+  approve(id: string, reviewedBy?: string): { teamId: string } | null {
     let result: { teamId: string } | null = null;
     store().update((s) => {
       const sub = s.submissions.find((x) => x.id === id);
@@ -646,10 +743,13 @@ export const PortalService = {
         Object.assign(rocket, toRocketFields(sub.ork.extract), { updatedAt: nowISO() });
       }
 
-      // assign a unique two-word self-service code on first approval
-      if (!team.validationCode) {
-        team.validationCode = generateValidationCode(s.teams.map((t) => t.validationCode).filter(Boolean) as string[]);
+      // Mint a shareable join code (teammates use it to request to join). Keep the
+      // legacy two-word validationCode too, only for the resend-code email path.
+      if (!team.joinCode) {
+        const taken = s.teams.flatMap((t) => [t.joinCode, t.validationCode]).filter(Boolean) as string[];
+        team.joinCode = generateValidationCode(taken);
       }
+      if (!team.validationCode) team.validationCode = team.joinCode;
 
       // promote submission media — approving the submission IS the approval, so
       // these go live on broadcast immediately (no second per-image step)
@@ -680,6 +780,7 @@ export const PortalService = {
 
       sub.status = 'approved';
       sub.reviewedAt = nowISO();
+      sub.reviewedBy = reviewedBy;
       sub.targetTeamId = team.id;
       result = { teamId: team.id };
       s.audit.unshift({ id: newId(), at: nowISO(), actor: 'admin', action: 'portal.approve', detail: team.teamName });
@@ -701,22 +802,6 @@ function clock(): string {
 }
 
 export const TeamSelfService = {
-  /** Verify a team number + validation code. Returns the team or null. */
-  authenticate(teamNumber: string, code: string): Team | null {
-    const norm = normalizeCode(code);
-    if (!norm) return null;
-    const wanted = String(teamNumber).trim().replace(/^#/, '');
-    const t = store()
-      .get()
-      .teams.find(
-        (x) =>
-          String(x.teamNumber).trim() === wanted &&
-          !!x.validationCode &&
-          normalizeCode(x.validationCode) === norm,
-      );
-    return t ?? null;
-  },
-
   rocketForTeam(teamId: string): Rocket | undefined {
     return store().get().rockets.find((r) => r.teamId === teamId);
   },
@@ -1087,8 +1172,78 @@ export const MembershipService = {
     const m: Membership = { id: partial.id ?? `mem-${newId()}`, createdAt: nowISO(), ...partial } as Membership;
     return postEntity('memberships', m);
   },
-  async grant(userId: string, role: Role, opts: { eventId?: string | null; teamId?: string } = {}): Promise<Membership> {
-    return this.add({ userId, role, eventId: opts.eventId ?? store().get().eventId, teamId: opts.teamId });
+  async grant(
+    userId: string,
+    role: Role,
+    opts: { eventId?: string | null; teamId?: string; status?: 'active' | 'pending' } = {},
+  ): Promise<Membership> {
+    return this.add({ userId, role, eventId: opts.eventId ?? store().get().eventId, teamId: opts.teamId, status: opts.status });
+  },
+  /** Captain confirms a pending member. */
+  async confirm(id: string): Promise<Membership> {
+    return patchEntity<Membership>('memberships', id, { status: 'active' });
+  },
+  async setRole(id: string, role: Role): Promise<Membership> {
+    return patchEntity<Membership>('memberships', id, { role });
+  },
+  async revoke(id: string): Promise<void> {
+    return deleteEntity('memberships', id);
+  },
+  /** All memberships for a team (global list, filtered client-side). */
+  async listForTeam(teamId: string): Promise<Membership[]> {
+    const all = await listEntity<Membership>('memberships');
+    return all.filter((m) => m.teamId === teamId);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Team invites (global entity) — a captain invites teammates by email
+// ---------------------------------------------------------------------------
+
+export const InviteService = {
+  async create(input: { teamId: string; email: string; role?: TeamRole; invitedBy?: { userId?: string; name?: string } }): Promise<TeamInvite> {
+    const invite: TeamInvite = {
+      id: `inv-${newId()}`,
+      eventId: store().get().eventId,
+      teamId: input.teamId,
+      email: input.email.trim().toLowerCase(),
+      role: input.role ?? 'teamMember',
+      token: (crypto?.randomUUID?.() ?? `${newId()}-${newId()}`).replace(/-/g, ''),
+      status: 'pending',
+      invitedByUserId: input.invitedBy?.userId,
+      invitedByName: input.invitedBy?.name,
+      createdAt: nowISO(),
+    };
+    return postEntity('invites', invite);
+  },
+  async listForTeam(teamId: string): Promise<TeamInvite[]> {
+    const all = await listEntity<TeamInvite>('invites');
+    return all.filter((i) => i.teamId === teamId);
+  },
+  async revoke(id: string): Promise<TeamInvite> {
+    return patchEntity<TeamInvite>('invites', id, { status: 'revoked' });
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Team roster — join the global memberships + users for a team's dashboard
+// ---------------------------------------------------------------------------
+
+export interface TeamMemberAccount {
+  membership: Membership;
+  user?: User;
+}
+
+export const TeamAccountService = {
+  async roster(teamId: string): Promise<TeamMemberAccount[]> {
+    const [memberships, users] = await Promise.all([
+      MembershipService.listForTeam(teamId),
+      listEntity<User>('users'),
+    ]);
+    const byId = new Map(users.map((u) => [u.id, u]));
+    return memberships
+      .filter((m) => m.role === 'teamCaptain' || m.role === 'teamMember')
+      .map((membership) => ({ membership, user: byId.get(membership.userId) }));
   },
 };
 
@@ -1096,20 +1251,83 @@ export const MembershipService = {
 // Registration — ties a captain account to an approved team
 // ---------------------------------------------------------------------------
 
+/** Ensure a team has a shareable join code, minting one if absent. Returns the code. */
+export function ensureJoinCode(teamId: string): string | undefined {
+  const s = store().get();
+  const team = s.teams.find((t) => t.id === teamId);
+  if (!team) return undefined;
+  if (team.joinCode) return team.joinCode;
+  const taken = s.teams.map((t) => t.joinCode).filter(Boolean) as string[];
+  const code = generateValidationCode(taken);
+  TeamService.update(teamId, { joinCode: code });
+  return code;
+}
+
 export const RegistrationService = {
-  /** Ensure a team has a captain account + membership, from its contact email. */
+  /**
+   * Ensure a team has a captain account + active membership (from its contact
+   * email) and a shareable join code. Idempotent — skips creating a duplicate
+   * captain membership if one already exists.
+   */
   async ensureCaptain(teamId: string): Promise<void> {
     const s = store().get();
     const team = s.teams.find((t) => t.id === teamId);
     const email = team?.contact?.email;
-    if (!team || !email) return;
+    if (!team) return;
+    ensureJoinCode(teamId);
+    if (!email) return;
     const user = await UserService.upsert({ email, displayName: team.contact?.name, kind: 'team' });
-    await MembershipService.grant(user.id, 'teamCaptain', { eventId: s.eventId, teamId });
+    const existing = (await MembershipService.listForTeam(teamId)).find(
+      (m) => m.userId === user.id && m.role === 'teamCaptain',
+    );
+    if (!existing) {
+      await MembershipService.grant(user.id, 'teamCaptain', { eventId: s.eventId, teamId, status: 'active' });
+    } else if (existing.status === 'pending') {
+      await MembershipService.confirm(existing.id);
+    }
     TeamService.update(teamId, { registeredByUserId: user.id, registrationStatus: 'registered' });
+  },
+  /** Backfill: ensure every approved team has a captain account + join code. */
+  async ensureAllCaptains(): Promise<{ processed: number }> {
+    const teams = store().get().teams.filter((t) => t.approvedForBroadcast || t.registrationStatus === 'registered');
+    for (const t of teams) {
+      // eslint-disable-next-line no-await-in-loop
+      await this.ensureCaptain(t.id);
+    }
+    return { processed: teams.length };
   },
   /** Mark a team withdrawn (refund handled per the fee schedule's deadline). */
   withdraw(teamId: string): void {
     TeamService.update(teamId, { registrationStatus: 'withdrawn', active: false });
-    audit('team.withdraw', teamId);
+    audit('team.withdraw', teamId, 'admin', teamId);
   },
 };
+
+// ---------------------------------------------------------------------------
+// Demo seeding — a roster of judges (+ a few org accounts) for the demo
+// ---------------------------------------------------------------------------
+
+/**
+ * Create the DEMO_JUDGES roster as real users + memberships in the given event.
+ * Idempotent via deterministic ids. Works in the deployed app (accounts are
+ * global, outside EventState, so the state-seed script can't create them).
+ */
+export async function seedDemoJudges(eventId: string): Promise<{ created: number }> {
+  let created = 0;
+  for (const entry of DEMO_JUDGES) {
+    const slug = demoSlug(entry.email);
+    const role: Role = entry.role ?? 'judge';
+    // eslint-disable-next-line no-await-in-loop
+    const user = await UserService.upsert({ id: `usr-demo-${slug}`, email: entry.email, displayName: entry.displayName, kind: 'org' });
+    // eslint-disable-next-line no-await-in-loop
+    await MembershipService.add({
+      id: `mem-demo-${slug}`,
+      userId: user.id,
+      role,
+      eventId: role === 'superAdmin' ? null : eventId,
+      status: 'active',
+    });
+    created += 1;
+  }
+  return { created };
+}

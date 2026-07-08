@@ -39,6 +39,9 @@ const TABLES: Record<string, { cols: string[]; bools: string[] }> = {
   opsPipelines: { cols: ['eventId'], bools: [] },
   users: { cols: ['email', 'kind'], bools: ['active'] },
   memberships: { cols: ['userId', 'eventId', 'teamId', 'role'], bools: [] },
+  // Global (NOT event-scoped, NOT preserved) — team invitations. Kept off the
+  // SCOPED list so the destructive state PUT never touches it; client filters by teamId.
+  invites: { cols: ['eventId', 'teamId', 'email', 'role', 'status', 'token'], bools: [] },
 };
 const SCOPED = [
   'teams', 'rockets', 'pads', 'assignments', 'flights', 'media', 'submissions', 'audit',
@@ -163,6 +166,40 @@ export async function upsertUser(env: Env, user: Row): Promise<Row> {
 export async function listMembershipsForUser(env: Env, userId: string): Promise<Row[]> {
   const r = await env.DB.prepare('SELECT doc FROM memberships WHERE userId=?').bind(userId).all<{ doc: string }>();
   return (r.results ?? []).map((x) => JSON.parse(x.doc) as Row);
+}
+
+// ---- team invites & join codes (used by the auth seam) ---------------------
+
+export async function getInviteByToken(env: Env, token: string): Promise<Row | null> {
+  const r = await env.DB.prepare('SELECT doc FROM invites WHERE token=?').bind(String(token)).first<{ doc: string }>();
+  return r ? (JSON.parse(r.doc) as Row) : null;
+}
+export async function listInvitesForTeam(env: Env, teamId: string): Promise<Row[]> {
+  const r = await env.DB.prepare('SELECT doc FROM invites WHERE teamId=?').bind(teamId).all<{ doc: string }>();
+  return (r.results ?? []).map((x) => JSON.parse(x.doc) as Row);
+}
+export async function listInvitesForEmail(env: Env, email: string): Promise<Row[]> {
+  const r = await env.DB.prepare('SELECT doc FROM invites WHERE email=?').bind(String(email).toLowerCase()).all<{ doc: string }>();
+  return (r.results ?? []).map((x) => JSON.parse(x.doc) as Row);
+}
+export async function upsertInvite(env: Env, invite: Row): Promise<Row> {
+  await insertStmt(env, 'invites', invite).run();
+  return invite;
+}
+/** Resolve a team by its captain-shared join code (scan; joinCode is not a promoted column). */
+export async function getTeamByJoinCode(env: Env, eventId: string, joinCode: string): Promise<Row | null> {
+  const code = String(joinCode).trim().toLowerCase();
+  if (!code) return null;
+  const r = await env.DB.prepare('SELECT doc FROM teams WHERE eventId=?').bind(eventId).all<{ doc: string }>();
+  for (const x of r.results ?? []) {
+    const t = JSON.parse(x.doc) as Row;
+    if (String(t.joinCode ?? '').trim().toLowerCase() === code) return t;
+  }
+  return null;
+}
+export async function upsertMembership(env: Env, row: Row): Promise<Row> {
+  await insertStmt(env, 'memberships', row).run();
+  return row;
 }
 
 /** Mark a team's fee payment as paid (called from the Stripe webhook). */

@@ -32,6 +32,8 @@ import { padsByGroup } from '../eventData/pads';
 import { TeamSelect } from '../components/TeamSelect';
 import { EventSelector } from '../components/EventSelector';
 import { OpsTab } from './input/OpsTab';
+import { SubmissionDetail } from './input/SubmissionDetail';
+import { useAuth } from '../lib/auth';
 import { Link } from 'react-router-dom';
 import type {
   AssignmentStatus,
@@ -857,149 +859,84 @@ function FlightRow({ state, flight }: { state: EventState; flight: Flight }) {
 export function SubmissionsTab({ state }: { state: EventState }) {
   const pending = pendingSubmissions(state);
   const openLightbox = useLightbox();
+  const { user } = useAuth();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = selectedId ? state.submissions.find((s) => s.id === selectedId) ?? null : null;
+
+  const approve = (subId: string) => {
+    const r = PortalService.approve(subId, user?.email);
+    if (!r) return;
+    void RegistrationService.ensureCaptain(r.teamId);
+    const team = getEventStore().get().teams.find((t) => t.id === r.teamId);
+    const recipients = team ? teamEmails(team) : [];
+    const code = team?.joinCode ?? team?.validationCode ?? '(none)';
+    const proceed = window.confirm(
+      `Approved — join code "${code}" assigned. The captain can sign in with their email; share the join code with teammates. Uploaded photos are now live on broadcast.\n\n` +
+        (recipients.length
+          ? `Email approval + sign-in instructions to ${recipients.length} recipient(s)?\n${recipients.join(', ')}`
+          : 'No member/contact emails on file, so no email will be sent.'),
+    );
+    if (proceed && team && recipients.length) {
+      void sendTeamApprovalEmail(team).then((res) => {
+        if (!res.ok) window.alert(`Email failed: ${String(res.error)}`);
+      });
+    }
+    setSelectedId(null);
+  };
+
+  const reject = (subId: string) => {
+    if (!window.confirm('Reject this submission?')) return;
+    const note = window.prompt('Reason (optional)') ?? undefined;
+    void PortalService.setStatus(subId, 'rejected', note, user?.email);
+    setSelectedId(null);
+  };
+
+  const remove = (subId: string) => {
+    if (window.confirm('Permanently delete this submission?')) {
+      void PortalService.remove(subId);
+      setSelectedId(null);
+    }
+  };
+
   return (
     <div className="in-stack">
       <div className="in-bar">
         <span className="in-muted">{state.submissions.length} submissions · {pending} pending</span>
       </div>
-      {state.submissions.map((sub) => {
-        const f = sub.fields;
-        return (
-          <div key={sub.id} className="in-card">
-            <div className="in-bar">
-              <strong>{f.teamName ?? '(no name)'}</strong>
-              <span className="in-sub">{f.universityName ?? ''}</span>
-              <span className={`in-pill sub-${sub.status}`}>{sub.status}</span>
-              {sub.targetTeamId && <span className="in-sub">→ claims {teamLabel(state, sub.targetTeamId)}</span>}
-              <span className="in-sub">{new Date(sub.submittedAt).toLocaleString()}</span>
-            </div>
-
-            <div className="in-sub-fields">
-              {(Object.entries(f) as [string, unknown][])
-                .filter(([, v]) => v != null && v !== '' && typeof v !== 'object')
-                .map(([k, v]) => (
-                  <span key={k} className="in-kv">
-                    <em>{k}</em> {String(v)}
-                  </span>
-                ))}
-              {f.members && f.members.length > 0 && (
-                <span className="in-kv">
-                  <em>members</em> {f.members.map((m) => `${m.name}${m.role ? ` (${m.role})` : ''}`).join(', ')}
-                </span>
-              )}
-              {f.social &&
-                (Object.entries(f.social) as [string, string | undefined][])
-                  .filter(([, v]) => v)
-                  .map(([k, v]) => (
-                    <span key={k} className="in-kv">
-                      <em>{k}</em> {v}
-                    </span>
-                  ))}
-            </div>
-
-            {(sub.media.length > 0 || sub.ork) && (
-              <div className="in-sub-media">
-                <span className="in-label">uploads</span>
-                <div className="in-media-grid">
-                  {sub.media.map((m) => {
-                    const src = m.url ?? m.dataUrl;
-                    return (
-                      <figure key={m.id} className="in-media-tile">
-                        {src ? (
-                          <button
-                            type="button"
-                            className="in-thumb-btn"
-                            onClick={() => openLightbox({ src, caption: `${m.role.replace(/_/g, ' ')} · ${m.fileName}` })}
-                          >
-                            <img src={src} alt={m.fileName} />
-                          </button>
-                        ) : (
-                          <div className="in-thumb-missing">no preview</div>
-                        )}
-                        <figcaption>{m.role.replace(/_/g, ' ')}</figcaption>
-                      </figure>
-                    );
-                  })}
-                  {sub.ork && (
-                    <figure className="in-media-tile">
-                      {sub.ork.fileUrl ? (
-                        <a className="in-doc-tile" href={sub.ork.fileUrl} target="_blank" rel="noreferrer">
-                          <span className="in-doc-icon">ORK</span>
-                          <span className="in-doc-name">{sub.ork.fileName}</span>
-                        </a>
-                      ) : (
-                        <div className="in-doc-tile is-local">
-                          <span className="in-doc-icon">ORK</span>
-                          <span className="in-doc-name">{sub.ork.fileName}</span>
-                        </div>
-                      )}
-                      <figcaption>openrocket</figcaption>
-                    </figure>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {sub.reviewNote && <p className="in-muted">Review note: {sub.reviewNote}</p>}
-
-            <div className="in-bar">
-              <button
-                className="in-btn primary"
-                onClick={() => {
-                  const r = PortalService.approve(sub.id);
-                  if (!r) return;
-                  void RegistrationService.ensureCaptain(r.teamId);
-                  const team = getEventStore().get().teams.find((t) => t.id === r.teamId);
-                  const recipients = team ? teamEmails(team) : [];
-                  const code = team?.validationCode ?? '(none)';
-                  const proceed = window.confirm(
-                    `Approved — team code "${code}" assigned. Uploaded photos are now live on broadcast.\n\n` +
-                      (recipients.length
-                        ? `Email the code + self-service instructions to ${recipients.length} recipient(s)?\n${recipients.join(', ')}`
-                        : 'No member/contact emails on file, so no email will be sent.'),
-                  );
-                  if (proceed && team && recipients.length) {
-                    void sendTeamApprovalEmail(team).then((res) => {
-                      if (!res.ok) window.alert(`Email failed: ${String(res.error)}`);
-                    });
-                  }
-                }}
-              >
-                APPROVE
-              </button>
-              <button
-                className="in-btn warn"
-                onClick={() => {
-                  const note = window.prompt('What changes are needed? (sent as review note)') ?? undefined;
-                  PortalService.setStatus(sub.id, 'changes_requested', note);
-                }}
-              >
-                REQUEST CHANGES
-              </button>
-              <button
-                className="in-btn warn"
-                onClick={() => {
-                  if (window.confirm('Reject this submission?')) {
-                    const note = window.prompt('Reason (optional)') ?? undefined;
-                    PortalService.setStatus(sub.id, 'rejected', note);
-                  }
-                }}
-              >
-                REJECT
-              </button>
-              <button
-                className="in-btn danger"
-                onClick={() => {
-                  if (window.confirm('Permanently delete this submission?')) PortalService.remove(sub.id);
-                }}
-              >
-                DELETE
-              </button>
-            </div>
-          </div>
-        );
-      })}
+      <table className="in-table">
+        <thead>
+          <tr><th>Team</th><th>University</th><th>Status</th><th>Requests</th><th>Submitted</th><th></th></tr>
+        </thead>
+        <tbody>
+          {state.submissions.map((sub) => {
+            const openCrs = (sub.changeRequests ?? []).filter((c) => c.status === 'open').length;
+            return (
+              <tr key={sub.id}>
+                <td><strong>{sub.fields.teamName ?? '(no name)'}</strong>{sub.targetTeamId && <span className="in-sub"> → {teamLabel(state, sub.targetTeamId)}</span>}</td>
+                <td className="in-sub">{sub.fields.universityName ?? ''}</td>
+                <td><span className={`in-pill sub-${sub.status}`}>{sub.status.replace(/_/g, ' ')}</span></td>
+                <td>{openCrs > 0 ? <span className="in-pill sub-changes_requested">{openCrs} open</span> : <span className="in-sub">—</span>}</td>
+                <td className="in-sub">{new Date(sub.submittedAt).toLocaleDateString()}</td>
+                <td><button className="in-btn sm primary" onClick={() => setSelectedId(sub.id)}>Review</button></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
       {state.submissions.length === 0 && <p className="in-muted">No submissions yet.</p>}
+
+      {selected && (
+        <SubmissionDetail
+          sub={selected}
+          state={state}
+          reviewer={user}
+          openLightbox={openLightbox}
+          onClose={() => setSelectedId(null)}
+          onApprove={() => approve(selected.id)}
+          onReject={() => reject(selected.id)}
+          onDelete={() => remove(selected.id)}
+        />
+      )}
     </div>
   );
 }

@@ -84,6 +84,8 @@ export interface CanContext {
 /** Does a user (via their memberships) have `perm` for `eventId`? */
 export function can(memberships: Membership[], eventId: string, perm: Permission, ctx: CanContext = {}): boolean {
   for (const m of membershipsForEvent(memberships, eventId)) {
+    // A self-serve member awaiting captain confirmation has no write capability.
+    if (m.status === 'pending') continue;
     const caps = ROLE_CAPS[m.role];
     if (!caps) continue;
     if (caps.all) return true;

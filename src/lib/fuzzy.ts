@@ -10,7 +10,7 @@
  * across team number, team name and university with the same behaviour.
  */
 
-import type { Team } from '../eventData/types';
+import type { Team, User } from '../eventData/types';
 
 const isBoundary = (ch: string | undefined): boolean =>
   ch === undefined || /[\s\-_/.,#&]/.test(ch);
@@ -95,4 +95,19 @@ export function searchTeams(teams: Team[], query: string): Team[] {
     .filter((x): x is { team: Team; score: number } => x.score != null)
     .sort((a, b) => b.score - a.score || numOf(a.team) - numOf(b.team))
     .map((x) => x.team);
+}
+
+/** Filter + rank users by fuzzy match across display name + email. */
+export function searchUsers(users: User[], query: string): User[] {
+  if (!query.trim()) return users;
+  return users
+    .map((user) => {
+      const a = fuzzyScore(query, user.displayName ?? '');
+      const b = fuzzyScore(query, user.email ?? '');
+      const score = Math.max(a ?? -Infinity, b ?? -Infinity);
+      return { user, score };
+    })
+    .filter((x) => x.score > -Infinity)
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.user);
 }

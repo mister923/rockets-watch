@@ -160,3 +160,42 @@ export function divisions(s: EventState): string[] {
 export function pendingSubmissions(s: EventState): number {
   return s.submissions.filter((sub) => sub.status === 'pending').length;
 }
+
+// ---------------------------------------------------------------------------
+// Per-team read selectors — used by the team dashboard (all pure reads).
+// ---------------------------------------------------------------------------
+
+export function assignmentForTeam(s: EventState, teamId?: string): LaunchAssignment | undefined {
+  return teamId ? s.assignments.find((a) => a.teamId === teamId) : undefined;
+}
+
+/** The team's latest flight (by launch time). */
+export function flightForTeam(s: EventState, teamId?: string): Flight | undefined {
+  if (!teamId) return undefined;
+  return s.flights
+    .filter((f) => f.teamId === teamId)
+    .sort((a, b) => (b.launchTime ?? '').localeCompare(a.launchTime ?? ''))[0];
+}
+
+export function paymentsForTeam(s: EventState, teamId?: string) {
+  return teamId ? (s.payments ?? []).filter((p) => p.teamId === teamId) : [];
+}
+
+export interface FeeLine {
+  fee: import('./types').Fee;
+  payment?: import('./types').Payment;
+  status: import('./types').PaymentStatus;
+}
+
+/** Join the event's fee schedule with this team's payment rows. */
+export function feesForTeam(s: EventState, teamId?: string): FeeLine[] {
+  const payments = paymentsForTeam(s, teamId);
+  return (s.fees ?? []).map((fee) => {
+    const payment = payments.find((p) => p.feeKey === fee.key || p.feeId === fee.id);
+    return { fee, payment, status: payment?.status ?? 'unpaid' };
+  });
+}
+
+export function checkpointHistoryForTeam(s: EventState, teamId?: string) {
+  return teamId ? (s.checkpointSubmissions ?? []).filter((cs) => cs.teamId === teamId) : [];
+}

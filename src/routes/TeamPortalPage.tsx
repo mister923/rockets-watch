@@ -1,4 +1,5 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useEventState } from '../eventData/useEventState';
 import { MediaService, PortalService, TeamSelfService, type TeamLaunchStatus } from '../eventData/services';
 import { extractOrk, toRocketFields } from '../ork';
@@ -9,6 +10,13 @@ import { putFile } from '../lib/fileStore';
 import { TeamSelect } from '../components/TeamSelect';
 import { TeamCheckpoints } from './portal/TeamCheckpoints';
 import { TeamScorePanel } from './portal/TeamScorePanel';
+import { TeamOverviewPanel } from './portal/TeamOverviewPanel';
+import { RocketStatePanel } from './portal/RocketStatePanel';
+import { TeamCollaborationPanel } from './portal/TeamCollaborationPanel';
+import { MySubmissionsPanel } from './portal/MySubmissionsPanel';
+import { useAuth } from '../lib/auth';
+import { useActiveEvent } from '../eventData/ActiveEventProvider';
+import { membershipsForEvent } from '../eventData/roles';
 import type {
   MediaType,
   PortalSubmissionFields,
@@ -87,7 +95,7 @@ export function TeamPortalPage() {
           <p className="portal-kicker">ROCKETS.WATCH · TEAM PORTAL</p>
           <h1>Your team on the broadcast</h1>
           <p className="portal-lede">
-            Submit your team for review, or — once you're approved — manage your live info and launch status with your team code.
+            Submit your team for review, or — once you're approved — sign in to manage your rocket, submissions, checkpoints and judge feedback in one place.
           </p>
           <div className="portal-modeswitch">
             <button className={mode === 'submit' ? 'on' : ''} onClick={() => setMode('submit')}>
@@ -824,104 +832,187 @@ function SubmitFlow() {
 }
 
 // ===========================================================================
-// MANAGE FLOW — code-gated. Team info | Rocket info | Team status.
+// MANAGE FLOW — account-based. The one-stop team dashboard.
 // ===========================================================================
 
-type ManageTab = 'team' | 'rocket' | 'status' | 'checkpoints' | 'score';
+type ManageTab = 'overview' | 'rocket' | 'status' | 'checkpoints' | 'submissions' | 'score' | 'team';
+
+const MANAGE_TABS: { id: ManageTab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'rocket', label: 'Rocket & flight' },
+  { id: 'status', label: 'Launch status' },
+  { id: 'checkpoints', label: 'Checkpoints' },
+  { id: 'submissions', label: 'Submissions' },
+  { id: 'score', label: 'Feedback & score' },
+  { id: 'team', label: 'Team' },
+];
 
 function ManageFlow() {
   const state = useEventState();
-  const [teamId, setTeamId] = useState<string | null>(null);
-  const [num, setNum] = useState('');
-  const [code, setCode] = useState('');
-  const [authErr, setAuthErr] = useState<string | null>(null);
-  const [tab, setTab] = useState<ManageTab>('status');
+  const { user, memberships, isLoading, requestCode, signIn, acceptInvite, joinTeam, refresh } = useAuth();
+  const { activeEventId } = useActiveEvent();
+  const [params, setParams] = useSearchParams();
+  const inviteToken = params.get('invite');
 
-  // live team — re-derived from state every render so edits/sync show through
+  const [tab, setTab] = useState<ManageTab>('overview');
+  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
+  const [inviteMsg, setInviteMsg] = useState<string | null>(null);
+
+  const myTeamMemberships = useMemo(
+    () => membershipsForEvent(memberships, activeEventId).filter((m) => m.role === 'teamCaptain' || m.role === 'teamMember'),
+    [memberships, activeEventId],
+  );
+  const activeMemberships = myTeamMemberships.filter((m) => m.status !== 'pending');
+  const teamId = selectedTeamId ?? activeMemberships[0]?.teamId ?? null;
   const team = teamId ? state.teams.find((t) => t.id === teamId) ?? null : null;
+  const myMembership = activeMemberships.find((m) => m.teamId === teamId);
+  const isCaptain = myMembership?.role === 'teamCaptain';
 
-  const tryAuth = () => {
-    const t = TeamSelfService.authenticate(num, code);
-    if (!t) {
-      setAuthErr('That team number + code didn’t match. Check your approval email.');
-      return;
-    }
-    setAuthErr(null);
-    setTeamId(t.id);
-  };
+  // Auto-accept an invite once signed in, then clear the token from the URL.
+  useEffect(() => {
+    if (!user || !inviteToken) return;
+    let cancelled = false;
+    void (async () => {
+      const res = await acceptInvite(inviteToken);
+      if (cancelled) return;
+      setInviteMsg(res.ok ? 'Invite accepted — welcome to your team!' : res.error ?? 'That invite could not be accepted.');
+      const next = new URLSearchParams(params);
+      next.delete('invite');
+      setParams(next, { replace: true });
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, inviteToken]);
 
-  if (!team) {
+  if (isLoading) {
+    return <main className="portal-main"><section className="portal-card"><p className="portal-help">Loading…</p></section></main>;
+  }
+
+  // 1) Not signed in → passwordless sign-in.
+  if (!user) {
     return (
       <main className="portal-main">
-        <section className="portal-card portal-gate">
-          <h2>Manage your team</h2>
-          <p className="portal-help">
-            Enter your team number and the two-word <strong>team code</strong> from your approval email. With it you can
-            update your live status, pad, profile and photos any time.
-          </p>
-          <div className="portal-grid">
-            <label className="portal-field">
-              <span>Team number</span>
-              <input value={num} onChange={(e) => setNum(e.target.value)} placeholder="e.g. 142" />
-            </label>
-            <label className="portal-field">
-              <span>Team code</span>
-              <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. carrot-clock" />
-            </label>
-          </div>
-          {authErr && <p className="portal-orkerr">⚠ {authErr}</p>}
-          <button className="portal-btn primary" onClick={tryAuth}>
-            Unlock my team
-          </button>
-        </section>
+        <PortalSignIn requestCode={requestCode} signIn={signIn} note={inviteToken ? 'Sign in with the email your invite was sent to.' : undefined} />
       </main>
     );
   }
 
-  const rocket = state.rockets.find((r) => r.teamId === team.id) ?? null;
+  // 2) Signed in but no active team membership.
+  if (!team) {
+    const pendingOnly = myTeamMemberships.length > 0 && activeMemberships.length === 0;
+    return (
+      <main className="portal-main">
+        {inviteMsg && <div className="portal-banner ok">{inviteMsg}</div>}
+        {pendingOnly ? (
+          <section className="portal-card">
+            <h2>Waiting for confirmation</h2>
+            <p className="portal-help">You've asked to join a team — your captain needs to confirm you. Check back shortly.</p>
+            <button className="portal-btn primary" onClick={() => void refresh()}>Refresh</button>
+          </section>
+        ) : (
+          <JoinTeamPanel eventId={activeEventId} joinTeam={joinTeam} onJoined={() => void refresh()} />
+        )}
+      </main>
+    );
+  }
 
+  // 3) Active member → the dashboard.
+  const rocket = state.rockets.find((r) => r.teamId === team.id) ?? null;
   return (
     <main
       className="portal-main"
-      style={
-        {
-          '--p-primary': team.primaryColor,
-          '--p-secondary': team.secondaryColor,
-          '--p-accent': team.accentColor,
-        } as CSSProperties
-      }
+      style={{ '--p-primary': team.primaryColor, '--p-secondary': team.secondaryColor, '--p-accent': team.accentColor } as CSSProperties}
     >
+      {inviteMsg && <div className="portal-banner ok">{inviteMsg}</div>}
       <div className="portal-banner ok">
-        <strong>{team.teamName}</strong> · #{team.teamNumber} — you're managing your live broadcast info.{' '}
-        <button className="portal-link" onClick={() => setTeamId(null)}>
-          Sign out
-        </button>
+        <strong>{team.teamName}</strong> · #{team.teamNumber} — {isCaptain ? 'you are the team captain.' : 'team member.'}{' '}
+        {activeMemberships.length > 1 && (
+          <select value={teamId ?? ''} onChange={(e) => setSelectedTeamId(e.target.value)} style={{ marginLeft: 8 }}>
+            {activeMemberships.map((m) => {
+              const t = state.teams.find((x) => x.id === m.teamId);
+              return <option key={m.teamId} value={m.teamId}>{t?.teamName ?? m.teamId}</option>;
+            })}
+          </select>
+        )}
       </div>
 
       <nav className="portal-tabs">
-        <button className={tab === 'team' ? 'on' : ''} onClick={() => setTab('team')}>
-          Team info
-        </button>
-        <button className={tab === 'rocket' ? 'on' : ''} onClick={() => setTab('rocket')}>
-          Rocket info
-        </button>
-        <button className={tab === 'status' ? 'on' : ''} onClick={() => setTab('status')}>
-          Team status
-        </button>
-        <button className={tab === 'checkpoints' ? 'on' : ''} onClick={() => setTab('checkpoints')}>
-          Checkpoints
-        </button>
-        <button className={tab === 'score' ? 'on' : ''} onClick={() => setTab('score')}>
-          My score
-        </button>
+        {MANAGE_TABS.map((t) => (
+          <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
+        ))}
       </nav>
 
+      {tab === 'overview' && <TeamOverviewPanel team={team} state={state} />}
+      {tab === 'rocket' && <><RocketStatePanel team={team} state={state} /><ManageRocketInfo team={team} rocket={rocket} /></>}
       {tab === 'status' && <ManageStatus team={team} pads={state.pads} state={state} />}
-      {tab === 'team' && <ManageTeamInfo team={team} />}
-      {tab === 'rocket' && <ManageRocketInfo team={team} rocket={rocket} />}
       {tab === 'checkpoints' && <TeamCheckpoints team={team} state={state} />}
+      {tab === 'submissions' && <MySubmissionsPanel team={team} state={state} user={user} />}
       {tab === 'score' && <TeamScorePanel team={team} state={state} />}
+      {tab === 'team' && <><ManageTeamInfo team={team} /><TeamCollaborationPanel team={team} isCaptain={isCaptain} currentUserId={user.id} state={state} /></>}
     </main>
+  );
+}
+
+function PortalSignIn({ requestCode, signIn, note }: { requestCode: (email: string) => Promise<boolean>; signIn: (email: string, code: string) => Promise<boolean>; note?: string }) {
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [stage, setStage] = useState<'email' | 'code'>('email');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <section className="portal-card">
+      <h2>Sign in to your team</h2>
+      <p className="portal-help">{note ?? 'Manage your registration, rocket, submissions and judge feedback in one place. We’ll email you a one-time code.'}</p>
+      <label className="portal-field">
+        <span>Email</span>
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={stage === 'code'} placeholder="you@school.edu" />
+      </label>
+      {stage === 'code' && (
+        <label className="portal-field">
+          <span>6-digit code</span>
+          <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" placeholder="123456" />
+        </label>
+      )}
+      <div className="portal-bar">
+        {stage === 'email' ? (
+          <button className="portal-btn primary" disabled={busy || !email.trim()} onClick={async () => { setBusy(true); const ok = await requestCode(email.trim()); setBusy(false); setMsg(ok ? 'Code sent — check your email (or the dev relay console).' : 'Could not send a code.'); if (ok) setStage('code'); }}>
+            {busy ? 'Sending…' : 'Send code'}
+          </button>
+        ) : (
+          <>
+            <button className="portal-btn primary" disabled={busy || code.trim().length < 6} onClick={async () => { setBusy(true); const ok = await signIn(email.trim(), code.trim()); setBusy(false); if (!ok) setMsg('Invalid or expired code.'); }}>
+              {busy ? 'Verifying…' : 'Verify & continue'}
+            </button>
+            <button className="portal-btn ghost" onClick={() => setStage('email')}>Back</button>
+          </>
+        )}
+      </div>
+      {msg && <p className="portal-help">{msg}</p>}
+    </section>
+  );
+}
+
+function JoinTeamPanel({ eventId, joinTeam, onJoined }: { eventId: string; joinTeam: (eventId: string, code: string) => Promise<{ ok: boolean; status?: string; teamName?: string; error?: string }>; onJoined: () => void }) {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <section className="portal-card">
+      <h2>Join your team</h2>
+      <p className="portal-help">Enter the join code your captain shared. Registering a brand-new team instead? Use the “Submit / claim a team” tab above.</p>
+      <label className="portal-field">
+        <span>Team join code</span>
+        <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. cedar-comet" />
+      </label>
+      <div className="portal-bar">
+        <button className="portal-btn primary" disabled={busy || !code.trim()} onClick={async () => { setBusy(true); const res = await joinTeam(eventId, code.trim()); setBusy(false); if (!res.ok) setMsg(res.error ?? 'That code did not match a team.'); else { setMsg(`Request sent to ${res.teamName ?? 'your team'} — your captain will confirm you.`); onJoined(); } }}>
+          {busy ? 'Sending…' : 'Request to join'}
+        </button>
+      </div>
+      {msg && <p className="portal-savemsg">{msg}</p>}
+    </section>
   );
 }
 

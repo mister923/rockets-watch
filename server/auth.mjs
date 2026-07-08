@@ -12,7 +12,17 @@
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { getEnv } from './loadEnv.mjs'
-import { getUserByEmail, upsertUser, listMembershipsForUser } from './db.mjs'
+import {
+  getUserByEmail,
+  upsertUser,
+  listMembershipsForUser,
+  getInviteByToken,
+  getTeamByJoinCode,
+  upsertInvite,
+  upsertMembership,
+} from './db.mjs'
+
+const newRowId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 
 const SECRET = getEnv('AUTH_SECRET') || 'dev-insecure-auth-secret-change-me'
 const TOKEN_TTL_SEC = 30 * 24 * 60 * 60 // 30 days
@@ -153,6 +163,51 @@ export async function handleAuthHttp(req, res, url) {
       const user = getUserByEmail(principal.email)
       if (!user) return send(res, 401, { ok: false, error: 'unknown user' }), true
       return send(res, 200, { ok: true, user, memberships: listMembershipsForUser(user.id) }), true
+    }
+    // Accept a team invite — the token↔email binding is the security property.
+    if (route === 'accept-invite' && req.method === 'POST') {
+      const principal = authenticate(req)
+      if (!principal) return send(res, 401, { ok: false, error: 'unauthenticated' }), true
+      const { token } = JSON.parse((await readBody(req)) || '{}')
+      if (!token) return send(res, 400, { ok: false, error: 'token required' }), true
+      const invite = getInviteByToken(token)
+      if (!invite || invite.status !== 'pending') return send(res, 404, { ok: false, error: 'invalid or used invite' }), true
+      if (String(invite.email).toLowerCase() !== String(principal.email).toLowerCase()) {
+        return send(res, 403, { ok: false, error: 'invite is for a different email' }), true
+      }
+      const user = getUserByEmail(principal.email)
+      if (!user) return send(res, 401, { ok: false, error: 'unknown user' }), true
+      const now = new Date().toISOString()
+      const existing = listMembershipsForUser(user.id).find(
+        (m) => String(m.teamId) === String(invite.teamId) && String(m.role) === String(invite.role),
+      )
+      const membership = existing
+        ? { ...existing, status: 'active' }
+        : { id: newRowId('mem'), userId: user.id, role: invite.role, eventId: invite.eventId, teamId: invite.teamId, status: 'active', createdAt: now }
+      upsertMembership(membership)
+      user.kind = 'team'
+      upsertUser(user)
+      invite.status = 'accepted'
+      invite.acceptedAt = now
+      invite.acceptedUserId = user.id
+      upsertInvite(invite)
+      return send(res, 200, { ok: true, memberships: listMembershipsForUser(user.id) }), true
+    }
+    // Join a team by its captain-shared join code — creates a PENDING membership.
+    if (route === 'join-team' && req.method === 'POST') {
+      const principal = authenticate(req)
+      if (!principal) return send(res, 401, { ok: false, error: 'unauthenticated' }), true
+      const { eventId, joinCode } = JSON.parse((await readBody(req)) || '{}')
+      if (!eventId || !joinCode) return send(res, 400, { ok: false, error: 'eventId and joinCode required' }), true
+      const team = getTeamByJoinCode(eventId, joinCode)
+      if (!team) return send(res, 404, { ok: false, error: 'no team matches that join code' }), true
+      const user = getUserByEmail(principal.email)
+      if (!user) return send(res, 401, { ok: false, error: 'unknown user' }), true
+      const existing = listMembershipsForUser(user.id).find((m) => String(m.teamId) === String(team.id))
+      if (existing) return send(res, 200, { ok: true, status: existing.status ?? 'active', teamId: team.id, teamName: team.teamName }), true
+      const now = new Date().toISOString()
+      upsertMembership({ id: newRowId('mem'), userId: user.id, role: 'teamMember', eventId, teamId: team.id, status: 'pending', createdAt: now })
+      return send(res, 200, { ok: true, status: 'pending', teamId: team.id, teamName: team.teamName }), true
     }
     return send(res, 404, { ok: false, error: 'unknown auth route' }), true
   } catch (err) {

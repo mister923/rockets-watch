@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { EventState, PaymentStatus } from '../../eventData/types';
 import { FeeService, PaymentService, RegistrationService } from '../../eventData/services';
+import { searchTeams } from '../../lib/fuzzy';
 
 const STATUSES: PaymentStatus[] = ['unpaid', 'paid', 'waived', 'refunded'];
 const money = (n: number, cur = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur }).format(n);
@@ -10,8 +11,10 @@ export function FeesTab({ state }: { state: EventState }) {
   const payments = state.payments ?? [];
   const [label, setLabel] = useState('');
   const [amount, setAmount] = useState('');
+  const [teamQuery, setTeamQuery] = useState('');
 
   const paymentFor = (teamId: string, feeKey: string) => payments.find((p) => p.teamId === teamId && p.feeKey === feeKey);
+  const shownTeams = searchTeams(state.teams, teamQuery);
 
   return (
     <div className="in-stack">
@@ -47,6 +50,10 @@ export function FeesTab({ state }: { state: EventState }) {
 
       <div className="in-card">
         <h3>Team payments</h3>
+        <div className="in-bar">
+          <input placeholder="Search teams…" value={teamQuery} onChange={(e) => setTeamQuery(e.target.value)} style={{ minWidth: 240 }} />
+          <span className="in-muted">{shownTeams.length} of {state.teams.length}</span>
+        </div>
         <div style={{ overflowX: 'auto' }}>
           <table className="in-table">
             <thead>
@@ -59,7 +66,7 @@ export function FeesTab({ state }: { state: EventState }) {
               </tr>
             </thead>
             <tbody>
-              {state.teams.map((team) => (
+              {shownTeams.map((team) => (
                 <tr key={team.id}>
                   <td>
                     <strong>{team.teamName}</strong> <span className="in-muted">#{team.teamNumber}</span>

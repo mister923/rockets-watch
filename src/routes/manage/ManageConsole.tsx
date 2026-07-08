@@ -16,11 +16,14 @@ import { RubricsTab } from '../input/RubricsTab';
 import { SessionsTab } from '../input/SessionsTab';
 import { AwardsTab } from '../input/AwardsTab';
 import { JudgeAssign } from './JudgeAssign';
+import { RocketsManage } from './RocketsManage';
+import { ViewAsPicker } from '../../components/ViewAsPicker';
+import { getPreset, PresetService, DEFAULT_PRESET_ID } from '../../eventData/presets';
 import '../../styles/input.css';
 import '../../styles/console.css';
 
 type SectionId =
-  | 'overview' | 'teams' | 'submissions' | 'fees'
+  | 'overview' | 'teams' | 'rockets' | 'submissions' | 'fees'
   | 'checkpoints' | 'rubrics' | 'judges' | 'scoring'
   | 'sessions' | 'awards';
 
@@ -34,7 +37,7 @@ interface SectionDef {
 
 const NAV: { group: string; items: SectionId[] }[] = [
   { group: 'Overview', items: ['overview'] },
-  { group: 'Registration', items: ['teams', 'submissions', 'fees'] },
+  { group: 'Registration', items: ['teams', 'rockets', 'submissions', 'fees'] },
   { group: 'Pre-event judging', items: ['checkpoints', 'rubrics', 'judges', 'scoring'] },
   { group: 'Ceremony', items: ['sessions', 'awards'] },
 ];
@@ -42,6 +45,7 @@ const NAV: { group: string; items: SectionId[] }[] = [
 const SECTIONS: Record<SectionId, SectionDef> = {
   overview: { id: 'overview', label: 'Overview', title: 'Overview', desc: 'Where the competition stands right now.', Body: Overview },
   teams: { id: 'teams', label: 'Teams', title: 'Teams & roster', desc: 'The registered teams — identity, category, and broadcast profile.', Body: TeamsTab },
+  rockets: { id: 'rockets', label: 'Rockets', title: 'Rockets', desc: 'Create and edit each team’s rocket — specs, photos, and .ork flight data.', Body: RocketsManage },
   submissions: { id: 'submissions', label: 'Submissions', title: 'Registration review', desc: 'Review and approve team-portal submissions into the roster.', Body: SubmissionsTab },
   fees: { id: 'fees', label: 'Fees', title: 'Fees & payments', desc: 'The fee schedule and each team’s payment + registration status.', Body: FeesTab },
   checkpoints: { id: 'checkpoints', label: 'Checkpoints', title: 'Checkpoints', desc: 'The progress-report schedule and each checkpoint’s review queue.', Body: CheckpointsTab },
@@ -99,6 +103,7 @@ export function ManageConsole() {
             ) : (
               <Link to="/login" className="cx-muted">Sign in</Link>
             )}
+            <ViewAsPicker />
           </div>
           <nav className="cx-nav">
             {NAV.map((grp) => (
@@ -157,8 +162,25 @@ function Overview({ state }: { state: EventState }) {
     </div>
   );
 
+  const needsPreset = (state.checkpoints ?? []).length === 0 || (state.rubrics ?? []).length === 0;
+
   return (
     <>
+      {needsPreset && (
+        <div className="cx-card" style={{ marginBottom: '1rem', borderColor: 'var(--gold)' }}>
+          <strong>This event has no checkpoints or rubrics.</strong>
+          <p className="cx-muted" style={{ margin: '0.35rem 0 0.6rem' }}>Apply the IREC 2026 preset to seed the standard checkpoint schedule, rubrics, fees and ops pipeline.</p>
+          <button
+            className="cx-btn primary"
+            onClick={() => {
+              const p = getPreset(DEFAULT_PRESET_ID);
+              if (p) void PresetService.applyToEvent(state.eventId, p, 'fill-empty');
+            }}
+          >
+            Apply IREC 2026 preset
+          </button>
+        </div>
+      )}
       <div className="cx-stats">
         {stat(state.teams.length, 'Teams')}
         {stat(pending, 'Pending submissions', pending > 0)}

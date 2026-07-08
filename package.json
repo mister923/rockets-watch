@@ -23,6 +23,7 @@
     "cf:migrate": "wrangler d1 migrations apply rocket-broadcast --remote",
     "cf:migrate:local": "wrangler d1 migrations apply rocket-broadcast --local",
     "cf:seed": "node scripts/cf-seed.mjs",
+    "seed:judges": "node scripts/seed-judges.mjs",
     "ingest": "node scripts/ingest-progress-report.mjs"
   },
   "dependencies": {

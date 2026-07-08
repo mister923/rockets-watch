@@ -92,6 +92,9 @@ export function LoginPage() {
             )}
           </div>
           {msg && <p className="in-muted">{msg}</p>}
+          <p className="in-muted" style={{ marginTop: '1rem' }}>
+            New here? <Link to="/signup">Create an account</Link>.
+          </p>
         </div>
       </main>
     </div>

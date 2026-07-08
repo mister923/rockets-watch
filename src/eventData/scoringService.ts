@@ -6,7 +6,7 @@
  * math itself.
  */
 import { getEventStore, newId, nowISO } from './EventStore';
-import { postEntity } from './services';
+import { postEntity, deleteEntity } from './services';
 import { getScheme, DEFAULT_SCHEME_ID } from '../scoring';
 import type { LedgerInput, ScoringInput } from '../scoring/types';
 import { apogeeTargetForCategory } from './categories';
@@ -89,15 +89,41 @@ export const TeamScoreService = {
     });
     audit('score.inquiry', teamId, 'team');
   },
+  /**
+   * Set (or clear, with value===undefined) a manager override for one criterion.
+   * The value wins over the multi-judge mean in `consolidate()` and clears the
+   * outlier flag. Pure input — the engine still does all the math on recompute.
+   */
+  setOverride(teamId: string, component: ScoringComponentKey, criterionId: string, value: number | undefined): void {
+    this.ensure(teamId);
+    store().update((s) => {
+      const ts = (s.teamScores ??= []).find((x) => x.teamId === teamId);
+      if (!ts) return;
+      const overrides = (ts.overrides ??= {});
+      const forComp = (overrides[component] ??= {});
+      if (value == null || Number.isNaN(value)) delete forComp[criterionId];
+      else forComp[criterionId] = value;
+      if (Object.keys(forComp).length === 0) delete overrides[component];
+      ts.updatedAt = nowISO();
+    });
+  },
 };
 
 // ---------------------------------------------------------------------------
 // Judge assignments + score sheets
 // ---------------------------------------------------------------------------
 
+const SCORING_COMPONENTS: ScoringComponentKey[] = ['technicalReport', 'designImplementation', 'podium'];
+
 export const JudgeAssignmentService = {
   listForJudge(judgeId: string): JudgeAssignment[] {
     return (store().get().judgeAssignments ?? []).filter((x) => x.judgeId === judgeId);
+  },
+  listForTeam(teamId: string, component?: ScoringComponentKey): JudgeAssignment[] {
+    return (store().get().judgeAssignments ?? []).filter((x) => x.teamId === teamId && (!component || x.component === component));
+  },
+  isAssigned(judgeId: string, teamId: string, component: ScoringComponentKey): boolean {
+    return (store().get().judgeAssignments ?? []).some((x) => x.judgeId === judgeId && x.teamId === teamId && x.component === component);
   },
   async assign(judgeId: string, teamId: string, component: ScoringComponentKey): Promise<JudgeAssignment> {
     const s = store().get();
@@ -109,6 +135,37 @@ export const JudgeAssignmentService = {
       (st.judgeAssignments ??= []).push(a);
     }, { persistServer: false });
     return a;
+  },
+  /**
+   * Remove an assignment. judgeAssignments is a PRESERVE table, so we must delete
+   * SERVER-SIDE FIRST — otherwise a later state-PUT preserve-merge resurrects the
+   * row — then drop it from the local store without re-persisting.
+   */
+  async unassign(judgeId: string, teamId: string, component: ScoringComponentKey): Promise<void> {
+    const row = (store().get().judgeAssignments ?? []).find((x) => x.judgeId === judgeId && x.teamId === teamId && x.component === component);
+    if (!row) return;
+    await deleteEntity('judgeAssignments', row.id);
+    store().update((st) => {
+      st.judgeAssignments = (st.judgeAssignments ?? []).filter((x) => x.id !== row.id);
+    }, { persistServer: false });
+  },
+  async setAssignment(judgeId: string, teamId: string, component: ScoringComponentKey, on: boolean): Promise<void> {
+    if (on) await this.assign(judgeId, teamId, component);
+    else await this.unassign(judgeId, teamId, component);
+  },
+  async assignMany(judgeId: string, teamIds: string[], component: ScoringComponentKey): Promise<void> {
+    for (const teamId of teamIds) {
+      // eslint-disable-next-line no-await-in-loop
+      await this.assign(judgeId, teamId, component);
+    }
+  },
+  /** Per-component assignment counts for a judge (for UI badges). */
+  countsForJudge(judgeId: string): Record<ScoringComponentKey, number> {
+    const counts = Object.fromEntries(SCORING_COMPONENTS.map((c) => [c, 0])) as Record<ScoringComponentKey, number>;
+    for (const a of this.listForJudge(judgeId)) {
+      if (a.component in counts) counts[a.component] += 1;
+    }
+    return counts;
   },
 };
 
@@ -229,8 +286,15 @@ export function consolidate(teamId: string, component: ScoringComponentKey): Con
   const outliers: Record<string, boolean> = {};
   const rubric = (store().get().rubrics ?? []).find((r) => r.component === component);
   const maxFor = (cid: string) => rubric?.sections.flatMap((s) => s.criteria).find((c) => c.id === cid)?.maxPoints ?? 100;
+  const overrides = TeamScoreService.get(teamId)?.overrides?.[component] ?? {};
 
   for (const cid of criteria) {
+    // A manager override wins over the multi-judge mean and is never an outlier.
+    if (typeof overrides[cid] === 'number') {
+      values[cid] = overrides[cid];
+      outliers[cid] = false;
+      continue;
+    }
     const pts = sheets.map((s) => s.lines.find((l) => l.criterionId === cid)?.points).filter((x): x is number => typeof x === 'number');
     if (pts.length === 0) {
       values[cid] = 0;

@@ -1,14 +1,19 @@
 import { useState } from 'react';
 import type { EventState } from '../../eventData/types';
 import { CheckpointService, CheckpointSubmissionService } from '../../eventData/checkpointService';
+import { searchTeams } from '../../lib/fuzzy';
 
 /** Staff console: checkpoint schedule + a per-checkpoint review queue. */
 export function CheckpointsTab({ state }: { state: EventState }) {
   const checkpoints = CheckpointService.list();
   const [selected, setSelected] = useState<string | null>(checkpoints[0]?.id ?? null);
+  const [teamQuery, setTeamQuery] = useState('');
   const cp = checkpoints.find((c) => c.id === selected);
-  const subs = cp ? CheckpointSubmissionService.forCheckpoint(cp.id) : [];
+  const allSubs = cp ? CheckpointSubmissionService.forCheckpoint(cp.id) : [];
   const teamName = (id: string) => state.teams.find((t) => t.id === id)?.teamName ?? id;
+  // Fuzzy-filter the queue by team.
+  const matchedTeamIds = new Set(searchTeams(state.teams, teamQuery).map((t) => t.id));
+  const subs = teamQuery.trim() ? allSubs.filter((s) => matchedTeamIds.has(s.teamId)) : allSubs;
 
   return (
     <div className="in-stack">
@@ -32,7 +37,11 @@ export function CheckpointsTab({ state }: { state: EventState }) {
           <h3>
             {cp.name} — review queue <span className="in-muted">({cp.submissionType})</span>
           </h3>
-          {subs.length === 0 && <p className="in-muted">No submissions yet.</p>}
+          <div className="in-bar">
+            <input placeholder="Search teams…" value={teamQuery} onChange={(e) => setTeamQuery(e.target.value)} style={{ minWidth: 240 }} />
+            {teamQuery.trim() && <span className="in-muted">{subs.length} of {allSubs.length}</span>}
+          </div>
+          {subs.length === 0 && <p className="in-muted">No submissions{teamQuery.trim() ? ' match' : ' yet'}.</p>}
           {subs.map((sub) => (
             <details key={sub.id} className="in-card">
               <summary>

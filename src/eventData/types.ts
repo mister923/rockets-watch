@@ -53,8 +53,17 @@ export interface Team {
   flyerOfRecord?: string;
   /** Public shared-drive folder the team submitted (internal reference). */
   sharedDriveUrl?: string;
-  /** Two-word self-service code assigned on approval (e.g. "carrot-clock"). */
+  /**
+   * @deprecated Retired as an auth secret with the move to real per-person team
+   * accounts. Retained only for the legacy team-code resend email path until the
+   * captain backfill completes; a later migration drops it.
+   */
   validationCode?: string;
+  /**
+   * Short, non-secret code a captain shares so teammates can request to join the
+   * team (captain then confirms). Minted on approval alongside the captain account.
+   */
+  joinCode?: string;
   /** Registration lifecycle (Phase 3). */
   registrationStatus?: 'pending' | 'registered' | 'withdrawn';
   registeredByUserId?: string;
@@ -283,6 +292,42 @@ export interface PortalSubmission {
   media: PortalSubmissionMedia[];
   /** Required OpenRocket upload: parsed extraction (+ file meta). */
   ork?: PortalOrkUpload;
+  /**
+   * Structured, per-item change requests from the reviewer with a back-and-forth
+   * thread. Embedded here (not a separate table) because `submissions` is already
+   * in the PRESERVE merge-by-id list and written per-row via postEntity, so the
+   * thread survives the destructive state PUT for free.
+   */
+  changeRequests?: ChangeRequest[];
+}
+
+export type ChangeRequestStatus = 'open' | 'resolved';
+
+/**
+ * One reviewer request to change a specific part of a submission, with a thread.
+ * `target` identifies what to fix: a PortalSubmissionFields key (e.g. 'teamName'),
+ * `media:<mediaId>`, `ork`, or 'general'.
+ */
+export interface ChangeRequest {
+  id: string;
+  target: string;
+  targetLabel?: string;
+  status: ChangeRequestStatus;
+  createdBy: string;
+  createdByName?: string;
+  createdAt: ISODate;
+  resolvedAt?: ISODate;
+  resolvedBy?: string;
+  messages: ChangeRequestMessage[];
+}
+
+export interface ChangeRequestMessage {
+  id: string;
+  author: 'reviewer' | 'team';
+  authorUserId?: string;
+  authorName?: string;
+  body: string;
+  at: ISODate;
 }
 
 export interface PortalOrkUpload {
@@ -350,6 +395,8 @@ export interface AuditEntry {
   actor: string;
   action: string;
   detail?: string;
+  /** Team this action concerns, so a team's collaboration log can filter reliably. */
+  teamId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -437,9 +484,39 @@ export interface Membership {
   eventId?: string | null;
   /** Set for team-scoped roles (teamCaptain/teamMember). */
   teamId?: string;
+  /**
+   * 'pending' = a self-serve member who joined via a team's join-code and is
+   * awaiting captain confirmation. Absent ⇒ active (all pre-existing rows).
+   * `can()` grants no write capability while pending, but `me` still returns it
+   * so the portal can show "awaiting confirmation".
+   */
+  status?: 'active' | 'pending';
   /** Scopes a padManager to a pad bank (drives the derived VoiceRole). */
   padGroup?: PadGroup;
   createdAt: ISODate;
+}
+
+/**
+ * A team invitation (global entity, like users/memberships — NEVER event-scoped,
+ * so it is untouched by the destructive `PUT /api/db/state` replace-all). A
+ * captain invites a teammate by email; the link carries `token`; on accept a
+ * teamMember/teamCaptain Membership is created and the user flips to kind:'team'.
+ */
+export interface TeamInvite {
+  id: string;
+  eventId: string;
+  teamId: string;
+  /** Lowercased target address — accept requires the principal's email to match. */
+  email: string;
+  role: TeamRole;
+  /** Random token embedded in the invite link. */
+  token: string;
+  status: 'pending' | 'accepted' | 'revoked';
+  invitedByUserId?: string;
+  invitedByName?: string;
+  createdAt: ISODate;
+  acceptedAt?: ISODate;
+  acceptedUserId?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -583,6 +660,12 @@ export interface TeamScore {
   declaredApogeeAt?: ISODate;
   dtegCompliant?: boolean;
   payloadCubeExempt?: boolean;
+  /**
+   * Per-criterion manager overrides that win over the multi-judge mean during
+   * `consolidate()`. Shape: component → criterionId → points. Set from the
+   * Scoring console; an overridden criterion is never flagged as an outlier.
+   */
+  overrides?: Partial<Record<ScoringComponentKey, Record<string, number>>>;
   computed?: ScoringResult;
   computedAt?: ISODate;
   published?: boolean;

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { EventState, Membership, ScoringComponentKey, User } from '../../eventData/types';
-import { UserService, MembershipService } from '../../eventData/services';
+import { UserService, MembershipService, seedDemoJudges } from '../../eventData/services';
 import { JudgeAssignmentService } from '../../eventData/scoringService';
 import { authHeader } from '../../lib/auth';
+import { MultiTeamSelect } from '../../components/MultiTeamSelect';
 
 /**
  * Assign teams to judges. Create judge accounts (email → user + judge membership),
@@ -55,14 +56,33 @@ export function JudgeAssign({ state }: { state: EventState }) {
     if (!email.trim()) return;
     setBusy(true);
     const user = await UserService.upsert({ email: email.trim(), kind: 'org' });
-    await MembershipService.grant(user.id, 'judge', { eventId: state.eventId });
+    await MembershipService.grant(user.id, 'judge', { eventId: state.eventId, status: 'active' });
     setEmail('');
     await refresh();
     setBusy(false);
   };
 
+  const seedJudges = async () => {
+    setBusy(true);
+    await seedDemoJudges(state.eventId);
+    await refresh();
+    setBusy(false);
+  };
+
   const assignedTeams = (judgeId: string, comp: ScoringComponentKey) =>
-    (state.judgeAssignments ?? []).filter((a) => a.judgeId === judgeId && a.component === comp).map((a) => a.teamId);
+    new Set((state.judgeAssignments ?? []).filter((a) => a.judgeId === judgeId && a.component === comp).map((a) => a.teamId));
+
+  // Round-robin the whole roster across judges for the current component.
+  const distributeAll = async () => {
+    if (judges.length === 0) return;
+    setBusy(true);
+    for (let i = 0; i < state.teams.length; i++) {
+      const judge = judges[i % judges.length];
+      // eslint-disable-next-line no-await-in-loop
+      await JudgeAssignmentService.assign(judge.id, state.teams[i].id, component);
+    }
+    setBusy(false);
+  };
 
   return (
     <div className="cx-section">
@@ -74,8 +94,19 @@ export function JudgeAssign({ state }: { state: EventState }) {
           <button className="cx-btn primary" disabled={busy || !email.trim()} onClick={() => void addJudge()}>
             {busy ? 'Adding…' : 'Add judge'}
           </button>
+          <button className="cx-btn ghost" disabled={busy} onClick={() => void seedJudges()} title="Create a demo roster of judges + a couple of org accounts">
+            Seed demo judges
+          </button>
           {judges.length === 0 && <span className="cx-muted">No judges yet.</span>}
         </div>
+        {judges.length > 0 && (
+          <div className="cx-judge-chips">
+            {judges.map((j) => {
+              const counts = COMPONENTS.map((c) => assignedTeams(j.id, c.id).size).reduce((a, b) => a + b, 0);
+              return <span key={j.id} className="cx-chip">{j.displayName || j.email} <em>{counts}</em></span>;
+            })}
+          </div>
+        )}
       </div>
 
       <div className="cx-card" style={{ marginTop: '1rem' }}>
@@ -90,34 +121,30 @@ export function JudgeAssign({ state }: { state: EventState }) {
                 </option>
               ))}
             </select>
+            <button className="cx-btn ghost sm" disabled={busy || judges.length === 0} onClick={() => void distributeAll()} title="Round-robin every team across the judges">
+              Distribute all
+            </button>
           </label>
         </div>
         {judges.length === 0 ? (
-          <p className="cx-empty">Add a judge to start assigning teams.</p>
+          <p className="cx-empty">Add a judge (or seed demo judges) to start assigning teams.</p>
         ) : (
           judges.map((j) => {
-            const assigned = new Set(assignedTeams(j.id, component));
+            const assigned = assignedTeams(j.id, component);
             return (
               <details key={j.id} className="cx-card" style={{ marginTop: '0.75rem' }}>
                 <summary>
                   <strong>{j.displayName || j.email}</strong> <span className="cx-muted">· {assigned.size} team(s) for {COMPONENTS.find((c) => c.id === component)?.label}</span>
                 </summary>
-                <div className="cx-stats" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px,1fr))', marginTop: '0.75rem' }}>
-                  {state.teams.slice(0, 60).map((t) => (
-                    <label key={t.id} className="cx-row" style={{ fontSize: '0.85rem' }}>
-                      <input
-                        type="checkbox"
-                        checked={assigned.has(t.id)}
-                        onChange={() => void JudgeAssignmentService.assign(j.id, t.id, component)}
-                        disabled={assigned.has(t.id)}
-                      />
-                      <span>
-                        #{t.teamNumber} {t.teamName}
-                      </span>
-                    </label>
-                  ))}
+                <div style={{ marginTop: '0.75rem' }}>
+                  <MultiTeamSelect
+                    teams={state.teams}
+                    selectedIds={assigned}
+                    onToggle={(teamId, next) => void JudgeAssignmentService.setAssignment(j.id, teamId, component, next)}
+                    onSelectAll={(ids) => void JudgeAssignmentService.assignMany(j.id, ids, component)}
+                    onClearAll={(ids) => { ids.forEach((id) => void JudgeAssignmentService.unassign(j.id, id, component)); }}
+                  />
                 </div>
-                <p className="cx-muted" style={{ marginTop: '0.5rem' }}>Showing first 60 teams · checking a box assigns the team (assignments are additive).</p>
               </details>
             );
           })

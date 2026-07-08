@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { EventState } from '../../eventData/types';
 import { SessionService } from '../../eventData/awardService';
+import { MultiTeamSelect } from '../../components/MultiTeamSelect';
 
 /** Poster / podium session scheduling + team selection. */
 export function SessionsTab({ state }: { state: EventState }) {
@@ -50,16 +51,11 @@ export function SessionsTab({ state }: { state: EventState }) {
                 {sess.name} — select teams{' '}
                 <span className="in-muted">({selected.size} selected{sess.kind === 'podium' ? '; IREC selects ≥24' : ''})</span>
               </h3>
-              <div className="in-grid">
-                {state.teams.map((t) => (
-                  <label key={t.id} className="in-field" style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <input type="checkbox" checked={selected.has(t.id)} onChange={() => SessionService.toggleTeam(sess.id, t.id)} />
-                    <span>
-                      #{t.teamNumber} {t.teamName}
-                    </span>
-                  </label>
-                ))}
-              </div>
+              <MultiTeamSelect
+                teams={state.teams}
+                selectedIds={selected}
+                onToggle={(teamId) => SessionService.toggleTeam(sess.id, teamId)}
+              />
             </div>
           );
         })()}

@@ -68,6 +68,8 @@ const TABLES = {
   // Global accounts (NOT event-scoped) — a user holds per-event memberships.
   users: { cols: ['email', 'kind'], bools: ['active'] },
   memberships: { cols: ['userId', 'eventId', 'teamId', 'role'], bools: [] },
+  // Global team invitations — NOT in SCOPED (untouched by the destructive state PUT).
+  invites: { cols: ['eventId', 'teamId', 'email', 'role', 'status', 'token'], bools: [] },
 }
 /** The event-scoped entity tables (everything except the registry + accounts). */
 const SCOPED = [
@@ -256,6 +258,38 @@ export function upsertUser(user) {
 }
 export function listMembershipsForUser(userId) {
   return open().prepare('SELECT doc FROM memberships WHERE userId=?').all(userId).map((r) => JSON.parse(r.doc))
+}
+
+// ---- team invites & join codes (used by the auth seam) --------------------
+
+export function getInviteByToken(token) {
+  const r = open().prepare('SELECT doc FROM invites WHERE token=?').get(String(token))
+  return r ? JSON.parse(r.doc) : null
+}
+export function listInvitesForTeam(teamId) {
+  return open().prepare('SELECT doc FROM invites WHERE teamId=?').all(teamId).map((r) => JSON.parse(r.doc))
+}
+export function listInvitesForEmail(email) {
+  return open().prepare('SELECT doc FROM invites WHERE email=?').all(String(email).toLowerCase()).map((r) => JSON.parse(r.doc))
+}
+export function upsertInvite(invite) {
+  insertStmt('invites').run(rowFor('invites', invite))
+  return invite
+}
+/** Resolve a team by its captain-shared join code (scan; joinCode is not a promoted column). */
+export function getTeamByJoinCode(eventId, joinCode) {
+  const code = String(joinCode).trim().toLowerCase()
+  if (!code) return null
+  const rows = open().prepare('SELECT doc FROM teams WHERE eventId=?').all(eventId)
+  for (const x of rows) {
+    const t = JSON.parse(x.doc)
+    if (String(t.joinCode ?? '').trim().toLowerCase() === code) return t
+  }
+  return null
+}
+export function upsertMembership(row) {
+  insertStmt('memberships').run(rowFor('memberships', row))
+  return row
 }
 
 // ---- generic per-entity REST ----------------------------------------------
