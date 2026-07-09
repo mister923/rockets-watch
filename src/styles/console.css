@@ -413,3 +413,49 @@ th.cx-num { text-align: right; }
   padding: 2rem 1rem; text-align: center; color: var(--text-muted);
   border: 1px dashed var(--border); border-radius: var(--radius); margin-bottom: 0.5rem; font-size: 0.85rem;
 }
+
+/* ---- Mobile: judge portal + console shell ------------------------------ */
+/* iOS: 100vh hides content behind the browser chrome; prefer dvh when supported. */
+@supports (height: 100dvh) {
+  .cx-app { height: 100dvh; }
+}
+/* Fat-finger targets on touch devices, regardless of width. */
+@media (pointer: coarse) {
+  .cx-slider input[type='range'] { height: 16px; }
+  .cx-slider input[type='range']::-webkit-slider-thumb { width: 28px; height: 28px; }
+  .cx-slider input[type='range']::-moz-range-thumb { width: 24px; height: 24px; }
+  .cx-btn, .in-btn { padding: 0.55rem 0.95rem; }
+  .cx-btn.sm, .in-btn.sm { padding: 0.4rem 0.75rem; }
+}
+/* When the split stacks, the doc pane must NOT stay pinned over the rubric. */
+@media (max-width: 1100px) {
+  .cx-doc { position: static; }
+  .cx-doc .cx-pane-body { max-height: none; }
+  .cx-split-judge .cx-doc .cx-pane-body { max-height: none; }
+  .cx-split-judge iframe { height: 55vh !important; min-height: 320px !important; }
+}
+@media (max-width: 720px) {
+  .cx-page, .cx-page.wide { padding: 1rem; }
+  .cx-topbar { padding: 0.6rem 1rem; }
+  .cx-page-head h1 { font-size: 1.3rem; }
+  .cx-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cx-stat { padding: 0.75rem 0.85rem; }
+  .cx-stat .cx-stat-n { font-size: 1.4rem; }
+  /* Review groups: header stacks, progress under the title. */
+  .jd-group-head { flex-direction: column; gap: 0.5rem; }
+  .jd-progress { justify-content: flex-start; min-width: 0; }
+  /* Card-ify the review table rows: name/status stack, action on the right. */
+  .jd-table, .jd-table tbody { display: block; }
+  .jd-table tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.15rem 0.6rem; padding: 0.6rem 0; border-top: 1px solid var(--border);
+  }
+  .jd-table tr:first-child { border-top: 0; }
+  .jd-table td { display: block; padding: 0; border: 0; }
+  .jd-table td:nth-child(2) { font-size: 0.78rem; }
+  .jd-table td:nth-child(4) { grid-column: 2; grid-row: 1 / span 3; align-self: center; text-align: right; }
+  /* Walk nav wraps under the title with room to tap. */
+  .jd-walk { width: 100%; justify-content: space-between; }
+  /* Inspection photo fits the screen. */
+  .jd-inspect-photo.small { max-width: 100%; }
+}
