@@ -5,6 +5,7 @@ import { WaiverService } from '../../eventData/services';
 import { rocketForTeam } from '../../eventData/selectors';
 import { teamFeeSummary } from '../../eventData/fees';
 import { buildTeamTasks, teamReadiness, teamScoreLine, type TaskItem } from '../../eventData/teamTasks';
+import { CoachMarks, CoachTipsButton } from '../../components/CoachMarks';
 
 type PortalView = 'home' | 'fees' | 'checkpoints' | 'rocket' | 'score' | 'team' | 'status' | 'media';
 type Filter = 'all' | 'dueSoon' | 'payments' | 'submissions' | 'team' | 'optional';
@@ -115,7 +116,10 @@ export function TeamInbox({
         <main className="inbox-feed">
           <div className="inbox-feed-head">
             <h2>Needs your attention</h2>
-            <span className="portal-help">{shown.length} open · sorted by urgency</span>
+            <span className="portal-inline">
+              <span className="portal-help">{shown.length} open · sorted by urgency</span>
+              <CoachTipsButton tourId="team-inbox" />
+            </span>
           </div>
           {shown.length === 0 ? (
             <div className="inbox-empty">🎉 Nothing here — you're caught up on this filter.</div>
@@ -184,6 +188,15 @@ export function TeamInbox({
               </>
             ) : <p className="portal-help">Upload your .ork to add a rocket.</p>}
           </div>
+          <CoachMarks
+            tourId="team-inbox"
+            steps={[
+              { target: '.inbox-strip', title: 'Your competition at a glance', body: 'Days to launch week, overall readiness, your next deadline, and any balance due — always up top.' },
+              { target: '.inbox-feed', title: 'What needs doing', body: 'Every open item — fees, progress reports, waivers, documents — sorted by urgency. Each card has one clear action.' },
+              { target: '.inbox-rail', title: 'Filter and explore', body: 'Filter the feed (payments, submissions, team…) or jump straight to fees, your rocket, scores and more.' },
+              { target: '.inbox-context', title: 'Team, rocket & score', body: 'Quick context about your team, your rocket, and how the 1000 points break down.' },
+            ]}
+          />
           <div className="inbox-ctx-card">
             <div className="inbox-ctx-head">Score</div>
             <div className="inbox-ctx-score">{score.published ? `${score.earned} / 1000` : 'Releases after event'}</div>

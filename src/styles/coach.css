@@ -1,0 +1,39 @@
+/* Coach marks — onboarding spotlight + tip cards (shared by all consoles). */
+.coach-root { position: fixed; inset: 0; z-index: 3000; }
+.coach-spot {
+  position: fixed;
+  border: 2px solid #ffa00e;
+  border-radius: 12px;
+  /* The classic spotlight: a giant shadow dims everything but the target. */
+  box-shadow: 0 0 0 100vmax rgba(3, 9, 26, 0.55);
+  pointer-events: none;
+  transition: top 180ms ease, left 180ms ease, width 180ms ease, height 180ms ease;
+}
+.coach-card {
+  position: fixed;
+  background: #fff;
+  color: #0f2847;
+  border: 1px solid #dce6ec;
+  border-radius: 14px;
+  box-shadow: 0 18px 60px rgba(3, 9, 26, 0.35);
+  padding: 1rem 1.1rem 0.85rem;
+  font-family: var(--ui-sans, system-ui, sans-serif);
+}
+.coach-card-title { font-weight: 800; font-size: 0.98rem; margin-bottom: 0.3rem; }
+.coach-card-body { margin: 0 0 0.75rem; font-size: 0.86rem; line-height: 1.5; color: #43596b; }
+.coach-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.coach-card-count { font-size: 0.72rem; color: #7a8ea0; font-variant-numeric: tabular-nums; }
+.coach-card-btns { display: flex; gap: 0.4rem; }
+.coach-btn {
+  border: 1px solid #dce6ec; background: none; color: #43596b;
+  border-radius: 8px; padding: 0.32rem 0.75rem; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+}
+.coach-btn.ghost:hover { background: #f2f7fa; }
+.coach-btn.primary { background: #007a9c; border-color: #007a9c; color: #fff; }
+.coach-btn.primary:hover { background: #00637f; }
+.coach-tips-btn {
+  border: 1px solid var(--border, #dce6ec); background: none; color: var(--text-muted, #7a8ea0);
+  border-radius: 999px; padding: 0.15rem 0.7rem; font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer;
+  white-space: nowrap;
+}
+.coach-tips-btn:hover { color: var(--text, #0f2847); border-color: var(--border-strong, #b9cbd6); }

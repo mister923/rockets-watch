@@ -18,6 +18,7 @@ import { AwardsTab } from '../input/AwardsTab';
 import { JudgeAssign } from './JudgeAssign';
 import { RocketsManage } from './RocketsManage';
 import { ViewAsPicker } from '../../components/ViewAsPicker';
+import { CoachMarks, CoachTipsButton } from '../../components/CoachMarks';
 import { getPreset, PresetService, DEFAULT_PRESET_ID } from '../../eventData/presets';
 import { RegistrationService } from '../../eventData/services';
 import '../../styles/input.css';
@@ -130,7 +131,10 @@ export function ManageConsole() {
         <main className="cx-main">
           <div className="cx-topbar">
             <span className="cx-crumb">Competition Management / <b>{def.label}</b></span>
-            <span className="cx-muted" style={{ fontSize: '0.8rem' }}>{state.teams.length} teams</span>
+            <span className="cx-row" style={{ fontSize: '0.8rem' }}>
+              <CoachTipsButton tourId="manage-console" />
+              <span className="cx-muted">{state.teams.length} teams</span>
+            </span>
           </div>
           <div className="cx-page wide">
             <div className="cx-page-head">
@@ -207,6 +211,14 @@ function Overview({ state }: { state: EventState }) {
         {stat(scores.filter((s) => s.published).length, 'Published')}
         {stat(scores.filter((s) => s.computed?.disqualified).length, 'Disqualified')}
       </div>
+      <CoachMarks
+        tourId="manage-console"
+        steps={[
+          { target: '.cx-side .cx-nav', title: 'Everything pre-event', body: 'Registration review, rockets, fees, checkpoints, rubrics, judge assignment, scoring, sessions and awards — grouped by phase.' },
+          { target: '.cx-stats', title: 'Where the competition stands', body: 'Teams registered, submissions waiting on you, and scoring progress at a glance.' },
+          { target: '.cx-side-ctx', title: 'Events & view-as', body: 'Switch events, manage the registry, and — as an admin — use “View as…” to preview exactly what a judge or team captain sees.' },
+        ]}
+      />
 
       <div className="cx-section">
         <h2>Top standings</h2>

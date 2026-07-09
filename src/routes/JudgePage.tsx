@@ -4,33 +4,60 @@ import { useEventState } from '../eventData/useEventState';
 import { useAuth } from '../lib/auth';
 import { ScoreSheetService, JudgeAssignmentService } from '../eventData/scoringService';
 import { CheckpointSubmissionService, CheckpointService } from '../eventData/checkpointService';
-import { rocketForTeam } from '../eventData/selectors';
+import { rocketForTeam, mediaUrl } from '../eventData/selectors';
 import { categoryLabel } from '../eventData/categories';
 import { TeamSelect } from '../components/TeamSelect';
+import { CoachMarks, CoachTipsButton } from '../components/CoachMarks';
 import type { Criterion, RatingBand, Rubric } from '../scoring/types';
-import type { EventState, ScoreLine, ScoringComponentKey, Team } from '../eventData/types';
+import type { EventState, ScoreLine, ScoreSheet, ScoringComponentKey, Team } from '../eventData/types';
 import '../styles/input.css';
 import '../styles/console.css';
 
-const COMPONENTS: { id: ScoringComponentKey; label: string; cpKey?: string }[] = [
-  { id: 'technicalReport', label: 'Technical Report', cpKey: 'ptr' },
-  { id: 'designImplementation', label: 'Design & Build' },
-  { id: 'podium', label: 'Podium Session' },
+const COMPONENTS: { id: ScoringComponentKey; label: string; cpKey?: string; dueBy: string; hint: string }[] = [
+  { id: 'technicalReport', label: 'Technical Report', cpKey: 'ptr', dueBy: 'before launch week · Jun 15', hint: 'Review each team’s submitted report against the rubric.' },
+  { id: 'designImplementation', label: 'Design & Implementation', dueBy: 'on-site · launch week', hint: 'Physically inspect each assigned rocket with the team during event days.' },
+  { id: 'podium', label: 'Podium Session', dueBy: 'on-site · podium sessions', hint: 'Score the team’s podium presentation.' },
 ];
 
-/** Judge portal — two-pane: the material on the left, scoring + feedback on the right. */
+type ReviewStatus = 'submitted' | 'draft' | 'not_started';
+
+interface ReviewRow {
+  team: Team;
+  component: ScoringComponentKey;
+  status: ReviewStatus;
+  points: number;
+  max: number;
+}
+
+/** Judge portal — "My reviews" dashboard + the two-pane scoring surface. */
 export function JudgePage() {
   const state = useEventState();
   const { user, signOut } = useAuth();
   const judgeId = user?.id ?? 'demo-judge';
   const assignments = JudgeAssignmentService.listForJudge(judgeId);
 
-  const [teamId, setTeamId] = useState<string>(assignments[0]?.teamId ?? state.teams[0]?.id ?? '');
+  const [view, setView] = useState<'overview' | 'score'>('overview');
+  const [teamId, setTeamId] = useState<string>('');
   const [component, setComponent] = useState<ScoringComponentKey>('technicalReport');
+
   const rubric = (state.rubrics ?? []).find((r) => r.component === component);
   const team = state.teams.find((t) => t.id === teamId);
-  // A judge sees their assigned teams first; falls back to all teams if unassigned.
   const teamOptions = assignments.length ? state.teams.filter((t) => assignments.some((a) => a.teamId === t.id)) : state.teams;
+
+  const rows = useMemo(() => buildReviewRows(state, judgeId, assignments.map((a) => ({ teamId: a.teamId, component: a.component }))), [state, judgeId, assignments]);
+  const submitted = rows.filter((r) => r.status === 'submitted').length;
+  const drafts = rows.filter((r) => r.status === 'draft').length;
+  const nextDue = COMPONENTS.find((c) => rows.some((r) => r.component === c.id && r.status !== 'submitted'));
+
+  const openReview = (tid: string, comp: ScoringComponentKey) => {
+    setTeamId(tid);
+    setComponent(comp);
+    setView('score');
+  };
+
+  // Prev/next through this component's assigned teams (the on-site walking flow).
+  const walkList = rows.filter((r) => r.component === component).map((r) => r.team.id);
+  const walkIdx = walkList.indexOf(teamId);
 
   return (
     <div className="cx-app">
@@ -38,6 +65,7 @@ export function JudgePage() {
         <div className="cx-topbar">
           <span className="cx-crumb">Judge portal{user ? '' : ' · demo'}</span>
           <span className="cx-row" style={{ fontSize: '0.82rem' }}>
+            <CoachTipsButton tourId={view === 'overview' ? 'judge-overview' : 'judge-score'} />
             {user ? (
               <>
                 <span className="cx-muted">{user.email}</span>
@@ -49,61 +77,181 @@ export function JudgePage() {
           </span>
         </div>
 
-        <div className="cx-page wide">
-          <div className="cx-page-head">
-            <div className="cx-eyebrow">Judging</div>
-            <h1>Score a submission</h1>
-            <p className="cx-page-desc">Review the material on the left; score against the rubric and leave feedback on the right. Feedback reaches the team when scores publish; private notes stay internal.</p>
-          </div>
-
-          <div className="cx-card" style={{ marginBottom: '1.25rem' }}>
-            <div className="cx-row">
-              <label className="cx-row">
-                <span className="cx-muted">Team</span>
-                <TeamSelect teams={teamOptions} value={teamId} onChange={(id) => setTeamId(id ?? '')} placeholder="Search teams…" />
-              </label>
-              <label className="cx-row">
-                <span className="cx-muted">Component</span>
-                <select value={component} onChange={(e) => setComponent(e.target.value as ScoringComponentKey)}>
-                  {COMPONENTS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                </select>
-              </label>
-              {assignments.length > 0 && <span className="cx-muted">{assignments.length} assigned to you</span>}
+        {view === 'overview' ? (
+          <div className="cx-page wide">
+            <div className="cx-page-head">
+              <div className="cx-eyebrow">Judging</div>
+              <h1>My reviews</h1>
+              <p className="cx-page-desc">Everything assigned to you, with progress and deadlines. Technical Report reviews happen before the event; Design &amp; Implementation is scored on-site as you inspect each rocket.</p>
             </div>
-          </div>
 
-          {rubric && team ? (
-            <div className="cx-split cx-split-judge">
-              <DocumentPane state={state} team={team} component={component} />
-              <ScoringPane key={`${judgeId}-${teamId}-${component}`} rubric={rubric} judgeId={judgeId} teamId={teamId} component={component} />
+            <div className="cx-stats jd-strip">
+              <Stat n={rows.length} l="Reviews assigned" />
+              <Stat n={`${submitted} / ${rows.length}`} l="Submitted" accent={submitted < rows.length && rows.length > 0} />
+              <Stat n={drafts} l="In draft" />
+              <Stat n={nextDue ? nextDue.dueBy.split('·')[0].trim() : '—'} l={nextDue ? `Next: ${nextDue.label}` : 'All caught up'} small />
             </div>
-          ) : (
-            <div className="cx-card"><p className="cx-empty">No rubric configured for this component.</p></div>
-          )}
-        </div>
+
+            <div className="jd-groups">
+              {COMPONENTS.map((c) => (
+                <ReviewGroup key={c.id} def={c} rows={rows.filter((r) => r.component === c.id)} onOpen={openReview} />
+              ))}
+            </div>
+
+            <div className="cx-card" style={{ marginTop: '1.5rem' }}>
+              <div className="cx-row cx-between">
+                <div>
+                  <strong>Ad-hoc review</strong>
+                  <p className="cx-muted" style={{ margin: '0.2rem 0 0' }}>{assignments.length ? 'Score a team outside your assignments.' : 'No teams are assigned to you yet — you can still score any team.'}</p>
+                </div>
+                <div className="cx-row">
+                  <TeamSelect teams={teamOptions} value={teamId || undefined} onChange={(id) => setTeamId(id ?? '')} placeholder="Search teams…" />
+                  <select value={component} onChange={(e) => setComponent(e.target.value as ScoringComponentKey)}>
+                    {COMPONENTS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  </select>
+                  <button className="cx-btn primary" disabled={!teamId} onClick={() => setView('score')}>Open</button>
+                </div>
+              </div>
+            </div>
+
+            <CoachMarks
+              tourId="judge-overview"
+              steps={[
+                { target: '.jd-strip', title: 'Your review load', body: 'How many reviews you’ve been assigned, what’s submitted, and what’s due next.' },
+                { target: '.jd-groups', title: 'Reviews by component', body: 'Technical Report reviews happen before the event. Design & Implementation is your on-site inspection list — the teams you’ll physically visit during launch week.' },
+                { target: '.jd-open-btn', title: 'Start a review', body: 'Open a team to score it. Your work saves as a draft automatically — submit when you’re done.' },
+              ]}
+            />
+          </div>
+        ) : (
+          <div className="cx-page wide">
+            <div className="cx-page-head">
+              <button className="portal-link" style={{ marginBottom: '0.4rem' }} onClick={() => setView('overview')}>← My reviews</button>
+              <div className="cx-row cx-between">
+                <h1 style={{ margin: 0 }}>{COMPONENTS.find((c) => c.id === component)?.label}{team ? ` — ${team.teamName}` : ''}</h1>
+                {walkIdx >= 0 && walkList.length > 1 && (
+                  <span className="cx-row jd-walk">
+                    <span className="cx-muted">Review {walkIdx + 1} of {walkList.length}</span>
+                    <button className="cx-btn" disabled={walkIdx <= 0} onClick={() => setTeamId(walkList[walkIdx - 1])}>← Prev</button>
+                    <button className="cx-btn" disabled={walkIdx >= walkList.length - 1} onClick={() => setTeamId(walkList[walkIdx + 1])}>Next team →</button>
+                  </span>
+                )}
+              </div>
+              <p className="cx-page-desc">{COMPONENTS.find((c) => c.id === component)?.hint}</p>
+            </div>
+
+            {rubric && team ? (
+              <div className="cx-split cx-split-judge">
+                {component === 'designImplementation' ? (
+                  <InspectionPane state={state} team={team} />
+                ) : (
+                  <DocumentPane state={state} team={team} component={component} />
+                )}
+                <ScoringPane key={`${judgeId}-${teamId}-${component}`} rubric={rubric} judgeId={judgeId} teamId={teamId} component={component} />
+              </div>
+            ) : (
+              <div className="cx-card"><p className="cx-empty">{team ? 'No rubric configured for this component.' : 'Pick a team from My reviews.'}</p></div>
+            )}
+
+            <CoachMarks
+              tourId="judge-score"
+              steps={[
+                { target: '.cx-doc, .jd-inspect', title: 'The material', body: 'The submitted document — or, for Design & Implementation, the rocket you’re physically inspecting — stays on the left while you score.' },
+                { target: '.cx-slider', title: 'Slide to score', body: 'Drag the slider — the colored zones and the chip show which band you’re in (Outstanding, Excellent…) with the rubric’s guidance.' },
+                { target: '.cx-feedback', title: 'Feedback to the team', body: 'This note is published to the team with their score. Private ESRA notes below stay internal.' },
+                { target: '.jd-submit', title: 'Submit when done', body: 'Everything autosaves as a draft. Submitting locks your sheet into the consolidated score.' },
+              ]}
+            />
+          </div>
+        )}
       </main>
     </div>
   );
 }
 
+function Stat({ n, l, accent, small }: { n: number | string; l: string; accent?: boolean; small?: boolean }) {
+  return (
+    <div className={`cx-stat${accent ? ' accent' : ''}`}>
+      <div className="cx-stat-n" style={small ? { fontSize: '1.1rem', lineHeight: '1.7rem' } : undefined}>{n}</div>
+      <div className="cx-stat-l">{l}</div>
+    </div>
+  );
+}
+
+function buildReviewRows(state: EventState, judgeId: string, assignments: { teamId: string; component: ScoringComponentKey }[]): ReviewRow[] {
+  const sheets = state.scoreSheets ?? [];
+  const rubricMax = (component: ScoringComponentKey) =>
+    (state.rubrics ?? []).find((r) => r.component === component)?.sections.flatMap((s) => s.criteria).reduce((sum, c) => sum + c.maxPoints, 0) ?? 0;
+  return assignments
+    .map((a) => {
+      const team = state.teams.find((t) => t.id === a.teamId);
+      if (!team) return null;
+      const sheet = sheets.find((s) => s.judgeId === judgeId && s.teamId === a.teamId && s.component === a.component);
+      const status: ReviewStatus = sheet?.status === 'submitted' ? 'submitted' : sheet && sheet.lines.length > 0 ? 'draft' : 'not_started';
+      return {
+        team,
+        component: a.component,
+        status,
+        points: sheet?.lines.reduce((sum, l) => sum + (l.points ?? 0), 0) ?? 0,
+        max: rubricMax(a.component),
+      };
+    })
+    .filter((r): r is ReviewRow => r != null)
+    .sort((a, b) => Number(a.team.teamNumber) - Number(b.team.teamNumber));
+}
+
+function ReviewGroup({ def, rows, onOpen }: { def: (typeof COMPONENTS)[number]; rows: ReviewRow[]; onOpen: (teamId: string, comp: ScoringComponentKey) => void }) {
+  const done = rows.filter((r) => r.status === 'submitted').length;
+  return (
+    <div className="cx-card jd-group">
+      <div className="cx-row cx-between jd-group-head">
+        <div>
+          <strong>{def.label}</strong>
+          <span className="cx-muted" style={{ marginLeft: 8, fontSize: '0.8rem' }}>due {def.dueBy}</span>
+          <p className="cx-muted" style={{ margin: '0.2rem 0 0', fontSize: '0.82rem' }}>{def.hint}</p>
+        </div>
+        <div className="jd-progress">
+          <span className="jd-progress-n">{done} / {rows.length}</span>
+          <span className="jd-progress-bar"><span style={{ width: rows.length ? `${(done / rows.length) * 100}%` : '0%' }} /></span>
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <p className="cx-empty" style={{ padding: '0.6rem 0 0.2rem' }}>No teams assigned for this component.</p>
+      ) : (
+        <table className="cx-table jd-table">
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.team.id}>
+                <td><strong>{r.team.teamName}</strong> <span className="cx-muted">#{r.team.teamNumber}</span></td>
+                <td className="cx-muted">{r.team.universityName}</td>
+                <td>
+                  {r.status === 'submitted' && <span className="cx-pill ok">Submitted · {r.points}/{r.max}</span>}
+                  {r.status === 'draft' && <span className="cx-pill warn">Draft · {r.points}/{r.max}</span>}
+                  {r.status === 'not_started' && <span className="cx-pill">Not started</span>}
+                </td>
+                <td style={{ textAlign: 'right' }}>
+                  <button className="cx-btn ghost sm jd-open-btn" onClick={() => onOpen(r.team.id, r.component)}>
+                    {r.status === 'not_started' ? 'Start review' : r.status === 'draft' ? 'Continue' : 'Open'}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
-// Left pane — the material being judged
+// Left panes — the material being judged
 // ---------------------------------------------------------------------------
 
 function DocumentPane({ state, team, component }: { state: EventState; team: Team; component: ScoringComponentKey }) {
-  const rocket = rocketForTeam(state, team.id);
   const cpKey = COMPONENTS.find((c) => c.id === component)?.cpKey;
   const checkpoint = cpKey ? CheckpointService.list().find((c) => c.key === cpKey) : undefined;
   const submission = checkpoint ? CheckpointSubmissionService.find(team.id, checkpoint.id) : undefined;
   const fileVal = submission?.values.find((v) => v.fileName || v.fileUrl);
-
-  const spec = (k: string, v?: string | number) =>
-    v == null || v === '' ? null : (
-      <div className="cx-doc-field" key={k}>
-        <span className="k">{k}</span>
-        {String(v)}
-      </div>
-    );
 
   return (
     <div className="cx-pane cx-doc">
@@ -126,22 +274,71 @@ function DocumentPane({ state, team, component }: { state: EventState; team: Tea
         {submission && submission.values.length > 0 && (
           <div style={{ marginTop: '1rem' }}>
             <div className="cx-eyebrow">Submission fields</div>
-            {submission.values.filter((v) => v.value != null && v.value !== '').map((v) => spec(v.key, String(v.value)))}
+            {submission.values.filter((v) => v.value != null && v.value !== '').map((v) => <SpecRow key={v.key} k={v.key} v={String(v.value)} />)}
           </div>
         )}
 
-        <div style={{ marginTop: '1rem' }}>
-          <div className="cx-eyebrow">Rocket</div>
-          {spec('Rocket', rocket?.rocketName)}
-          {spec('Category', categoryLabel(team.category))}
-          {spec('Propulsion', rocket?.propulsionType ?? rocket?.motorType)}
-          {spec('COTS / SRAD', rocket?.cotsOrSrad)}
-          {spec('Motor', rocket?.motorDesignation ?? rocket?.motorClass)}
-          {spec('Total impulse (N·s)', rocket?.totalImpulseNs)}
-          {spec('Expected apogee', rocket?.expectedAltitude)}
-          {spec('Liftoff weight (kg)', rocket?.liftoffWeightKg)}
-        </div>
+        <RocketSpecs team={team} state={state} />
       </div>
+    </div>
+  );
+}
+
+/** On-site Design & Implementation inspection — the rocket IS the document. */
+function InspectionPane({ state, team }: { state: EventState; team: Team }) {
+  const rocket = rocketForTeam(state, team.id);
+  const photo = mediaUrl(state, rocket?.rocketPhotoId ?? team.rocketPhotoId, false);
+  const teamPhoto = mediaUrl(state, team.teamPhotoId, false);
+
+  return (
+    <div className="cx-pane cx-doc jd-inspect">
+      <div className="cx-pane-head">
+        <span>On-site inspection</span>
+        <span>{team.teamNumber ? `#${team.teamNumber}` : ''} {categoryLabel(team.category)}</span>
+      </div>
+      <div className="cx-pane-body">
+        <h3 style={{ marginTop: 0 }}>{team.teamName}</h3>
+        <p className="cx-muted" style={{ marginTop: 0 }}>{team.universityName}</p>
+        <p className="jd-inspect-note">🔍 Score this rubric while physically inspecting the rocket with the team — design quality first, then build quality (workmanship, fasteners, finishing, integration).</p>
+
+        {photo ? (
+          <img src={photo} alt={rocket?.rocketName ?? 'rocket'} className="jd-inspect-photo" />
+        ) : (
+          <div className="jd-inspect-nophoto">No rocket photo on file</div>
+        )}
+        {teamPhoto && <img src={teamPhoto} alt="team" className="jd-inspect-photo small" />}
+
+        <RocketSpecs team={team} state={state} />
+      </div>
+    </div>
+  );
+}
+
+function RocketSpecs({ team, state }: { team: Team; state: EventState }) {
+  const rocket = rocketForTeam(state, team.id);
+  return (
+    <div style={{ marginTop: '1rem' }}>
+      <div className="cx-eyebrow">Rocket</div>
+      <SpecRow k="Rocket" v={rocket?.rocketName} />
+      <SpecRow k="Category" v={categoryLabel(team.category)} />
+      <SpecRow k="Propulsion" v={rocket?.propulsionType ?? rocket?.motorType} />
+      <SpecRow k="COTS / SRAD" v={rocket?.cotsOrSrad} />
+      <SpecRow k="Motor" v={rocket?.motorDesignation ?? rocket?.motorClass} />
+      <SpecRow k="Total impulse (N·s)" v={rocket?.totalImpulseNs} />
+      <SpecRow k="Expected apogee" v={rocket?.expectedAltitude} />
+      <SpecRow k="Liftoff weight (kg)" v={rocket?.liftoffWeightKg} />
+      <SpecRow k="Recovery" v={rocket?.recoverySystem} />
+      <SpecRow k="Stability (cal)" v={rocket?.staticStabilityPct} />
+    </div>
+  );
+}
+
+function SpecRow({ k, v }: { k: string; v?: string | number }) {
+  if (v == null || v === '') return null;
+  return (
+    <div className="cx-doc-field">
+      <span className="k">{k}</span>
+      {String(v)}
     </div>
   );
 }
@@ -175,7 +372,7 @@ function DocumentEmbed({ url, name }: { url: string; name?: string }) {
 function ScoringPane({ rubric, judgeId, teamId, component }: { rubric: Rubric; judgeId: string; teamId: string; component: ScoringComponentKey }) {
   const sheet = useMemo(() => ScoreSheetService.ensure(judgeId, teamId, component), [judgeId, teamId, component]);
   const state = useEventState();
-  const live = (state.scoreSheets ?? []).find((s) => s.id === sheet.id) ?? sheet;
+  const live: ScoreSheet = (state.scoreSheets ?? []).find((s) => s.id === sheet.id) ?? sheet;
   const [feedback, setFeedback] = useState(live.feedback ?? '');
   const [priv, setPriv] = useState(live.privateNotes ?? '');
 
@@ -234,7 +431,7 @@ function ScoringPane({ rubric, judgeId, teamId, component }: { rubric: Rubric; j
 
       <div className="cx-row cx-between">
         <strong>Total: {total} / {max}</strong>
-        <button className="cx-btn primary" onClick={() => void ScoreSheetService.submit(sheet.id, { feedback, privateNotes: priv })}>Submit score sheet</button>
+        <button className="cx-btn primary jd-submit" onClick={() => void ScoreSheetService.submit(sheet.id, { feedback, privateNotes: priv })}>Submit score sheet</button>
       </div>
     </div>
   );

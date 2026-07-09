@@ -390,3 +390,26 @@ th.cx-num { text-align: right; }
 .cx-band-chip { padding: 0.12rem 0.65rem; border-radius: 999px; font-size: 0.76rem; font-weight: 700; }
 .cx-band-chip.unscored { background: var(--bg-sunken); color: var(--text-muted); font-weight: 500; }
 .cx-band-guidance { margin: 0.35rem 0 0; font-size: 0.78rem; color: var(--text-muted); font-style: italic; }
+
+/* ---- Judge "My reviews" dashboard -------------------------------------- */
+.jd-groups { display: flex; flex-direction: column; gap: 1rem; margin-top: 1.5rem; }
+.jd-group-head { align-items: flex-start; }
+.jd-progress { display: flex; align-items: center; gap: 0.6rem; min-width: 180px; justify-content: flex-end; }
+.jd-progress-n { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.jd-progress-bar { width: 110px; height: 8px; border-radius: 4px; background: var(--bg-sunken); overflow: hidden; border: 1px solid var(--border); }
+.jd-progress-bar span { display: block; height: 100%; background: var(--upper); }
+.jd-table { margin-top: 0.75rem; }
+.jd-table td { vertical-align: middle; }
+.jd-walk { gap: 0.5rem; }
+/* On-site inspection pane */
+.jd-inspect-note {
+  margin: 0.25rem 0 0.75rem; padding: 0.6rem 0.8rem; border-radius: 10px;
+  background: var(--gold-tint-soft); border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
+  font-size: 0.85rem; line-height: 1.5;
+}
+.jd-inspect-photo { width: 100%; border-radius: var(--radius); border: 1px solid var(--border); margin-bottom: 0.5rem; }
+.jd-inspect-photo.small { max-width: 55%; }
+.jd-inspect-nophoto {
+  padding: 2rem 1rem; text-align: center; color: var(--text-muted);
+  border: 1px dashed var(--border); border-radius: var(--radius); margin-bottom: 0.5rem; font-size: 0.85rem;
+}
