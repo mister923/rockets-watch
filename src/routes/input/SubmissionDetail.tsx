@@ -69,12 +69,19 @@ export function SubmissionDetail({
   const fieldRow = ([key, label]: [keyof PortalSubmission['fields'], string]) => {
     const value = f[key];
     if (value == null || value === '' || typeof value === 'object') return null;
-    const staged1 = staged.find((x) => x.target === key);
+    const isFlagged = staged.some((x) => x.target === key);
     return (
-      <div key={String(key)} className="sd-field">
+      <div key={String(key)} className={`sd-field${isFlagged ? ' is-flagged' : ''}`}>
         <span className="sd-field-k">{label}</span>
         <span className="sd-field-v">{String(value)}</span>
-        <button className="in-btn sm ghost" onClick={() => flag(String(key), label)} disabled={!!staged1}>Flag</button>
+        <button
+          className="sd-flag"
+          title={isFlagged ? 'Unflag' : `Flag “${label}” for changes`}
+          aria-label={isFlagged ? `Unflag ${label}` : `Flag ${label} for changes`}
+          onClick={() => (isFlagged ? unstage(String(key)) : flag(String(key), label))}
+        >
+          ⚑
+        </button>
       </div>
     );
   };
@@ -83,12 +90,14 @@ export function SubmissionDetail({
     <div className="sd-overlay" role="dialog" aria-modal onClick={onClose}>
       <div className="sd-modal" onClick={(e) => e.stopPropagation()}>
         <header className="sd-head">
-          <div>
-            <strong>{f.teamName ?? '(no name)'}</strong>{' '}
-            <span className="in-sub">{f.universityName ?? ''}</span>{' '}
-            <span className={`in-pill sub-${sub.status}`}>{sub.status.replace(/_/g, ' ')}</span>
+          <div className="sd-head-title">
+            <strong>{f.teamName ?? '(no name)'}</strong>
+            <span className="sd-head-sub">{f.universityName ?? ''}</span>
           </div>
-          <button className="in-btn ghost" onClick={onClose}>Close ✕</button>
+          <div className="sd-head-right">
+            <span className={`in-pill sub-${sub.status}`}>{sub.status.replace(/_/g, ' ')}</span>
+            <button className="sd-close" onClick={onClose} aria-label="Close">✕</button>
+          </div>
         </header>
 
         <div className="sd-body">
@@ -97,9 +106,17 @@ export function SubmissionDetail({
 
           {f.members && f.members.length > 0 && (
             <Section title="Members">
-              <div className="sd-field">
+              <div className={`sd-field${staged.some((x) => x.target === 'members') ? ' is-flagged' : ''}`}>
+                <span className="sd-field-k">Roster</span>
                 <span className="sd-field-v">{f.members.map((m) => `${m.name}${m.role ? ` (${m.role})` : ''}`).join(', ')}</span>
-                <button className="in-btn sm ghost" onClick={() => flag('members', 'Members')} disabled={staged.some((x) => x.target === 'members')}>Flag</button>
+                <button
+                  className="sd-flag"
+                  title="Flag the member roster for changes"
+                  aria-label="Flag members for changes"
+                  onClick={() => (staged.some((x) => x.target === 'members') ? unstage('members') : flag('members', 'Members'))}
+                >
+                  ⚑
+                </button>
               </div>
             </Section>
           )}
@@ -107,7 +124,7 @@ export function SubmissionDetail({
           {f.social && Object.values(f.social).some(Boolean) && (
             <Section title="Social">
               {(Object.entries(f.social) as [string, string | undefined][]).filter(([, v]) => v).map(([k, v]) => (
-                <div key={k} className="sd-field"><span className="sd-field-k">{k}</span><span className="sd-field-v">{v}</span></div>
+                <div key={k} className="sd-field"><span className="sd-field-k">{k}</span><span className="sd-field-v">{v}</span><span /></div>
               ))}
             </Section>
           )}
@@ -127,7 +144,12 @@ export function SubmissionDetail({
                         <div className="in-thumb-missing">no preview</div>
                       )}
                       <figcaption>{m.role.replace(/_/g, ' ')}</figcaption>
-                      <button className="in-btn sm ghost" onClick={() => flag(`media:${m.id}`, `${m.role.replace(/_/g, ' ')} image`)} disabled={staged.some((x) => x.target === `media:${m.id}`)}>Flag</button>
+                      <button
+                        className={`sd-flag-tile${staged.some((x) => x.target === `media:${m.id}`) ? ' is-flagged' : ''}`}
+                        onClick={() => (staged.some((x) => x.target === `media:${m.id}`) ? unstage(`media:${m.id}`) : flag(`media:${m.id}`, `${m.role.replace(/_/g, ' ')} image`))}
+                      >
+                        ⚑ {staged.some((x) => x.target === `media:${m.id}`) ? 'Flagged' : 'Flag'}
+                      </button>
                     </figure>
                   );
                 })}
@@ -139,7 +161,12 @@ export function SubmissionDetail({
                       <div className="in-doc-tile is-local"><span className="in-doc-icon">ORK</span><span className="in-doc-name">{sub.ork.fileName}</span></div>
                     )}
                     <figcaption>openrocket</figcaption>
-                    <button className="in-btn sm ghost" onClick={() => flag('ork', 'OpenRocket file')} disabled={staged.some((x) => x.target === 'ork')}>Flag</button>
+                    <button
+                      className={`sd-flag-tile${staged.some((x) => x.target === 'ork') ? ' is-flagged' : ''}`}
+                      onClick={() => (staged.some((x) => x.target === 'ork') ? unstage('ork') : flag('ork', 'OpenRocket file'))}
+                    >
+                      ⚑ {staged.some((x) => x.target === 'ork') ? 'Flagged' : 'Flag'}
+                    </button>
                   </figure>
                 )}
               </div>
@@ -147,23 +174,24 @@ export function SubmissionDetail({
           )}
 
           {/* Staged change requests to send */}
-          {(staged.length > 0 || true) && (
-            <Section title="Request changes">
-              {staged.map((s) => (
-                <div key={s.target} className="sd-staged">
-                  <span className="in-pill">{s.targetLabel}</span>
-                  <input className="sd-note" value={s.body} onChange={(e) => setBody(s.target, e.target.value)} placeholder={`What needs fixing on ${s.targetLabel}?`} />
-                  <button className="in-btn sm ghost" onClick={() => unstage(s.target)}>✕</button>
-                </div>
-              ))}
-              <textarea className="sd-note" value={generalNote} onChange={(e) => setGeneralNote(e.target.value)} placeholder="General note to the team (optional)…" rows={2} />
-              <div className="in-bar">
-                <button className="in-btn warn" disabled={busy || (staged.length === 0 && !generalNote.trim())} onClick={submitChanges}>
-                  Send {staged.length + (generalNote.trim() ? 1 : 0)} change request{staged.length + (generalNote.trim() ? 1 : 0) === 1 ? '' : 's'}
-                </button>
+          <Section title="Request changes">
+            {staged.length === 0 && !generalNote.trim() && (
+              <p className="sd-hint">Flag <span aria-hidden>⚑</span> any field or upload above to request a specific change, or leave a general note below.</p>
+            )}
+            {staged.map((s) => (
+              <div key={s.target} className="sd-staged">
+                <span className="sd-staged-target">⚑ {s.targetLabel}</span>
+                <input className="sd-note" value={s.body} onChange={(e) => setBody(s.target, e.target.value)} placeholder={`What needs fixing on ${s.targetLabel}?`} />
+                <button className="sd-close sm" aria-label={`Remove ${s.targetLabel} flag`} onClick={() => unstage(s.target)}>✕</button>
               </div>
-            </Section>
-          )}
+            ))}
+            <textarea className="sd-note" value={generalNote} onChange={(e) => setGeneralNote(e.target.value)} placeholder="General note to the team (optional)…" rows={2} />
+            <div className="sd-composer-bar">
+              <button className="in-btn warn" disabled={busy || (staged.length === 0 && !generalNote.trim())} onClick={submitChanges}>
+                Send {staged.length + (generalNote.trim() ? 1 : 0) || ''} change request{staged.length + (generalNote.trim() ? 1 : 0) === 1 ? '' : 's'}
+              </button>
+            </div>
+          </Section>
 
           {/* Existing threads */}
           {(sub.changeRequests ?? []).length > 0 && (
@@ -175,9 +203,10 @@ export function SubmissionDetail({
           )}
         </div>
 
-        <footer className="sd-foot in-bar">
+        <footer className="sd-foot">
           <button className="in-btn primary" onClick={onApprove}>Approve</button>
-          <button className="in-btn warn" onClick={onReject}>Reject</button>
+          <button className="in-btn" onClick={onReject}>Reject</button>
+          <span className="sd-foot-spacer" />
           <button className="in-btn danger" onClick={onDelete}>Delete</button>
         </footer>
       </div>

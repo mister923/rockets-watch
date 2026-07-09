@@ -334,3 +334,59 @@ th.cx-num { text-align: right; }
 .cx-crit-override { display: flex; align-items: center; gap: 0.3rem; margin-left: auto; font-size: 0.72rem; }
 .cx-crit-override input { width: 62px; }
 .cx-ledger-row { padding: 0.25rem 0; }
+
+/* ---- Judge scoring: wide doc pane + criterion sliders ------------------ */
+/* Give the document the majority of the split on the judge page. */
+.cx-split.cx-split-judge { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+@media (max-width: 1100px) { .cx-split.cx-split-judge { grid-template-columns: 1fr; } }
+.cx-split-judge .cx-doc .cx-pane-body { max-height: calc(100vh - 7rem); }
+
+.cx-slider { margin-top: 0.6rem; }
+.cx-slider input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  outline-offset: 3px;
+}
+.cx-slider input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--bg-raised);
+  border: 3px solid var(--text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: grab;
+}
+.cx-slider input[type='range']::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bg-raised);
+  border: 3px solid var(--text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: grab;
+}
+.cx-slider.is-unscored input[type='range']::-webkit-slider-thumb { border-color: var(--text-muted); }
+.cx-slider.is-unscored input[type='range']::-moz-range-thumb { border-color: var(--text-muted); }
+.cx-band-scale {
+  display: flex;
+  gap: 2px;
+  margin-top: 3px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.cx-band-scale span { flex-basis: 0; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-slider-read { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.35rem; }
+.cx-slider-value { font-weight: 800; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.cx-band-chip { padding: 0.12rem 0.65rem; border-radius: 999px; font-size: 0.76rem; font-weight: 700; }
+.cx-band-chip.unscored { background: var(--bg-sunken); color: var(--text-muted); font-weight: 500; }
+.cx-band-guidance { margin: 0.35rem 0 0; font-size: 0.78rem; color: var(--text-muted); font-style: italic; }

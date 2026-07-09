@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useEventState } from '../eventData/useEventState';
 import { useAuth } from '../lib/auth';
@@ -7,7 +7,7 @@ import { CheckpointSubmissionService, CheckpointService } from '../eventData/che
 import { rocketForTeam } from '../eventData/selectors';
 import { categoryLabel } from '../eventData/categories';
 import { TeamSelect } from '../components/TeamSelect';
-import type { Criterion, Rubric } from '../scoring/types';
+import type { Criterion, RatingBand, Rubric } from '../scoring/types';
 import type { EventState, ScoreLine, ScoringComponentKey, Team } from '../eventData/types';
 import '../styles/input.css';
 import '../styles/console.css';
@@ -73,7 +73,7 @@ export function JudgePage() {
           </div>
 
           {rubric && team ? (
-            <div className="cx-split">
+            <div className="cx-split cx-split-judge">
               <DocumentPane state={state} team={team} component={component} />
               <ScoringPane key={`${judgeId}-${teamId}-${component}`} rubric={rubric} judgeId={judgeId} teamId={teamId} component={component} />
             </div>
@@ -158,7 +158,7 @@ function DocumentEmbed({ url, name }: { url: string; name?: string }) {
         <a className="cx-btn" href={url} target="_blank" rel="noreferrer">Open ↗</a>
       </div>
       {isPdf ? (
-        <iframe title="submitted document" src={url} style={{ width: '100%', height: '60vh', border: '1px solid var(--border)', borderRadius: 'var(--radius)' }} />
+        <iframe title="submitted document" src={url} style={{ width: '100%', height: 'calc(100vh - 21rem)', minHeight: '60vh', border: '1px solid var(--border)', borderRadius: 'var(--radius)' }} />
       ) : isImg ? (
         <img src={url} alt={name ?? 'document'} style={{ maxWidth: '100%', borderRadius: 'var(--radius)', border: '1px solid var(--border)' }} />
       ) : (
@@ -201,7 +201,10 @@ function ScoringPane({ rubric, judgeId, teamId, component }: { rubric: Rubric; j
                 const line = lineFor(c.id);
                 return (
                   <div key={c.id} className="in-card">
-                    <strong>{c.title} <span className="in-muted">/ {c.maxPoints}</span></strong>
+                    <div className="cx-row cx-between">
+                      <strong>{c.title}</strong>
+                      <span className="cx-muted" style={{ whiteSpace: 'nowrap' }}>/ {c.maxPoints}</span>
+                    </div>
                     {c.description && <p className="in-muted" style={{ margin: '0.25rem 0' }}>{c.description}</p>}
                     {c.kind === 'passFail' ? (
                       <div className="cx-row">
@@ -209,12 +212,7 @@ function ScoringPane({ rubric, judgeId, teamId, component }: { rubric: Rubric; j
                         <button className={`in-btn ${line && line.points === 0 ? 'warn' : ''}`} onClick={() => setPoints(c, 0, `${c.id}.fail`)}>Fail (0)</button>
                       </div>
                     ) : (
-                      <div className="cx-row">
-                        {(c.bands ?? []).map((b) => (
-                          <button key={b.id} className={`in-btn ${line?.bandId === b.id ? 'primary' : ''}`} title={b.guidance} onClick={() => setPoints(c, Math.round((b.min + b.max) / 2), b.id)}>{b.label}</button>
-                        ))}
-                        <input type="number" style={{ width: 70 }} value={line?.points ?? ''} onChange={(e) => setPoints(c, Number(e.target.value), line?.bandId)} />
-                      </div>
+                      <CriterionSlider criterion={c} line={line} onCommit={(pts, bandId) => setPoints(c, pts, bandId)} />
                     )}
                   </div>
                 );
@@ -238,6 +236,100 @@ function ScoringPane({ rubric, judgeId, teamId, component }: { rubric: Rubric; j
         <strong>Total: {total} / {max}</strong>
         <button className="cx-btn primary" onClick={() => void ScoreSheetService.submit(sheet.id, { feedback, privateNotes: priv })}>Submit score sheet</button>
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Criterion slider — drag to score; the band classification (Outstanding /
+// Excellent / Satisfactory / Unsatisfactory) is hinted live from the rubric's
+// band point-ranges, as colored track zones + a label chip + band guidance.
+// ---------------------------------------------------------------------------
+
+function sortedBands(c: Criterion): RatingBand[] {
+  return [...(c.bands ?? [])].sort((a, b) => a.min - b.min);
+}
+
+function bandFor(c: Criterion, v: number): RatingBand | undefined {
+  const bands = sortedBands(c);
+  return (
+    bands.find((b) => v >= b.min && v <= b.max) ??
+    // Between-band gap (shouldn't happen with IREC data) — nearest band wins.
+    bands.reduce<RatingBand | undefined>((best, b) => {
+      const d = Math.min(Math.abs(v - b.min), Math.abs(v - b.max));
+      const bd = best ? Math.min(Math.abs(v - best.min), Math.abs(v - best.max)) : Infinity;
+      return d < bd ? b : best;
+    }, undefined)
+  );
+}
+
+/** Hue ramp worst→best (red → green), independent of theme. */
+function bandHue(c: Criterion, band: RatingBand): number {
+  const bands = sortedBands(c);
+  const i = Math.max(bands.findIndex((b) => b.id === band.id), 0);
+  const f = bands.length > 1 ? i / (bands.length - 1) : 1;
+  return Math.round(8 + f * 132);
+}
+
+function trackGradient(c: Criterion): string {
+  const bands = sortedBands(c);
+  if (!bands.length || !c.maxPoints) return 'var(--bg-sunken)';
+  const stops: string[] = [];
+  for (const b of bands) {
+    const color = `hsl(${bandHue(c, b)} 60% 50% / 0.32)`;
+    stops.push(`${color} ${(b.min / c.maxPoints) * 100}%`, `${color} ${(b.max / c.maxPoints) * 100}%`);
+  }
+  return `linear-gradient(90deg, ${stops.join(', ')})`;
+}
+
+function CriterionSlider({ criterion: c, line, onCommit }: { criterion: Criterion; line?: ScoreLine; onCommit: (points: number, bandId?: string) => void }) {
+  const [val, setVal] = useState<number | null>(line?.points ?? null);
+  useEffect(() => {
+    setVal(line?.points ?? null);
+  }, [line?.points]);
+
+  const v = val ?? 0;
+  const band = bandFor(c, v);
+  const scored = val != null;
+  const hue = band ? bandHue(c, band) : 0;
+  // Persist only on release/blur — setLine posts to the server per call.
+  const commit = () => {
+    if (val != null) onCommit(val, bandFor(c, val)?.id);
+  };
+
+  return (
+    <div className={`cx-slider${scored ? '' : ' is-unscored'}`}>
+      <input
+        type="range"
+        min={0}
+        max={c.maxPoints}
+        step={1}
+        value={v}
+        aria-label={`${c.title} score`}
+        style={{ background: trackGradient(c) }}
+        onChange={(e) => setVal(Number(e.target.value))}
+        onMouseUp={commit}
+        onTouchEnd={commit}
+        onBlur={commit}
+        onKeyUp={(e) => {
+          if (e.key.startsWith('Arrow') || ['Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) commit();
+        }}
+      />
+      <div className="cx-band-scale" aria-hidden>
+        {sortedBands(c).map((b) => (
+          // Scale shows just the band name — the chip below carries the exact range.
+          <span key={b.id} style={{ flexGrow: Math.max(b.max - b.min, 1), color: `hsl(${bandHue(c, b)} 55% 38%)` }}>{b.label.replace(/\s*\(.*\)\s*$/, '')}</span>
+        ))}
+      </div>
+      <div className="cx-slider-read">
+        <span className="cx-slider-value">{scored ? val : '—'} <span className="cx-muted">/ {c.maxPoints}</span></span>
+        {scored && band ? (
+          <span className="cx-band-chip" style={{ background: `hsl(${hue} 60% 50% / 0.14)`, color: `hsl(${hue} 65% 34%)` }}>{band.label}</span>
+        ) : (
+          <span className="cx-band-chip unscored">not scored yet — drag to score</span>
+        )}
+      </div>
+      {scored && band?.guidance && <p className="cx-band-guidance">{band.guidance}</p>}
     </div>
   );
 }
