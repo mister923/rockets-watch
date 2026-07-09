@@ -42,7 +42,6 @@ export function JudgePage() {
 
   const rubric = (state.rubrics ?? []).find((r) => r.component === component);
   const team = state.teams.find((t) => t.id === teamId);
-  const teamOptions = assignments.length ? state.teams.filter((t) => assignments.some((a) => a.teamId === t.id)) : state.teams;
 
   const rows = useMemo(() => buildReviewRows(state, judgeId, assignments.map((a) => ({ teamId: a.teamId, component: a.component }))), [state, judgeId, assignments]);
   const submitted = rows.filter((r) => r.status === 'submitted').length;
@@ -105,7 +104,8 @@ export function JudgePage() {
                   <p className="cx-muted" style={{ margin: '0.2rem 0 0' }}>{assignments.length ? 'Score a team outside your assignments.' : 'No teams are assigned to you yet — you can still score any team.'}</p>
                 </div>
                 <div className="cx-row">
-                  <TeamSelect teams={teamOptions} value={teamId || undefined} onChange={(id) => setTeamId(id ?? '')} placeholder="Search teams…" />
+                  {/* Ad-hoc = ANY team, not just assignments — D&I walk-ups included. */}
+                  <TeamSelect teams={state.teams} value={teamId || undefined} onChange={(id) => setTeamId(id ?? '')} placeholder="Search teams…" />
                   <select value={component} onChange={(e) => setComponent(e.target.value as ScoringComponentKey)}>
                     {COMPONENTS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                   </select>
