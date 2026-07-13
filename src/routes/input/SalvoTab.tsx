@@ -13,6 +13,7 @@ import {
 } from '../../eventData/salvo';
 import { SalvoService } from '../../eventData/salvoService';
 import { FreqService } from '../../eventData/freqService';
+import { QueueService } from '../../eventData/services';
 import { SECTION_LABELS } from '../../eventData/frequencyPlan';
 import '../../styles/salvo.css';
 
@@ -113,9 +114,13 @@ export function SalvoBoard({ state }: { state: EventState }) {
   const readyLine = columns.ffsr_ready.filter((e) => !e.prepArea && !e.ffsrFailed);
   const readySentBack = columns.ffsr_ready.filter((e) => e.ffsrFailed);
 
-  // Launched sub-lists: waiting in the pits vs out on recovery.
-  const launchedWaiting = columns.launched.filter((e) => !e.flight?.recoveryDispatchedAt);
-  const launchedOut = columns.launched.filter((e) => !!e.flight?.recoveryDispatchedAt);
+  // Launched sub-lists: waiting in the pits vs out on recovery. An
+  // assignment can carry status 'launched' with no matching Flight record
+  // (e.g. hand-edited via the QUEUE tab's raw status dropdown) — surface
+  // those separately instead of crashing on the missing flight fields.
+  const launchedWaiting = columns.launched.filter((e) => e.flight && !e.flight.recoveryDispatchedAt);
+  const launchedOut = columns.launched.filter((e) => e.flight && !!e.flight.recoveryDispatchedAt);
+  const launchedNoFlight = columns.launched.filter((e) => !e.flight);
 
   // Comms turn-in laggards: teams past recovery still holding a radio.
   const radiosOut = [...columns.recovered, ...columns.complete].filter(
@@ -143,7 +148,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
       case 'on_deck':
         return `salvo ${salvoPlan.number} · ${salvoStatus.toLowerCase()}`;
       case 'launched':
-        return `${launchedWaiting.length} waiting · ${launchedOut.length} out`;
+        return `${launchedWaiting.length} waiting · ${launchedOut.length} out${launchedNoFlight.length ? ` · ${launchedNoFlight.length} need reconcile` : ''}`;
       case 'recovered':
         return `${radiosOut} radio${radiosOut === 1 ? '' : 's'} to collect`;
       default:
@@ -602,7 +607,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
 
         {/* 7 · Launched — waiting in the pits vs out on recovery */}
         <Column stage="launched" count={counts.launched} kicker="RECOVERY"
-          hint={`${launchedWaiting.length} waiting in the pits · ${launchedOut.length} out — no clock runs`}>
+          hint={`${launchedWaiting.length} waiting in the pits · ${launchedOut.length} out — no clock runs${launchedNoFlight.length ? ` · ${launchedNoFlight.length} need reconcile` : ''}`}>
           {columns.launched.length === 0 && <Empty label="nothing in the air" />}
           {launchedWaiting.length > 0 && <SubHead>Waiting in the pits · radios on</SubHead>}
           {launchedWaiting.map((e) => {
@@ -694,6 +699,24 @@ export function SalvoBoard({ state }: { state: EventState }) {
               />
             );
           })}
+          {launchedNoFlight.length > 0 && <SubHead>Flight record missing — reconcile</SubHead>}
+          {launchedNoFlight.map((e) => (
+            <TeamCard
+              key={e.team.id}
+              e={e}
+              row
+              meta={<span className="sv-chip danger" title="Assignment says launched but no flight record exists">NO FLIGHT RECORD</span>}
+              actions={
+                <button
+                  className="sv-btn warn"
+                  title="Send back to the launch queue to reconcile"
+                  onClick={() => QueueService.add(e.team.id, e.assignment?.rocketId ?? e.rocket?.id ?? '')}
+                >
+                  ↩ QUEUE
+                </button>
+              }
+            />
+          ))}
         </Column>
 
         {/* 8 · Recovered — comms turn-in */}
