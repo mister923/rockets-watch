@@ -112,6 +112,7 @@ export async function loadState(env: Env, eventId?: string): Promise<Record<stri
       : {},
     range: evt?.range ?? defaultRange(),
     lowerThirds: evt?.lowerThirds ?? defaultLowerThirds(),
+    salvoPlan: evt?.salvoPlan,
   };
   SCOPED.forEach((n, i) => {
     state[n] = arrays[i];
@@ -133,6 +134,7 @@ export async function persistState(env: Env, eventId: string | undefined, state:
     eventRecordHolder: m.eventRecordHolder ?? cur.eventRecordHolder,
     range: state.range ?? cur.range ?? defaultRange(),
     lowerThirds: state.lowerThirds ?? cur.lowerThirds ?? defaultLowerThirds(),
+    salvoPlan: state.salvoPlan ?? cur.salvoPlan,
     version: state.version ?? cur.version ?? 1,
     updatedAt: new Date().toISOString(),
   };

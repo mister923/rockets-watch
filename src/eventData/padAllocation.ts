@@ -15,7 +15,7 @@ export function padGroupForRocket(rocket?: Rocket): PadGroup {
 export function eligiblePads(state: EventState, teamId: string): LaunchPad[] {
   const rocket = state.rockets.find((r) => r.teamId === teamId);
   const group = padGroupForRocket(rocket);
-  return state.pads.filter((p) => p.group === group && p.status === 'open');
+  return state.pads.filter((p) => p.group === group && p.status === 'open' && !p.outOfService);
 }
 
 export interface RecoveryClock {

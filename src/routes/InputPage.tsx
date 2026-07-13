@@ -32,6 +32,8 @@ import { padsByGroup } from '../eventData/pads';
 import { TeamSelect } from '../components/TeamSelect';
 import { EventSelector } from '../components/EventSelector';
 import { OpsTab } from './input/OpsTab';
+import { SalvoTab } from './input/SalvoTab';
+import { FreqTab } from './input/FreqTab';
 import { SubmissionDetail } from './input/SubmissionDetail';
 import { useAuth } from '../lib/auth';
 import { Link } from 'react-router-dom';
@@ -56,9 +58,11 @@ import '../styles/input.css';
 
 // Launch Ops (field / control-room) tabs only. Pre-event registration, judging,
 // scoring, rubrics, sessions, awards and fees now live in the light /manage console.
-type Tab = 'teams' | 'rockets' | 'pads' | 'queue' | 'ops' | 'results' | 'voice' | 'range' | 'audit';
+type Tab = 'salvo' | 'freq' | 'teams' | 'rockets' | 'pads' | 'queue' | 'ops' | 'results' | 'voice' | 'range' | 'audit';
 
 const TABS: { id: Tab; label: string }[] = [
+  { id: 'salvo', label: 'SALVO' },
+  { id: 'freq', label: 'FREQ' },
   { id: 'teams', label: 'TEAMS' },
   { id: 'rockets', label: 'ROCKETS' },
   { id: 'pads', label: 'PADS' },
@@ -1233,7 +1237,7 @@ export function InputPage() {
     } catch {
       /* default */
     }
-    return 'teams';
+    return 'salvo';
   });
   const pending = useMemo(() => pendingSubmissions(state), [state]);
 
@@ -1269,6 +1273,8 @@ export function InputPage() {
       </nav>
 
       <main className="input-body">
+        {tab === 'salvo' && <SalvoTab state={state} />}
+        {tab === 'freq' && <FreqTab state={state} />}
         {tab === 'teams' && <TeamsTab state={state} />}
         {tab === 'rockets' && <RocketsTab state={state} />}
         {tab === 'pads' && <PadsTab state={state} />}

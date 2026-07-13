@@ -1,0 +1,533 @@
+/* ------------------------------------------------------------------ */
+/* Salvo board — the launch-day wall chart: nine stages left to right, */
+/* radio plan, on-deck salvo built from pad status. Dense + glanceable. */
+/* ------------------------------------------------------------------ */
+
+.salvo-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ---- summary strip ---- */
+.sv-summary {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(100px, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 1100px) {
+  .sv-summary {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.sv-tile {
+  padding: 9px 11px;
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sv-tile b {
+  font-family: var(--mono);
+  font-size: 22px;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+.sv-tile-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sv-tile-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- stage colour system (tiles, roster dots, cards) ----
+ * Okabe–Ito colorblind-safe hues, and color is NEVER the only signal:
+ * every stage also carries a glyph (data-glyph) in the legend + roster. */
+.sv-stage-registered { --stage: var(--border-strong); --stage-soft: transparent; }
+.sv-stage-ffsr_ready { --stage: #56b4e9; --stage-soft: color-mix(in srgb, #56b4e9 12%, transparent); }
+.sv-stage-ffsr_in { --stage: #0072b2; --stage-soft: color-mix(in srgb, #0072b2 16%, transparent); }
+.sv-stage-ffsr_complete { --stage: #f0e442; --stage-soft: transparent; }
+.sv-stage-on_deck { --stage: #e69f00; --stage-soft: color-mix(in srgb, #e69f00 14%, transparent); }
+.sv-stage-on_pad { --stage: #d55e00; --stage-soft: color-mix(in srgb, #d55e00 14%, transparent); }
+.sv-stage-launched { --stage: #cc79a7; --stage-soft: color-mix(in srgb, #cc79a7 16%, transparent); }
+.sv-stage-recovered { --stage: #009e73; --stage-soft: color-mix(in srgb, #009e73 14%, transparent); }
+.sv-stage-complete { --stage: #7f8c8d; --stage-soft: transparent; }
+
+.sv-tile.sv-staged {
+  border-top-color: var(--stage);
+}
+
+/* ---- full-field roster glance ---- */
+.sv-roster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sv-dot {
+  min-width: 34px;
+  padding: 3px 5px;
+  border-radius: 3px;
+  border: 1px solid var(--stage, var(--border-strong));
+  background: var(--stage-soft, transparent);
+  font-family: var(--mono);
+  font-size: 11px;
+  text-align: center;
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.sv-dot.sv-stage-complete {
+  color: var(--text-muted);
+}
+
+/* non-color stage marker appended to every roster dot */
+.sv-dot[data-glyph]::after {
+  content: attr(data-glyph);
+  margin-left: 3px;
+  font-size: 8.5px;
+  opacity: 0.8;
+  color: var(--stage, var(--text-muted));
+  font-weight: 700;
+}
+
+.sv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.sv-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sv-legend i {
+  min-width: 15px;
+  height: 14px;
+  padding: 0 2px;
+  border-radius: 2px;
+  border: 1px solid var(--stage, var(--border-strong));
+  background: var(--stage-soft, transparent);
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--stage, var(--text-muted));
+}
+
+.sv-legend i[data-glyph]::before {
+  content: attr(data-glyph);
+}
+
+/* ---- the board ---- */
+.salvo-board {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  overflow-x: auto;
+  padding-bottom: 10px;
+}
+
+.sv-col {
+  flex: 0 0 234px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sv-col.wide {
+  flex-basis: 316px;
+}
+
+.sv-colhead {
+  padding: 7px 9px;
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--stage, var(--border-strong));
+}
+
+.sv-kicker {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.sv-coltitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sv-coltitle h4 {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.sv-count {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold);
+  margin-left: auto;
+}
+
+.sv-colhint {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* ---- team cards ---- */
+.sv-card {
+  padding: 7px 9px;
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--stage, var(--border-strong));
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+}
+
+.sv-card-top {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sv-num {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.sv-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sv-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* small chips */
+.sv-chip {
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.sv-chip.ok { border-color: var(--upper); color: var(--upper); }
+.sv-chip.warn { border-color: var(--mid); color: var(--mid); }
+.sv-chip.danger { border-color: var(--lower); color: var(--lower); }
+.sv-chip.gold { border-color: var(--gold); color: var(--gold); }
+.sv-chip.struck { text-decoration: line-through; opacity: 0.6; }
+
+/* one-row compact cards (report-in, FFSR line, queue) */
+.sv-card.row {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+}
+
+.sv-card.row .sv-card-top {
+  flex: 1;
+  min-width: 0;
+}
+
+.sv-card.row .sv-meta,
+.sv-card.row .sv-actions {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+/* sub-list separators inside a column (prep area, sent back, waiting/out) */
+.sv-subhead {
+  margin-top: 5px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  border-bottom: 1px dashed var(--border-strong);
+  padding-bottom: 3px;
+}
+
+/* salvo build → accept → verify banner */
+.sv-plan {
+  padding: 8px 10px;
+  border: 1px solid var(--gold);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sv-plan-accepted { border-color: var(--upper); }
+.sv-plan-pads-verified { border-color: var(--upper); border-style: double; }
+
+.sv-plan-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: var(--text);
+}
+
+.sv-plan-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* ---- card actions ---- */
+.sv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.sv-actions form {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.sv-btn {
+  padding: 4px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sv-btn:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
+.sv-btn.primary { border-color: var(--gold); background: var(--gold); color: var(--bg-raised); }
+.sv-btn.primary:hover:not(:disabled) { background: var(--gold-hover); border-color: var(--gold-hover); color: var(--bg-raised); }
+.sv-btn.ok { border-color: var(--upper); color: var(--upper); }
+.sv-btn.ok:hover:not(:disabled) { background: var(--upper-soft); color: var(--upper); }
+.sv-btn.warn { border-color: var(--mid); color: var(--mid); }
+.sv-btn.danger { border-color: var(--lower); color: var(--lower); }
+.sv-btn.danger:hover:not(:disabled) { background: var(--lower-soft); color: var(--lower); }
+
+.sv-mini {
+  width: 52px;
+  padding: 3px 6px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.sv-mini.freq { width: 78px; }
+.sv-mini:focus { outline: none; border-color: var(--gold); }
+
+.sv-select {
+  padding: 3px 4px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.sv-select.grow {
+  flex: 1;
+  min-width: 0;
+  padding: 6px;
+  border-style: dashed;
+}
+
+/* ---- bank sections (on-deck + pads columns) ---- */
+.sv-bank {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sv-bankhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 3px;
+}
+
+.sv-bankhead em {
+  font-style: normal;
+  font-family: var(--mono);
+  letter-spacing: 0;
+}
+
+/* pad availability grid */
+.sv-padgrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sv-pad {
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  font-family: var(--mono);
+  cursor: default;
+}
+
+.sv-pad-label {
+  font-size: 9px;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+}
+
+.sv-pad-team {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1;
+}
+
+button.sv-pad.togglable { cursor: pointer; }
+button.sv-pad.togglable:hover { border-color: var(--gold); }
+
+.sv-pad.p-assigned, .sv-pad.p-loading { border-color: var(--gold); }
+.sv-pad.p-assigned .sv-pad-team, .sv-pad.p-loading .sv-pad-team { color: var(--gold); }
+.sv-pad.p-ready { border-color: var(--upper); }
+.sv-pad.p-ready .sv-pad-team { color: var(--upper); }
+.sv-pad.p-hold { border-color: var(--mid); background: var(--gold-tint-soft); }
+.sv-pad.p-hold .sv-pad-team { color: var(--mid); }
+.sv-pad.p-launched { border-color: var(--gold); background: var(--gold-tint-strong); }
+.sv-pad.p-launched .sv-pad-team { color: var(--gold); }
+.sv-pad.p-scrubbed { border-color: var(--lower); background: var(--lower-soft); }
+.sv-pad.p-scrubbed .sv-pad-team { color: var(--lower); }
+
+.sv-pad.oos {
+  border-color: var(--lower);
+  background: var(--lower-soft);
+}
+
+.sv-pad.oos .sv-pad-team {
+  color: var(--lower);
+  font-size: 14px;
+}
+
+/* on-deck slot rows */
+.sv-slot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sv-slot-pad {
+  flex: 0 0 34px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.sv-slot .sv-card {
+  flex: 1;
+  min-width: 0;
+}
+
+.sv-empty {
+  padding: 7px 9px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.sv-slot .sv-empty {
+  flex: 1;
+}
+
+/* ---- completed grid ---- */
+.sv-done-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}

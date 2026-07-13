@@ -135,9 +135,72 @@ export interface Rocket {
   payloadNarrative?: string;
   recoveryNarrative?: string;
   flightProfileUrl?: string;
+  /**
+   * RF inventory from Progress Report 3 — every transmitter the rocket flies,
+   * by section. Pre-populated before launch day; the frequency desk assigns /
+   * surrenders live on the /freq console.
+   */
+  radios?: RadioUnit[];
   approvedForBroadcast: boolean;
   createdAt: ISODate;
   updatedAt: ISODate;
+}
+
+// ---------------------------------------------------------------------------
+// RF / frequency management (Phase: frequency desk)
+// ---------------------------------------------------------------------------
+
+/** Rocket section carrying a transmitter — each must be recovered + surrendered. */
+export type RocketSection = 'rocket' | 'booster' | 'payload';
+
+export type CotsGpsType = 'FW' | 'Swift' | 'AIM' | 'Fluctus' | 'Other';
+
+export type RadioUnitKind = 'cots_gps' | 'srad_900' | 'video' | 'telemetry';
+
+/**
+ * One transmitter from a team's PR 3 radio declaration, plus its live
+ * launch-day assignment state (33cm slot / SRAD center frequency).
+ */
+export interface RadioUnit {
+  id: string;
+  section: RocketSection;
+  kind: RadioUnitKind;
+  model?: string; // "AKK KC04 FPV", "Featherweight GPS"
+  /** kind: cots_gps — which COTS tracker family (drives 33cm slot choice). */
+  gpsType?: CotsGpsType;
+  /** kind: video/telemetry — operating band in GHz (1.2 | 2.4 | 3.3 | 5.2 | 5.8). */
+  bandGhz?: number;
+  bandwidthMhz?: number;
+  /** LV / T / O column from the PR 3 declaration (launch vehicle / tracker / other). */
+  lvto?: string;
+  power?: string; // "600mW", "10W"
+  mode?: string; // programming mode column from PR 3 (C / E / H)
+  /** SRAD transmitter number from the PR 3 declaration. */
+  txNumber?: string;
+  /** Programming & frequency selection options, e.g. "one of 8 channels in 3300 to 3450". */
+  options?: string;
+  // --- live assignment (33cm desk) ---
+  /** COTS plan slot id (FW/AIM/Fluctus grid) or 'swift-hop'. */
+  assignedSlotId?: string;
+  /** Assigned / declared center frequency in MHz (33cm COTS + SRAD). */
+  assignedMhz?: number;
+  assignedAt?: ISODate;
+  /** Frequency surrendered after this section was recovered. */
+  surrenderedAt?: ISODate;
+}
+
+/**
+ * On-deck salvo lifecycle: the queue manager BUILDS the salvo by hand, the pad
+ * manager ACCEPTS it before the teams travel, and both VERIFY the pads match
+ * once the rockets are racked (the Discord-photo handshake, made explicit).
+ */
+export interface SalvoPlan {
+  number: number;
+  builtAt?: ISODate;
+  acceptedAt?: ISODate;
+  acceptedBy?: string;
+  padsVerifiedAt?: ISODate;
+  padsVerifiedBy?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -168,6 +231,8 @@ export interface LaunchPad {
   currentAssignmentId?: string;
   /** Free note shown on the pad card (e.g. "wind hold, 18kt gusts"). */
   note?: string;
+  /** Pad pulled from service (rail damage etc.) — excluded when building the on-deck salvo. */
+  outOfService?: boolean;
 }
 
 export type AssignmentStatus =
@@ -194,6 +259,28 @@ export interface LaunchAssignment {
   opsStepKey?: string;
   opsStamps?: Record<string, ISODate>;
   opsHolds?: { role: string; note: string; at: ISODate }[];
+  // --- Salvo-board comms accountability (radios handed out at FFSR report-in,
+  // --- surrendered after recovery; tracker frequency assigned in the on-deck salvo).
+  radioIssuedAt?: ISODate;
+  radioReturnedAt?: ISODate;
+  /** Recovery-net channel override (3–6). Pre-launch channels derive from stage. */
+  radioChannel?: number;
+  /** Telemetry/tracker frequency (MHz) assigned when the team enters the on-deck salvo. */
+  frequencyMhz?: string;
+  frequencyClearedAt?: ISODate;
+  /** FFSR table the team is seated at while its review is in progress. */
+  ffsrTable?: string;
+  /**
+   * FFSR outcome is pass/FAIL — a failed team leaves the FFSR area to fix the
+   * finding, and a reviewer may recall it out of order when it returns.
+   */
+  ffsrFailedAt?: ISODate;
+  ffsrFailNote?: string;
+  /**
+   * Two-stage / hybrid flow: FFSR checks with the pad manager, then the team
+   * does final prep + its FFSR out at the prep area (never the review tables).
+   */
+  prepAreaAt?: ISODate;
   eventId?: string;
   updatedAt: ISODate;
 }
@@ -231,8 +318,17 @@ export interface Flight {
   officialAltitudeFt?: number;
   resultNotes?: string;
   recoveryStatus?: RecoveryStatus;
-  /** Absolute post-flight recovery deadline (launchTime + 45 min) — Phase 8. */
+  /** Absolute post-flight window deadline (launchTime + timer, IREC = 3h). */
   recoveryDeadline?: ISODate;
+  /**
+   * Launch does NOT start a recovery clock — the team waits in the pits (radio
+   * on) until Recovery dispatches it. Set = crew is out searching now.
+   */
+  recoveryDispatchedAt?: ISODate;
+  /** Search parties that came back empty-handed (bird still out, freqs stay hot). */
+  searchAttempts?: number;
+  /** Per-section recovery stamps (rocket / booster / payload). */
+  sectionsRecovered?: Partial<Record<RocketSection, ISODate>>;
   score?: string;
   scoreValue?: number;
   videoReplayUrl?: string;
@@ -827,6 +923,8 @@ export interface EventState {
   sessionSlots?: SessionSlot[];
   awards?: Award[];
   opsPipelines?: OpsPipeline[];
+  /** On-deck salvo build → accept → verify handshake (queue ↔ pad managers). */
+  salvoPlan?: SalvoPlan;
 }
 
 // ---------------------------------------------------------------------------

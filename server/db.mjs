@@ -204,6 +204,7 @@ export function loadState(eventId) {
       : {},
     range: evt?.range ?? defaultRange(),
     lowerThirds: evt?.lowerThirds ?? defaultLowerThirds(),
+    salvoPlan: evt?.salvoPlan,
   }
   for (const name of SCOPED) state[name] = docs(name, id)
   return state
@@ -228,6 +229,7 @@ export function persistState(eventId, state) {
       eventRecordHolder: m.eventRecordHolder ?? cur.eventRecordHolder,
       range: s.range ?? cur.range ?? defaultRange(),
       lowerThirds: s.lowerThirds ?? cur.lowerThirds ?? defaultLowerThirds(),
+      salvoPlan: s.salvoPlan ?? cur.salvoPlan,
       version: s.version ?? cur.version ?? 1,
       updatedAt: new Date().toISOString(),
     }

@@ -5,6 +5,8 @@ import { OverlayPage } from './routes/OverlayPage';
 import { ControllerPage } from './routes/ControllerPage';
 import { ControlPage } from './routes/ControlPage';
 import { InputPage } from './routes/InputPage';
+import { SalvoBoardPage } from './routes/SalvoBoardPage';
+import { FreqDeskPage } from './routes/FreqDeskPage';
 import { TeamPortalPage } from './routes/TeamPortalPage';
 import { SpectatorPage } from './routes/SpectatorPage';
 import { FieldVoicePage } from './routes/FieldVoicePage';
@@ -36,6 +38,8 @@ const ROUTES: Array<{ path: string; label: string; group: 'public' | 'protected'
   { path: '/manage', label: 'Competition Management', group: 'protected' },
   { path: '/judge', label: 'Judge Portal', group: 'protected' },
   { path: '/input', label: 'Launch Ops', group: 'protected' },
+  { path: '/salvo', label: 'Salvo Board', group: 'protected' },
+  { path: '/freq', label: 'Frequency Desk', group: 'protected' },
   { path: '/controller', label: 'Graphics Controller', group: 'protected' },
   { path: '/overlay', label: 'OBS Overlay', group: 'protected' },
   { path: '/field-voice', label: 'Field Voice', group: 'protected' },
@@ -256,6 +260,8 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/controller" element={<PageGate><ControllerPage /></PageGate>} />
         <Route path="/control" element={<PageGate><ControlPage /></PageGate>} />
         <Route path="/input" element={<PageGate><InputPage /></PageGate>} />
+        <Route path="/salvo" element={<PageGate><SalvoBoardPage /></PageGate>} />
+        <Route path="/freq" element={<PageGate><FreqDeskPage /></PageGate>} />
         <Route path="/judge" element={<PageGate><JudgePage /></PageGate>} />
         <Route path="/manage" element={<PageGate><ManageConsole /></PageGate>} />
         <Route path="/competition-manager" element={<Navigate to="/manage" replace />} />

@@ -70,9 +70,12 @@ export const OpsService = {
         a.status = 'queued';
         a.queuePosition = maxPos + 1;
       } else if (next.kind === 'launch') {
-        // Launch from the assigned pad: create the flight + 45-min recovery clock.
+        // Launch from the assigned pad: create the flight. The team WAITS in
+        // the pits (recoveryStatus 'pending') until Recovery dispatches it —
+        // launch itself starts no countdown. The deadline records the 3-hour
+        // post-flight window, not a recovery clock.
         const rocket = s.rockets.find((r) => r.id === a.rocketId);
-        const timer = p.steps.find((x) => x.kind === 'recovery')?.timerMinutes ?? 45;
+        const timer = p.steps.find((x) => x.kind === 'recovery')?.timerMinutes ?? 180;
         const launchTime = nowISO();
         s.flights.push({
           id: `flt-${newId()}`,
@@ -82,7 +85,7 @@ export const OpsService = {
           launchTime,
           status: 'launched',
           expectedAltitudeFt: rocket?.expectedAltitudeFt,
-          recoveryStatus: 'in_progress',
+          recoveryStatus: 'pending',
           recoveryDeadline: new Date(new Date(launchTime).getTime() + timer * 60000).toISOString(),
           createdAt: nowISO(),
           updatedAt: nowISO(),

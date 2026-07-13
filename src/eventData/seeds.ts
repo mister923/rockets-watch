@@ -136,7 +136,7 @@ export function standardOpsPipeline(eventId: string): OpsPipeline {
       { key: 'queue', label: 'Queue', kind: 'queue', advanceRole: 'queueManager', stampKey: 'queuedAt' },
       { key: 'pad', label: 'Pad Assignment', kind: 'pad', advanceRole: 'padManager', stampKey: 'padAt' },
       { key: 'launch', label: 'Launch', kind: 'launch', advanceRole: 'launchOps', stampKey: 'launchAt' },
-      { key: 'recovery', label: 'Post-Flight Recovery', kind: 'recovery', advanceRole: 'launchOps', stampKey: 'recoveryAt', timerMinutes: 45, terminal: true },
+      { key: 'recovery', label: 'Post-Flight Recovery', kind: 'recovery', advanceRole: 'launchOps', stampKey: 'recoveryAt', timerMinutes: 180, terminal: true },
     ],
   };
 }

@@ -1,0 +1,393 @@
+/* ------------------------------------------------------------------- */
+/* Frequency desk (/freq + input tab) — 33cm COTS slot banner, SRAD      */
+/* number line, 1.2–5.8 GHz deconfliction tables. All classes fq-*       */
+/* (template CSS is global — never use bare modifier classes).           */
+/* ------------------------------------------------------------------- */
+
+.fq-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fq-note {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 6px 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.fq-top {
+  display: grid;
+  grid-template-columns: minmax(300px, 360px) 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .fq-top { grid-template-columns: 1fr; }
+}
+
+.fq-wrap section {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.fq-wrap section h4 {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--text);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.fq-hint {
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.2px;
+  text-transform: none;
+  color: var(--text-muted);
+}
+
+.fq-empty {
+  padding: 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+/* ---- teams panel ---- */
+.fq-teams {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 72vh;
+  overflow-y: auto;
+}
+
+.fq-teams h4 { margin-top: 4px; }
+
+.fq-team {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fq-stage-on_deck, .fq-stage-on_pad { border-left-color: #e69f00; }
+.fq-stage-launched { border-left-color: #cc79a7; }
+.fq-stage-recovered { border-left-color: #009e73; }
+
+.fq-team-top {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.fq-num {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.fq-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fq-stagechip {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: var(--text-muted);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+
+.fq-units {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.fq-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  cursor: default;
+  white-space: nowrap;
+}
+
+button.fq-unit { cursor: pointer; }
+button.fq-unit:hover { border-color: var(--gold); color: var(--gold); }
+
+.fq-unit.sel {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--bg-raised);
+}
+
+.fq-unit.assigned { border-color: #009e73; color: #009e73; }
+.fq-unit.assigned em { font-style: normal; }
+.fq-unit.done { opacity: 0.5; text-decoration: line-through; }
+.fq-unit.done em { text-decoration: none; }
+.fq-unit.srad { border-style: dashed; }
+.fq-unit.high { border-style: dotted; }
+
+.fq-unit em {
+  font-style: normal;
+  font-weight: 400;
+  opacity: 0.9;
+}
+
+/* ---- COTS slot banner ---- */
+.fq-grid {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.fq-fcol {
+  flex: 0 0 74px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fq-fcol.swift {
+  flex-basis: 96px;
+  border-left: 1px dashed var(--border-strong);
+  padding-left: 6px;
+  margin-left: 4px;
+}
+
+.fq-fmhz {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-align: center;
+  border-bottom: 2px solid var(--border-strong);
+  padding-bottom: 2px;
+}
+
+.fq-slot {
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--bg-elevated);
+  padding: 3px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-family: var(--mono);
+  cursor: default;
+  min-height: 32px;
+  text-align: center;
+}
+
+button.fq-slot { cursor: pointer; }
+
+.fq-slot-kind {
+  font-size: 8.5px;
+  letter-spacing: 0.6px;
+  color: var(--text-muted);
+}
+
+.fq-slot-holder {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* banner color-coding mirrors the wall chart (plus text labels for CB safety) */
+.fq-slot.k-fwa, .fq-slot.k-fwb { border-top: 3px solid #56b4e9; }
+.fq-slot.k-aim { border-top: 3px solid #e69f00; }
+.fq-slot.k-fluctus { border-top: 3px solid #009e73; }
+.fq-slot.k-swift { border-top: 3px solid #cc79a7; }
+
+.fq-slot.held {
+  background: var(--bg);
+  border-color: var(--gold);
+}
+
+.fq-slot.held .fq-slot-holder { color: var(--gold); }
+.fq-slot.held:hover { border-color: var(--lower); }
+
+.fq-slot.target {
+  border-style: dashed;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold) inset;
+}
+
+.fq-slot.target:hover { background: var(--gold-tint-strong, rgba(255, 200, 0, 0.15)); }
+
+/* ---- SRAD number line ---- */
+.fq-line {
+  position: relative;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.fq-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--border);
+}
+
+.fq-tick span {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+.fq-span {
+  position: absolute;
+  height: 20px;
+  border: 1px solid #56b4e9;
+  border-radius: 3px;
+  background: color-mix(in srgb, #56b4e9 22%, transparent);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  padding: 0 3px;
+}
+
+.fq-span.overlap {
+  border-color: #d55e00;
+  background: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, #d55e00 30%, transparent),
+    color-mix(in srgb, #d55e00 30%, transparent) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+}
+
+.fq-sradlist {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fq-sradrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  padding: 2px 0;
+  min-width: 0;
+}
+
+.fq-sradrow .fq-name { flex: 0 1 220px; }
+
+.fq-dim {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+
+.fq-in {
+  width: 74px;
+  padding: 3px 6px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.fq-in:focus { outline: none; border-color: var(--gold); }
+
+/* ---- 1.2–5.8 GHz tables ---- */
+.fq-tablewrap {
+  overflow-x: auto;
+}
+
+.fq-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.fq-table th, .fq-table td {
+  border: 1px solid var(--border);
+  padding: 3px 7px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.fq-table th {
+  font-size: 9.5px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+}
+
+.fq-table th.conflict { color: #d55e00; border-bottom: 2px solid #d55e00; }
+
+.fq-band { text-align: center; font-family: var(--mono); }
+.fq-band.on { color: var(--text); }
+.fq-band.on.conflict { color: #d55e00; background: color-mix(in srgb, #d55e00 14%, transparent); font-weight: 700; }
+
+.fq-tteam { font-weight: 600; }
+.fq-opts { white-space: normal; min-width: 200px; }
+
+.fq-highband details { margin-top: 8px; }
+
+.fq-highband summary {
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--text-muted);
+}
