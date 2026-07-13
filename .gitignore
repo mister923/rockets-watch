@@ -19,3 +19,6 @@ server/data/
 
 # ingest download cache + reports (runtime artifacts)
 scripts/.ingest-cache/
+
+# demo-video render artifacts (clips, VO, music, final MP4)
+scripts/demo/render/

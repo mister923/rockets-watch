@@ -1,0 +1,103 @@
+<!doctype html>
+<!--
+  title.html — parameterized demo chapter card.
+    ?n=03&title=Judging&sub=Assignment, review, feedback
+    ?outro=1&title=ROCKETS.watch&sub=app.rockets.watch
+  Self-contained (system fonts, no network). Fade-from-black is baked in;
+  chapter cards also fade back to black at ~2.75s so hard cuts in assembly
+  read as dip-to-black transitions. Outro stays up (assembly fades it out).
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #04070f; }
+  canvas { position: fixed; inset: 0; }
+  main {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; color: #e8edf6;
+    gap: 26px; padding: 0 8vw;
+  }
+  .kicker {
+    font-family: 'JetBrains Mono', 'Cascadia Code', monospace;
+    font-size: 19px; letter-spacing: .42em; color: #7dd3fc; text-transform: uppercase;
+    opacity: 0; animation: rise .7s .15s cubic-bezier(.2,.7,.3,1) forwards;
+  }
+  h1 {
+    font-size: 88px; font-weight: 700; letter-spacing: -.01em; line-height: 1.05;
+    opacity: 0; animation: rise .8s .3s cubic-bezier(.2,.7,.3,1) forwards;
+  }
+  .rule {
+    width: 0; height: 2px; border-radius: 2px;
+    background: linear-gradient(90deg, transparent, #7dd3fc, transparent);
+    animation: grow .9s .5s cubic-bezier(.2,.7,.3,1) forwards;
+  }
+  .sub {
+    font-size: 26px; font-weight: 400; color: #8b98ad; letter-spacing: .01em;
+    opacity: 0; animation: rise .8s .6s cubic-bezier(.2,.7,.3,1) forwards;
+  }
+  .outro h1 { font-size: 108px; }
+  .outro .sub { color: #7dd3fc; font-size: 30px; letter-spacing: .06em; }
+  @keyframes rise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+  @keyframes grow { to { width: 340px; } }
+  /* baked black dips */
+  #veil { position: fixed; inset: 0; background: #000; pointer-events: none; }
+  .card-veil { animation: veil 3.2s linear forwards; }
+  .outro-veil { animation: veilIn .45s ease-out forwards; }
+  @keyframes veil {
+    0% { opacity: 1; } 12% { opacity: 0; } 86% { opacity: 0; } 100% { opacity: 1; }
+  }
+  @keyframes veilIn { from { opacity: 1; } to { opacity: 0; } }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+<main>
+  <div class="kicker" id="k"></div>
+  <h1 id="t"></h1>
+  <div class="rule"></div>
+  <div class="sub" id="s"></div>
+</main>
+<div id="veil"></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const outro = q.get('outro') === '1';
+  document.querySelector('main').classList.toggle('outro', outro);
+  document.getElementById('k').textContent = outro ? '' : 'Chapter ' + (q.get('n') ?? '');
+  document.getElementById('t').textContent = q.get('title') ?? '';
+  document.getElementById('s').textContent = q.get('sub') ?? '';
+  document.getElementById('veil').className = outro ? 'outro-veil' : 'card-veil';
+
+  // Drifting starfield — deterministic (seeded LCG) so re-renders are identical.
+  const c = document.getElementById('stars');
+  const g = c.getContext('2d');
+  let seed = 42;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  const resize = () => { c.width = innerWidth; c.height = innerHeight; };
+  resize(); addEventListener('resize', resize);
+  const stars = Array.from({ length: 150 }, () => ({
+    x: rnd() * 1920, y: rnd() * 1080, r: 0.4 + rnd() * 1.4, v: 2 + rnd() * 9, tw: rnd() * Math.PI * 2,
+  }));
+  let last = performance.now();
+  (function tick(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    g.clearRect(0, 0, c.width, c.height);
+    const grad = g.createRadialGradient(c.width / 2, c.height * 0.62, 80, c.width / 2, c.height / 2, c.width * 0.75);
+    grad.addColorStop(0, '#0a1526'); grad.addColorStop(1, '#04070f');
+    g.fillStyle = grad; g.fillRect(0, 0, c.width, c.height);
+    for (const s of stars) {
+      s.x -= s.v * dt; if (s.x < 0) s.x += 1920;
+      s.tw += dt * 1.4;
+      const a = 0.35 + 0.45 * Math.abs(Math.sin(s.tw));
+      g.fillStyle = `rgba(191, 219, 254, ${a})`;
+      g.beginPath();
+      g.arc((s.x / 1920) * c.width, (s.y / 1080) * c.height, s.r, 0, 7);
+      g.fill();
+    }
+    requestAnimationFrame(tick);
+  })(last);
+</script>
+</body>
+</html>

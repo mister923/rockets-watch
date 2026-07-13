@@ -24,7 +24,14 @@
     "cf:migrate:local": "wrangler d1 migrations apply rocket-broadcast --local",
     "cf:seed": "node scripts/cf-seed.mjs",
     "seed:judges": "node scripts/seed-judges.mjs",
-    "ingest": "node scripts/ingest-progress-report.mjs"
+    "ingest": "node scripts/ingest-progress-report.mjs",
+    "demo:build": "node scripts/demo/run.mjs",
+    "demo:plan": "node scripts/demo/run.mjs --only plan",
+    "demo:seed": "node scripts/demo/run.mjs --only seed",
+    "demo:tts": "node scripts/demo/run.mjs --only tts",
+    "demo:record": "node scripts/demo/run.mjs --only record",
+    "demo:assemble": "node scripts/demo/run.mjs --only assemble",
+    "demo:clean": "rm -rf scripts/demo/render"
   },
   "dependencies": {
     "better-sqlite3": "^12.11.1",
@@ -44,6 +51,7 @@
     "@types/ws": "^8.5.13",
     "@vitejs/plugin-react": "^4.3.4",
     "exceljs": "^4.4.0",
+    "playwright-core": "^1.61.1",
     "typescript": "~5.6.3",
     "vite": "^6.0.3",
     "wrangler": "^4.101.0",
