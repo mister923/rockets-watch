@@ -95,14 +95,27 @@ export const SalvoService = {
   },
 
   /**
-   * Two-stage / hybrid: FFSR has checked with the pad manager — the team may
-   * proceed to the prep area, where its FFSR will happen.
+   * Two-stage / hybrid: FFSR has checked with the pad manager — the team goes
+   * to the prep area, which is its review "table". Going there IS starting the
+   * review, so this stamps both the prep area and the review start.
    */
   approvePrepArea(assignmentId: string): void {
     patchAssignment(assignmentId, (a) => {
       a.prepAreaAt = nowISO();
+      a.opsStamps = { ...(a.opsStamps ?? {}), [FFSR_START_STAMP]: nowISO() };
     });
     audit('salvo.prepArea', assignmentId);
+  },
+
+  /** Recall a sent-back two-stage/hybrid team straight to its prep-area review. */
+  recallToPrep(assignmentId: string): void {
+    patchAssignment(assignmentId, (a) => {
+      a.ffsrFailedAt = undefined;
+      a.ffsrFailNote = undefined;
+      a.prepAreaAt = a.prepAreaAt ?? nowISO();
+      a.opsStamps = { ...(a.opsStamps ?? {}), [FFSR_START_STAMP]: nowISO() };
+    });
+    audit('salvo.recallPrep', assignmentId);
   },
 
   /**
@@ -182,6 +195,26 @@ export const SalvoService = {
     audit('salvo.channel', `${assignmentId} → ${channel ?? 'auto'}`);
   },
 
+  /**
+   * Record the IREC initial flight-safety-check outcome on the hunt list
+   * (not started · nominal · provisional · denied). Creates a check-in
+   * assignment if the team has none yet.
+   */
+  setInitialSafety(teamId: string, status: LaunchAssignment['initialSafetyStatus']): void {
+    if (!OpsService.assignmentFor(teamId)) OpsService.checkIn(teamId);
+    const a = OpsService.assignmentFor(teamId);
+    if (a) patchAssignment(a.id, (x) => (x.initialSafetyStatus = status));
+    audit('salvo.initialSafety', `${teamId} → ${status}`);
+  },
+
+  /** Lock confirmed by radio before launch (or cleared). A marker, not a gate. */
+  setLock(assignmentId: string, locked: boolean): void {
+    patchAssignment(assignmentId, (a) => {
+      a.lockConfirmedAt = locked ? nowISO() : undefined;
+    });
+    audit('salvo.lock', `${assignmentId} → ${locked ? 'CONFIRMED' : 'cleared'}`);
+  },
+
   // -------------------------------------------------------------------------
   // On-deck salvo — hand-built by the queue manager, accepted by the pad
   // manager before the teams travel, then verified once racked.
@@ -248,6 +281,26 @@ export const SalvoService = {
     audit('salvo.reopen');
   },
 
+  /**
+   * Send the whole accepted solid salvo to the pads at once — each team was
+   * already slotted to a specific pad, so no per-pad button is needed. Two-
+   * stage / hybrid teams are NOT part of the salvo batch (they travel to their
+   * pads individually), so they're skipped here.
+   */
+  sendSalvoToPads(): void {
+    const s = store().get();
+    const bound = s.assignments
+      .filter((a) => a.status === 'on_deck' && a.padId)
+      .map((a) => ({ teamId: a.teamId, padId: a.padId!, rocket: s.rockets.find((r) => r.id === a.rocketId || r.teamId === a.teamId) }))
+      .filter((x) => padGroupForRocket(x.rocket) === 'solid');
+    for (const { teamId, padId } of bound) {
+      const pad = store().get().pads.find((p) => p.id === padId);
+      if (!pad || pad.outOfService || pad.currentTeamId) continue;
+      this.sendToPad(teamId, padId);
+    }
+    audit('salvo.sendSalvo', `${bound.length} solid teams → pads`);
+  },
+
   /** Walk an on-deck team out to its pad. */
   sendToPad(teamId: string, padId: string): void {
     const s = store().get();
@@ -306,13 +359,6 @@ export const SalvoService = {
       }
     });
     audit('salvo.launch', padId);
-  },
-
-  /** CATO on the pad: the flight is recorded, then the pad goes out of service. */
-  catoPad(padId: string): void {
-    this.launchPad(padId);
-    PadService.update(padId, { outOfService: true, note: 'CATO — pad damaged, out of service' });
-    audit('salvo.cato', padId);
   },
 
   /** Stand down but STAY racked — the rocket keeps the pad for the next salvo. */
@@ -387,36 +433,50 @@ export const SalvoService = {
   // Recovery — waiting in the pits vs out searching; sections tracked apart.
   // -------------------------------------------------------------------------
 
-  /** Recovery calls the team out of the pits to go search. */
-  dispatchRecovery(flightId: string): void {
+  /**
+   * Recovery calls a crew out of the pits for one section (rocket / booster /
+   * payload) — separate crews can go for separate sections, so dispatch is
+   * per-section. Single-section teams just dispatch their one section.
+   */
+  dispatchSection(flightId: string, section: RocketSection): void {
     patchFlight(flightId, (f) => {
-      f.recoveryDispatchedAt = nowISO();
-      f.recoveryStatus = 'in_progress';
+      f.sectionsDispatched = { ...(f.sectionsDispatched ?? {}), [section]: nowISO() };
+      if (!f.recoveryStatus || f.recoveryStatus === 'pending') f.recoveryStatus = 'in_progress';
+      if (!f.recoveryDispatchedAt) f.recoveryDispatchedAt = nowISO();
     });
-    audit('salvo.dispatch', flightId);
+    audit('salvo.dispatchSection', `${flightId} · ${section}`);
   },
 
-  /** Search party came back WITHOUT the rocket — back to waiting, freqs stay hot. */
-  returnedEmpty(flightId: string): void {
+  /** A section's crew came back empty — that section stays out, freqs stay hot. */
+  sectionReturnedEmpty(flightId: string, section: RocketSection): void {
     patchFlight(flightId, (f) => {
-      f.recoveryDispatchedAt = undefined;
-      f.recoveryStatus = 'pending';
+      const dispatched = { ...(f.sectionsDispatched ?? {}) };
+      delete dispatched[section];
+      f.sectionsDispatched = dispatched;
+      f.sectionSearchAttempts = {
+        ...(f.sectionSearchAttempts ?? {}),
+        [section]: (f.sectionSearchAttempts?.[section] ?? 0) + 1,
+      };
       f.searchAttempts = (f.searchAttempts ?? 0) + 1;
     });
-    audit('salvo.returnedEmpty', flightId);
+    audit('salvo.sectionEmpty', `${flightId} · ${section}`);
   },
 
-  /** One section (rocket / booster / payload) confirmed recovered. */
+  /** One section (rocket / booster / payload) confirmed recovered — in hand. */
   markSectionRecovered(flightId: string, section: RocketSection): void {
     let allDone = false;
     store().update((s) => {
       const f = s.flights.find((x) => x.id === flightId);
       if (!f) return;
       f.sectionsRecovered = { ...(f.sectionsRecovered ?? {}), [section]: nowISO() };
+      const dispatched = { ...(f.sectionsDispatched ?? {}) };
+      delete dispatched[section];
+      f.sectionsDispatched = dispatched;
       f.updatedAt = nowISO();
       const rocket = s.rockets.find((r) => r.id === f.rocketId);
       const sections = [...new Set((rocket?.radios ?? []).map((u) => u.section))];
-      allDone = sections.length > 0 && sections.every((sec) => f.sectionsRecovered?.[sec]);
+      const list: RocketSection[] = sections.length ? sections : ['rocket'];
+      allDone = list.every((sec) => f.sectionsRecovered?.[sec]);
     });
     audit('salvo.sectionRecovered', `${flightId} · ${section}`);
     if (allDone) this.markRecovered(flightId, 'recovered');

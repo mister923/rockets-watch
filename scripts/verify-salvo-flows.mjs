@@ -30,21 +30,31 @@ await page.waitForTimeout(2000);
 check('nine columns render', (await page.locator('.salvo-board > section').count()) === 9);
 check('salvo plan banner shows ACCEPTED', (await page.locator('.sv-plan-title').innerText()).includes('ACCEPTED'));
 check('no CH 1 / T# clutter in FFSR waiting', (await page.locator('.salvo-board > section:nth-child(2)').innerText()).indexOf('CH 1') === -1 && (await page.locator('input[placeholder="T#"]').count()) === 0);
-check('waiting column shows sent-back sublist', (await page.locator('.sv-subhead', { hasText: 'Sent back' }).count()) === 1);
-check('waiting column shows prep-area sublist', (await page.locator('.sv-subhead', { hasText: 'prep area' }).count()) === 1);
+check('waiting column shows sent-back sublist', (await page.locator('.sv-subhead', { hasText: 'Sent back' }).count()) >= 1);
+// two-stage/hybrid are NOT in the FFSR waiting line — the prep track lives in In-Review
+check('prep-area track is in the In-Review column, not Waiting', (await page.locator('.salvo-board > section:nth-child(3) .sv-subhead', { hasText: 'prep area' }).count()) === 1 && (await page.locator('.salvo-board > section:nth-child(2) .sv-subhead', { hasText: 'prep area' }).count()) === 0);
 check('in-review shows tables x of 6', (await page.locator('.salvo-board > section:nth-child(3) .sv-colhint').innerText()).match(/\d of 6 tables/) !== null);
+check('F1 shows the IREC four-state initial-safety indicator', (await page.locator('.salvo-board > section:nth-child(1) select.sv-safety').count()) >= 3);
+check('Complete list shows each team’s 33cm footprint', (await page.locator('.salvo-board > section:nth-child(4)').innerText()).match(/33cm|70cm ONLY/) !== null);
+check('team pads (◆) appear in the salvo build', (await page.locator('.salvo-board > section:nth-child(5) .sv-slot-pad.team').count()) >= 1);
+check('Complete-list cards are draggable onto pads', (await page.locator('.salvo-board > section:nth-child(4) .sv-card[draggable="true"]').count()) >= 1);
 check('launched column split waiting/out', (await page.locator('.sv-subhead', { hasText: 'Waiting in the pits' }).count()) === 1 && (await page.locator('.sv-subhead', { hasText: 'Out on recovery' }).count()) === 1);
+check('out-on-recovery cards still show the net channel', (await page.locator('.salvo-board > section:nth-child(7) .sv-chip', { hasText: 'NET CH' }).count()) >= 1);
 check('no 45-min clock anywhere', (await page.locator('.salvo-board').innerText()).indexOf('45-MIN') === -1);
 check('no queue reorder arrows in FFSR complete', (await page.locator('.salvo-board > section:nth-child(4) button', { hasText: '↑' }).count()) === 0);
+check('recovered turn-in shows TX numbers, not frequencies', (await page.locator('.salvo-board > section:nth-child(8)').innerText()).match(/T-\d{3}/) !== null);
+check('confirmed-lock control on loaded pads', (await page.locator('.salvo-board > section:nth-child(6) button', { hasText: 'CONFIRM LOCK' }).count()) >= 1);
+check('no CATO button anywhere', (await page.locator('.salvo-board button', { hasText: 'CATO' }).count()) === 0);
 check('freqs-hot marker on not-recovered team', (await page.locator('.sv-chip', { hasText: 'FREQS HOT' }).count()) >= 1);
 check('roster dots carry stage glyphs', (await page.locator('.sv-dot[data-glyph]').count()) > 100);
 
-// --- flow: report for FFSR ---
+// --- flow: report for FFSR (solid → waiting; two-stage/hybrid → prep track) ---
 const regBefore = await colCount(1);
 const readyBefore = await colCount(2);
+const inRev0 = await colCount(3);
 await page.locator('.salvo-board > section:nth-child(1) button', { hasText: 'REPORT' }).first().click();
 await page.waitForTimeout(600);
-check('REPORT moves team into FFSR waiting', (await colCount(1)) === regBefore - 1 && (await colCount(2)) === readyBefore + 1);
+check('REPORT moves a team out of not-yet-reported', (await colCount(1)) === regBefore - 1 && ((await colCount(2)) === readyBefore + 1 || (await colCount(3)) === inRev0 + 1));
 
 // --- flow: start review (auto table) then FAIL → sent back ---
 const inRevBefore = await colCount(3);
@@ -76,23 +86,21 @@ await slotSel.selectOption(teamVal);
 await page.waitForTimeout(600);
 check('queue fed the slot (queue -1)', (await colCount(4)) === q4Before - 1);
 
-// --- flow: re-accept, send to pad, launch opens the pad ---
+// --- flow: re-accept, bulk-send the salvo, LAUNCHED opens the pad ---
 await page.locator('button', { hasText: 'PAD MGR: ACCEPT SALVO' }).click();
 await page.waitForTimeout(400);
 check('plan shows ACCEPTED again', (await page.locator('.sv-plan-title').innerText()).includes('ACCEPTED'));
-const sendBtn = page.locator('.salvo-board > section:nth-child(5) button', { hasText: 'SEND TO' }).first();
-const padLabel = (await sendBtn.innerText()).replace('SEND TO ', '').trim();
+const onPadBefore = await page.locator('.salvo-board > section:nth-child(6) button', { hasText: 'LAUNCHED' }).count();
+await page.locator('button', { hasText: 'SEND SALVO' }).click();
+await page.waitForTimeout(800);
+check('SEND SALVO racks the slotted solids (more LAUNCHED actions)', (await page.locator('.salvo-board > section:nth-child(6) button', { hasText: 'LAUNCHED' }).count()) > onPadBefore);
+const launchBtn = page.locator('.salvo-board > section:nth-child(6) button', { hasText: 'LAUNCHED' }).first();
 const launchedBefore = await colCount(7);
-await sendBtn.click();
-await page.waitForTimeout(600);
-const launchBtn = page.locator('.salvo-board > section:nth-child(6) button', { hasText: 'LAUNCH' }).first();
-check('team appears on pads column with LAUNCH action', (await launchBtn.count()) >= 1);
 await launchBtn.click();
 await page.waitForTimeout(700);
-check('LAUNCH moves team to launched column', (await colCount(7)) === launchedBefore + 1);
-const padCell = page.locator('.sv-pad', { hasText: padLabel }).first();
-check(`pad ${padLabel} reopened immediately after launch`, !(await padCell.getAttribute('class')).includes('p-launched'));
-check('stand-down / CATO moves offered on loaded pads', (await page.locator('button', { hasText: 'STAND DOWN' }).count()) >= 1 && (await page.locator('button', { hasText: 'CATO' }).count()) >= 1);
+check('LAUNCHED moves team to launched column', (await colCount(7)) === launchedBefore + 1);
+check('launched pads reopen immediately (no p-launched state)', (await page.locator('.sv-pad.p-launched').count()) === 0);
+check('stand-down offered; CATO removed', (await page.locator('button', { hasText: 'STAND DOWN' }).count()) >= 1 && (await page.locator('button', { hasText: 'CATO' }).count()) === 0);
 
 // --- flow: dispatch, then recovered ---
 const outBefore = await page.locator('.salvo-board > section:nth-child(7) button', { hasText: 'RECOVERED' }).count();
@@ -115,8 +123,13 @@ check('on-deck teams listed for the desk', (await page.locator('.fq-teams .fq-te
 check('SRAD spans placed on the number line', (await page.locator('.fq-span').count()) >= 2);
 check('SRAD overlap shown', (await page.locator('.fq-span.overlap').count()) >= 1);
 check('high-band table renders with conflict marks', (await page.locator('.fq-table').count()) >= 1 && (await page.locator('.fq-table th.conflict').count()) >= 1);
+check('FW ⇄ AIM/Fluctus mutual exclusion blocks cells', (await page.locator('.fq-slot.blocked').count()) >= 1);
+check('every transmitter carries a TX number', (await page.locator('.fq-tx').count()) > 10);
+check('Complete pre-assign rail present on the desk', (await page.locator('.fq-preassign').count()) === 1);
 
-// click-assign: pick an unassigned FW tracker then a target slot
+// tracker-first click: pick an unassigned FW tracker then a target slot
+check('assignment status bar present', (await page.locator('.fq-assignbar').count()) === 1);
+check('trackers are draggable', (await page.locator('.fq-teams button.fq-unit[draggable="true"]').count()) > 3);
 const unassigned = page.locator('.fq-teams button.fq-unit:not(.assigned):not(.done)', { hasText: 'FW' }).first();
 if (await unassigned.count()) {
   await unassigned.click();
@@ -126,9 +139,30 @@ if (await unassigned.count()) {
   const heldBefore = await page.locator('.fq-slot.held').count();
   await target.click();
   await page.waitForTimeout(600);
-  check('click-assign fills the slot', (await page.locator('.fq-slot.held').count()) === heldBefore + 1);
+  check('tracker-first click fills the slot', (await page.locator('.fq-slot.held').count()) === heldBefore + 1);
 } else {
   check('an unassigned FW tracker exists to test click-assign', false);
+}
+
+// slot-first click: arm an open slot, eligible trackers light up, Esc backs out
+const openFw = page.locator('.fq-slot.k-fwa:not(.held):not(.blocked), .fq-slot.k-fwb:not(.held):not(.blocked)').first();
+if (await openFw.count()) {
+  await openFw.click();
+  await page.waitForTimeout(300);
+  check('slot-first arms the slot + highlights eligible trackers', (await page.locator('.fq-slot.armed').count()) === 1 && (await page.locator('.fq-unit.eligible').count()) >= 1);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  check('Esc clears the pending assignment', (await page.locator('.fq-slot.armed').count()) === 0);
+}
+
+// drag-and-drop: an FW tracker dragged onto an open FW slot fills it
+const dragU = page.locator('.fq-teams button.fq-unit:not(.assigned):not(.done)', { hasText: 'FW' }).first();
+const dropSlot = page.locator('.fq-slot.k-fwa:not(.held):not(.blocked)').nth(1);
+if (await dragU.count() && await dropSlot.count()) {
+  const heldB = await page.locator('.fq-slot.held').count();
+  await dragU.dragTo(dropSlot);
+  await page.waitForTimeout(600);
+  check('drag-and-drop fills a slot', (await page.locator('.fq-slot.held').count()) === heldB + 1);
 }
 
 await browser.close();

@@ -226,6 +226,16 @@ export interface LaunchPad {
   group: PadGroup;
   bank?: string; // "A".."D" (solid), "A"|"B" (hybrid)
   padNumber?: number;
+  /**
+   * Who owns the rail. Most pads are ESRA's; some are brought by a team and
+   * used only by that team (a couple of solid/two-stage pads, and most of the
+   * hybrid pads). Team pads still appear in the salvo build, marked, so the
+   * queue manager can slot onto them.
+   */
+  padType?: 'esra' | 'team';
+  /** Team pad owner shown on the pad (e.g. "#41 Rice"), and whom it slots for. */
+  ownerLabel?: string;
+  ownerTeamId?: string;
   currentTeamId?: string;
   currentRocketId?: string;
   currentAssignmentId?: string;
@@ -263,6 +273,19 @@ export interface LaunchAssignment {
   // --- surrendered after recovery; tracker frequency assigned in the on-deck salvo).
   radioIssuedAt?: ISODate;
   radioReturnedAt?: ISODate;
+  /**
+   * IREC initial flight-safety-check outcome, shown on the Not-Yet-Reported
+   * hunt list. Not everyone completes it at the convention center, so the
+   * default is 'not_started'. 'provisional' = passed with an open item;
+   * 'denied' = failed the initial review.
+   */
+  initialSafetyStatus?: 'not_started' | 'nominal' | 'provisional' | 'denied';
+  /**
+   * Lock confirmed by radio before launch (pad manager / team manager reports
+   * it, the launch desk notes it on the pad). A pre-launch checklist marker,
+   * never a gate.
+   */
+  lockConfirmedAt?: ISODate;
   /** Recovery-net channel override (3–6). Pre-launch channels derive from stage. */
   radioChannel?: number;
   /** Telemetry/tracker frequency (MHz) assigned when the team enters the on-deck salvo. */
@@ -327,8 +350,17 @@ export interface Flight {
   recoveryDispatchedAt?: ISODate;
   /** Search parties that came back empty-handed (bird still out, freqs stay hot). */
   searchAttempts?: number;
-  /** Per-section recovery stamps (rocket / booster / payload). */
+  /**
+   * Per-section recovery is tracked apart because separate recovery crews can
+   * go for the rocket, booster and deployable payload, and each section is
+   * surrendered on its own.
+   */
+  /** When each section's crew was dispatched (out on recovery). */
+  sectionsDispatched?: Partial<Record<RocketSection, ISODate>>;
+  /** Per-section recovery stamps — the section is in hand (rocket / booster / payload). */
   sectionsRecovered?: Partial<Record<RocketSection, ISODate>>;
+  /** Per-section empty-handed searches (that section still out, freqs stay hot). */
+  sectionSearchAttempts?: Partial<Record<RocketSection, number>>;
   score?: string;
   scoreValue?: number;
   videoReplayUrl?: string;

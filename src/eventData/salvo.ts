@@ -27,6 +27,7 @@ import type {
   LaunchPad,
   PadGroup,
   Rocket,
+  RocketSection,
   SalvoPlan,
   Team,
 } from './types';
@@ -171,6 +172,27 @@ export function initialSafetyDone(s: EventState, a?: LaunchAssignment): boolean 
   return idx >= 0 && ffsrIdx >= 0 && idx >= ffsrIdx;
 }
 
+/**
+ * The IREC initial flight-safety-check outcome, on the four-state convention:
+ * not started · nominal · provisional · denied. Uses the explicit stamp when
+ * set, otherwise falls back to the gate ("done" ⇒ nominal) for older data.
+ */
+export type InitialSafetyStatus = 'not_started' | 'nominal' | 'provisional' | 'denied';
+
+export const INITIAL_SAFETY_LABELS: Record<InitialSafetyStatus, string> = {
+  not_started: 'Not Started',
+  nominal: 'Nominal',
+  provisional: 'Provisional',
+  denied: 'Denied',
+};
+
+export const INITIAL_SAFETY_ORDER: InitialSafetyStatus[] = ['not_started', 'nominal', 'provisional', 'denied'];
+
+export function initialSafetyStatus(s: EventState, a?: LaunchAssignment): InitialSafetyStatus {
+  if (a?.initialSafetyStatus) return a.initialSafetyStatus;
+  return initialSafetyDone(s, a) ? 'nominal' : 'not_started';
+}
+
 /** Latest meaningful flight for a team (scrubbed flights don't advance the board). */
 export function salvoFlightForTeam(s: EventState, teamId: string): Flight | undefined {
   return s.flights
@@ -180,7 +202,7 @@ export function salvoFlightForTeam(s: EventState, teamId: string): Flight | unde
 
 const ON_PAD_STATUSES: LaunchAssignment['status'][] = ['assigned_to_pad', 'loading', 'ready', 'hold', 'scrubbed'];
 
-function stageFor(s: EventState, ffsrKey: string, a?: LaunchAssignment, flight?: Flight): SalvoStage {
+function stageFor(s: EventState, ffsrKey: string, group: PadGroup, a?: LaunchAssignment, flight?: Flight): SalvoStage {
   if (flight) {
     if (flight.status === 'complete') return 'complete';
     const rs = flight.recoveryStatus;
@@ -194,8 +216,45 @@ function stageFor(s: EventState, ffsrKey: string, a?: LaunchAssignment, flight?:
   if (a.padId && ON_PAD_STATUSES.includes(a.status)) return 'on_pad';
   if (a.status === 'on_deck') return 'on_deck';
   if (a.status === 'queued' || kind === 'queue' || kind === 'pad') return 'ffsr_complete';
-  if (a.opsStepKey === ffsrKey) return a.opsStamps?.[FFSR_START_STAMP] ? 'ffsr_in' : 'ffsr_ready';
+  if (a.opsStepKey === ffsrKey) {
+    // Two-stage & hybrid never sit in the FFSR waiting line — reporting sends
+    // them down the prep-area path (in the In-Review column), where the prep
+    // area IS their table.
+    if (group !== 'solid') return 'ffsr_in';
+    return a.opsStamps?.[FFSR_START_STAMP] ? 'ffsr_in' : 'ffsr_ready';
+  }
   return 'registered';
+}
+
+export type SectionState = 'pits' | 'out' | 'in_hand';
+
+export interface RecoverySection {
+  section: RocketSection;
+  state: SectionState;
+  dispatchedAt?: string;
+  recoveredAt?: string;
+  /** Empty-handed searches for THIS section (radios still transmitting). */
+  attempts: number;
+}
+
+/**
+ * A flight's recovery, section by section. Separate crews can go for the
+ * rocket, booster and deployable payload, so each section dispatches, comes
+ * back, and surrenders on its own. A rocket with no declared radios still has
+ * one implicit "rocket" section so single-section teams read the same way.
+ */
+export function recoverySections(rocket?: Rocket, flight?: Flight): RecoverySection[] {
+  const declared = [...new Set((rocket?.radios ?? []).map((u) => u.section))];
+  const sections: RocketSection[] = declared.length ? declared : ['rocket'];
+  // Flight-level recovery (older data / whole-rocket recovery) implies every
+  // section is in hand unless a per-section stamp says otherwise.
+  const wholeRecovered = flight?.status === 'recovered' || flight?.recoveryStatus === 'recovered';
+  return sections.map((section) => {
+    const recoveredAt = flight?.sectionsRecovered?.[section] ?? (wholeRecovered ? flight?.updatedAt : undefined);
+    const dispatchedAt = flight?.sectionsDispatched?.[section] ?? flight?.recoveryDispatchedAt;
+    const state: SectionState = recoveredAt ? 'in_hand' : dispatchedAt ? 'out' : 'pits';
+    return { section, state, dispatchedAt, recoveredAt, attempts: flight?.sectionSearchAttempts?.[section] ?? flight?.searchAttempts ?? 0 };
+  });
 }
 
 /** Suggested recovery net for a flight: Ch 3–6 rotated in launch order. */
@@ -265,10 +324,10 @@ export function salvoBoard(s: EventState): SalvoBoardModel {
     const assignment = s.assignments.find((a) => a.teamId === team.id);
     const rocket = s.rockets.find((r) => r.teamId === team.id);
     const flight = salvoFlightForTeam(s, team.id);
-    const stage = stageFor(s, ffsrKey, assignment, flight);
+    const group = padGroupForRocket(rocket);
+    const stage = stageFor(s, ffsrKey, group, assignment, flight);
     const padId = flight?.padId ?? assignment?.padId;
     const pad = padId ? s.pads.find((p) => p.id === padId) : undefined;
-    const group = padGroupForRocket(rocket);
     return {
       team,
       rocket,
@@ -278,7 +337,8 @@ export function salvoBoard(s: EventState): SalvoBoardModel {
       group,
       stage,
       ffsrFailed: !!assignment?.ffsrFailedAt && (stage === 'ffsr_ready' || stage === 'ffsr_in'),
-      prepArea: group !== 'solid' && (stage === 'ffsr_ready' || stage === 'ffsr_in'),
+      // Two-stage / hybrid teams reviewed at the prep area (their "table").
+      prepArea: group !== 'solid' && stage === 'ffsr_in',
     };
   });
 

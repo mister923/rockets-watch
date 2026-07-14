@@ -150,7 +150,8 @@
   white-space: nowrap;
 }
 
-button.fq-unit { cursor: pointer; }
+button.fq-unit { cursor: grab; }
+button.fq-unit:active { cursor: grabbing; }
 button.fq-unit:hover { border-color: var(--gold); color: var(--gold); }
 
 .fq-unit.sel {
@@ -158,6 +159,14 @@ button.fq-unit:hover { border-color: var(--gold); color: var(--gold); }
   background: var(--gold);
   color: var(--bg-raised);
 }
+
+/* a tracker that can fill the currently-armed slot (slot-first flow) */
+.fq-unit.eligible {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--gold-tint-strong, rgba(208, 171, 82, 0.35));
+  animation: fq-pulse 1.3s ease-in-out infinite;
+}
+@keyframes fq-pulse { 0%, 100% { box-shadow: 0 0 0 2px rgba(208, 171, 82, 0.28); } 50% { box-shadow: 0 0 0 3px rgba(208, 171, 82, 0.55); } }
 
 .fq-unit.assigned { border-color: #009e73; color: #009e73; }
 .fq-unit.assigned em { font-style: normal; }
@@ -170,6 +179,40 @@ button.fq-unit:hover { border-color: var(--gold); color: var(--gold); }
   font-style: normal;
   font-weight: 400;
   opacity: 0.9;
+}
+
+/* transmitter number — the number the team gave on its PR 3 TX list */
+.fq-tx {
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--gold);
+  letter-spacing: 0;
+}
+
+.fq-unit.sel .fq-tx { color: var(--bg-raised); }
+.fq-unit.done .fq-tx { color: var(--text-muted); }
+
+/* Complete · pre-assign rail (case-by-case early allocation) */
+.fq-preassign {
+  margin-top: 10px;
+  border-top: 1px dashed var(--border-strong);
+  padding-top: 7px;
+}
+
+.fq-preassign > summary {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.fq-preassign-note {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin: 6px 0;
 }
 
 /* ---- COTS slot banner ---- */
@@ -256,6 +299,81 @@ button.fq-slot { cursor: pointer; }
 }
 
 .fq-slot.target:hover { background: var(--gold-tint-strong, rgba(255, 200, 0, 0.15)); }
+
+/* an empty slot armed by the slot-first click flow */
+.fq-slot.armed {
+  border-style: solid;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--gold) inset;
+}
+.fq-slot.armed .fq-slot-holder { color: var(--gold); }
+
+/* while an assignment is in progress, everything that ISN'T a valid target
+ * dims out, so the eligible cells read at a glance (no guessing the sequence) */
+.fq-grid.selecting .fq-slot:not(.target):not(.held):not(.armed):not(.blocked) { opacity: 0.35; }
+.fq-grid.selecting .fq-slot.target { animation: fq-pulse 1.3s ease-in-out infinite; }
+
+/* ---- assignment status bar ---- */
+.fq-assignbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  margin-bottom: 4px;
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  font-size: 12px;
+  min-height: 34px;
+}
+
+.fq-assignbar.on { border-left-color: var(--gold); background: var(--gold-tint-soft, rgba(208, 171, 82, 0.1)); }
+.fq-assignbar.tone-slot { border-left-color: var(--upper); }
+.fq-assignbar-idle { color: var(--text-muted); }
+.fq-assignbar-idle b { color: var(--text-secondary); }
+.fq-assignbar-text { flex: 1; color: var(--text); font-weight: 600; }
+
+.fq-assignbar-dot {
+  flex: 0 0 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--gold);
+  animation: fq-pulse 1.3s ease-in-out infinite;
+}
+.fq-assignbar.tone-slot .fq-assignbar-dot { background: var(--upper); }
+
+.fq-cancel {
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fq-cancel:hover { border-color: var(--gold); color: var(--gold); }
+
+/* Mutually-exclusive on one frequency: FW ⇄ AIM/Fluctus. When one kind is
+ * taken at a MHz, the other's cell at that MHz reads NOT AVAILABLE. */
+.fq-slot.blocked {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: repeating-linear-gradient(
+    45deg,
+    var(--bg-elevated),
+    var(--bg-elevated) 3px,
+    transparent 3px,
+    transparent 6px
+  );
+}
+
+.fq-slot.blocked .fq-slot-holder { color: var(--text-muted); font-weight: 400; }
 
 /* ---- SRAD number line ---- */
 .fq-line {

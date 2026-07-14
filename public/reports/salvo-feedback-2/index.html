@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salvo Board & Frequency Desk — Feedback Response, Round 2</title>
+<style>
+  :root {
+    --bg: #faf7f0; --card: #ffffff; --ink: #262115; --muted: #6d6353; --line: #e3dccc;
+    --line-strong: #c9bfa6; --gold: #8a6d24; --gold-bright: #a3812c; --gold-soft: #f3ecd9;
+    --ok: #1d7a5f; --warn: #a04b12; --danger: #a02c2c;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    --serif: Georgia, "Times New Roman", serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #171410; --card: #201c15; --ink: #ece5d4; --muted: #a89a80; --line: #373124;
+      --line-strong: #4d4531; --gold: #d0ab52; --gold-bright: #d0ab52; --gold-soft: #2a2415;
+      --ok: #4dbd97; --warn: #e08a4e; --danger: #e06c6c;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #faf7f0; --card: #ffffff; --ink: #262115; --muted: #6d6353; --line: #e3dccc;
+    --line-strong: #c9bfa6; --gold: #8a6d24; --gold-bright: #a3812c; --gold-soft: #f3ecd9;
+    --ok: #1d7a5f; --warn: #a04b12; --danger: #a02c2c;
+  }
+  :root[data-theme="dark"] {
+    --bg: #171410; --card: #201c15; --ink: #ece5d4; --muted: #a89a80; --line: #373124;
+    --line-strong: #4d4531; --gold: #d0ab52; --gold-bright: #d0ab52; --gold-soft: #2a2415;
+    --ok: #4dbd97; --warn: #e08a4e; --danger: #e06c6c;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.65 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width: 1060px; margin: 0 auto; padding: 28px 22px 90px; }
+
+  .kicker { font-size: 11px; font-weight: 700; letter-spacing: 2.4px; text-transform: uppercase; color: var(--gold); }
+  h1 { font-size: 30px; line-height: 1.2; margin: 6px 0 8px; letter-spacing: -0.3px; text-wrap: balance; }
+  .lede { color: var(--muted); max-width: 70ch; margin: 0 0 18px; }
+
+  .stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 6px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--gold-bright); border-radius: 6px; padding: 10px 16px; min-width: 128px; }
+  .stat b { display: block; font-family: var(--mono); font-size: 24px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 10.5px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); }
+
+  nav.toc { margin: 26px 0 8px; padding: 14px 18px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; font-size: 13.5px; }
+  nav.toc b { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 6px; }
+  nav.toc a { color: var(--gold); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  nav.toc ol { margin: 0; padding-left: 20px; }
+
+  h2 { font-size: 21px; margin: 54px 0 4px; padding-top: 22px; border-top: 2px solid var(--line-strong); letter-spacing: -0.2px; }
+  h2 .secnum { font-family: var(--mono); color: var(--gold); margin-right: 8px; }
+  .secintro { color: var(--muted); max-width: 72ch; margin: 4px 0 22px; }
+
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 20px 22px 22px; margin: 0 0 26px; }
+  .item-eyebrow { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 11px; font-weight: 700; letter-spacing: 1.8px; text-transform: uppercase; color: var(--muted); }
+  .item-eyebrow .id { font-family: var(--mono); color: var(--gold); font-size: 12px; }
+  .status { margin-left: auto; padding: 2px 10px; border-radius: 999px; font-size: 10px; letter-spacing: 1.2px; border: 1px solid var(--ok); color: var(--ok); }
+  .status.partial { border-color: var(--warn); color: var(--warn); }
+  .status.answer { border-color: var(--line-strong); color: var(--muted); }
+  .item h3 { margin: 8px 0 10px; font-size: 17px; }
+
+  blockquote { margin: 12px 0 16px; padding: 10px 18px; border-left: 3px solid var(--gold-bright); background: var(--gold-soft); border-radius: 0 6px 6px 0; font-family: var(--serif); font-style: italic; font-size: 15.5px; line-height: 1.6; max-width: 78ch; }
+  blockquote footer { font-family: var(--mono); font-style: normal; font-size: 10.5px; color: var(--muted); margin-top: 6px; }
+
+  .change { margin: 14px 0 4px; }
+  .change > .lbl { font-size: 10.5px; font-weight: 700; letter-spacing: 1.8px; text-transform: uppercase; color: var(--ok); margin-bottom: 8px; }
+  ul.did { list-style: none; margin: 0 0 8px; padding: 0; }
+  ul.did li { position: relative; padding-left: 22px; margin: 6px 0; max-width: 84ch; }
+  ul.did li::before { content: "→"; position: absolute; left: 0; color: var(--gold-bright); font-weight: 700; }
+
+  figure { margin: 14px 0 0; }
+  .shot { position: relative; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; background: #fff; }
+  .shot.scroll { max-height: 620px; overflow-y: auto; }
+  .shot.xscroll { overflow-x: auto; }
+  .shot.xscroll img { width: auto; max-width: none; height: auto; }
+  .shot img { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 12.5px; color: var(--muted); margin-top: 7px; line-height: 1.55; max-width: 82ch; }
+
+  .duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+
+  .note { margin-top: 14px; padding: 10px 14px; border: 1px dashed var(--line-strong); border-radius: 6px; font-size: 13px; color: var(--muted); max-width: 84ch; }
+  .note b { color: var(--ink); }
+
+  code, .mono { font-family: var(--mono); font-size: 0.92em; }
+  code { background: var(--gold-soft); border-radius: 4px; padding: 1px 5px; }
+
+  table.qa { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 14px; }
+  table.qa th, table.qa td { border: 1px solid var(--line); padding: 8px 11px; text-align: left; vertical-align: top; }
+  table.qa th { font-size: 10.5px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); background: var(--card); }
+  table.qa td.q { font-weight: 600; width: 34%; }
+
+  .footer { margin-top: 60px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px; }
+  @media (max-width: 760px) { .duo { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <p class="kicker">rockets.watch · launch operations · july 13, 2026 · round two</p>
+  <h1>Salvo Board &amp; Frequency Desk — feedback response, round&nbsp;2</h1>
+  <p class="lede">
+    Jim's second read of the salvo board and the new frequency desk, point by point. Each comment is quoted
+    verbatim below, followed by what changed and a live capture of the running app. This round tightened the
+    two-stage/hybrid path, added the IREC four-state safety indicator, put team-owned pads and confirmed-lock on
+    the board, split recovery into an out-on-recovery monitor and a turn-in screen, carried transmitter
+    <em>numbers</em> through the process, and taught the frequency grid the FW ⇄ AIM/Fluctus rule.
+  </p>
+  <p class="lede">
+    All screenshots are live captures against the <span class="mono">salvo-demo</span> event (144-team roster;
+    radio hardware mirrors the real PR&nbsp;3 examples). Every transmitter in the demo now carries a TX number.
+  </p>
+
+  <div class="stats">
+    <div class="stat"><b>18</b><span>comments</span></div>
+    <div class="stat"><b>16</b><span>built / changed</span></div>
+    <div class="stat"><b>2</b><span>answered in place</span></div>
+    <div class="stat"><b>4</b><span>open threads</span></div>
+    <div class="stat"><b>53</b><span>flow checks passing</span></div>
+  </div>
+
+  <nav class="toc">
+    <b>Contents</b>
+    <ol>
+      <li><a href="#ffsr">FFSR &amp; the hunt list — the four-state check, and “at a table”</a></li>
+      <li><a href="#queue">The Complete list &amp; the solids-to-two-stage path</a></li>
+      <li><a href="#salvo">On-deck salvo — team pads, accept, send</a></li>
+      <li><a href="#pads">The pads — on-pad, lock, launched, CATO</a></li>
+      <li><a href="#recovery">Recovery — out-on-recovery vs turn-in, per section</a></li>
+      <li><a href="#tx">Transmitter numbers through the process</a></li>
+      <li><a href="#freq">The frequency desk — pit, mutual exclusion, access</a></li>
+      <li><a href="#open">Open threads</a></li>
+    </ol>
+  </nav>
+
+  <!-- ================================================================ -->
+  <h2 id="ffsr"><span class="secnum">1</span>FFSR &amp; the hunt list</h2>
+  <p class="secintro">
+    The safety indicator now speaks IREC, and the two-stage/hybrid teams no longer sit in a review line they
+    don't belong in — their prep area <em>is</em> their table.
+  </p>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">F1</span> initial safety indicator <span class="status">built</span></div>
+    <h3>The safety check uses the IREC convention: not started · nominal · provisional · denied</h3>
+    <blockquote>
+      “For the safety check indicator in F1, maybe use the IREC convention of ‘not started’, ‘nominal’,
+      ‘provisional’ and ‘denied’.”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>The two-state <code>SAFETY ✓ / SAFETY DUE</code> chip is replaced by the four-state IREC outcome, set
+          right on the hunt-list card: <b>Not Started</b> · <b>Nominal</b> · <b>Provisional</b> · <b>Denied</b>.</li>
+        <li>Color-coded but never color-only — the words are on the control, and it doubles as the setter (the
+          desk records the outcome as teams report it, including teams who did the check away from the convention
+          center).</li>
+        <li>Default is <b>Not Started</b> — “not all will complete this at the convention center” stays true.</li>
+      </ul>
+    </div>
+    <figure>
+      <div class="shot scroll"><img src="img/r2-col-1-not-yet-reported.png" alt="Not Yet Reported column with the four-state IREC safety selector on every team"></div>
+      <figcaption>Every not-yet-reported team carries the four-state indicator: <b>Nominal</b> (green), <b>Provisional</b> (amber, passed with an open item), <b>Denied</b> (red), or <b>Not Started</b>.</figcaption>
+    </figure>
+  </div>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">F7</span> two-stage &amp; hybrid <span class="status">built</span></div>
+    <h3>Two-stage &amp; hybrid don't wait for a safety review — the prep area is their table</h3>
+    <blockquote>
+      “For the two-stage and hybrids, don't show them as waiting for a safety review. Instead, when they go to a
+      prep area, they are essentially ‘at a table’.”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>Two-stage &amp; hybrid teams no longer appear in the FFSR <b>Waiting</b> column at all — the waiting
+          line is now solids only.</li>
+        <li>They live in the <b>In Review</b> column as their own prep track: <b>reported</b> (FFSR checking with
+          the pad manager) → <b>PAD MGR OK → PREP</b> → <b>AT PREP AREA</b>, which reads exactly like a team seated
+          at a table. Going to the prep area <em>is</em> starting the review.</li>
+        <li>From the prep area they <b>PASS → ON DECK</b> or <b>FAIL</b> (recall straight back to prep). They never
+          touch the Complete/queue column.</li>
+      </ul>
+    </div>
+    <figure>
+      <div class="shot scroll"><img src="img/r2-col-3-ffsr-in-review.png" alt="In Review column with solids at tables and the two-stage/hybrid prep track"></div>
+      <figcaption>Top: solids at numbered tables (PASS → QUEUE / FAIL). Below the divider, the <b>“Two-stage &amp; hybrid · prep area = their table”</b> track — a hybrid awaiting pad-manager clearance, and two teams reviewing <b>at the prep area</b> (PASS → ON DECK / FAIL).</figcaption>
+    </figure>
+  </div>
+
+  <!-- ================================================================ -->
+  <h2 id="queue"><span class="secnum">2</span>The Complete list &amp; the solids-to-two-stage path</h2>
+  <p class="secintro">
+    What the queue manager actually needs to see on a “ready to queue” team, how a solid can take an open
+    two-stage pad, and when the frequency crew can get ahead of the salvo.
+  </p>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">F6</span> complete list data <span class="status">built</span></div>
+    <h3>The Complete list now shows each team's 33cm footprint (and flags the 70cm-only ones)</h3>
+    <blockquote>
+      “Why does the Complete list show Q1-Q9, etc., and ‘solid’? Is there any other data that should be shown for
+      these teams that are ready to queue? … we had a period where 33cm frequencies were not available. So, we
+      selected Complete teams that were only 70cm (they were prized!).”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>The <code>Q1–Q9</code> ordinal is demoted to a small queue-order number — it never carried a decision.
+          The class tag (solid / 2-stage / hybrid) stays, because it tells you which pads the team can take.</li>
+        <li>Each card now carries the team's <b>33cm footprint</b> — e.g. <code>2× 33cm</code> (COTS + SRAD
+          trackers that need a scarce slot) and a section count.</li>
+        <li>A team with no 33cm trackers is flagged <b>70cm ONLY</b> in green — exactly the “prized” pick when the
+          33cm plan runs short.</li>
+      </ul>
+    </div>
+    <figure>
+      <div class="shot scroll"><img src="img/r2-col-4-ffsr-complete-queue.png" alt="Complete queue column with class tag and 33cm footprint chips"></div>
+      <figcaption>Every ready-to-queue team shows its class and 33cm footprint. A 70cm-only team (none in this slice) would surface a green <b>70cm ONLY</b> chip so the queue manager can reach for it when spectrum is tight.</figcaption>
+    </figure>
+  </div>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">Q2b</span> solids → two-stage pads <span class="status">built</span></div>
+    <h3>A solid can be slotted onto an open two-stage pad — and the frequency desk sees it</h3>
+    <blockquote>
+      “Solids teams can be sent to two-stage if there is an open pad… In general, these teams would have been on
+      the Complete list. If they were selected, they would go directly to the two-stage pads. If they bypass
+      on-deck, when do they get frequencies assigned…? Does the frequency desk need to show both on-deck and on
+      the pads?”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed &amp; the answer</div>
+      <ul class="did">
+        <li>An open two-stage pad's slot picker now offers the <b>solid Complete-list</b> teams as well as the
+          two-stage on-deck teams — the queue manager slots a solid straight onto the two-stage rail.</li>
+        <li>Slotting it puts it <b>on deck</b>, so it never bypasses the frequency crew: the desk's left rail is
+          now titled <b>“ON DECK &amp; ON THE PADS”</b> and lists both, each row tagged <span class="mono">ON
+          DECK</span> / <span class="mono">ON PAD</span>. So yes — the desk shows on-deck <em>and</em> on the pads,
+          and a solid on a two-stage pad gets its frequencies like anyone else.</li>
+      </ul>
+    </div>
+    <figure>
+      <div class="shot scroll"><img src="img/r2-freq-teams.png" alt="Frequency desk left rail showing ON DECK & ON THE PADS and IN THE FIELD"></div>
+      <figcaption>The desk's assignment rail: <b>ON DECK &amp; ON THE PADS</b> (with each team's stage tag), then <b>IN THE FIELD</b>, then a collapsible <b>Complete — pre-assign</b> section (next item). Every tracker shows its TX number.</figcaption>
+    </figure>
+  </div>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">Q2c</span> pre-assign the queue <span class="status">built</span></div>
+    <h3>Frequencies can be pre-assigned to Complete-list teams, case by case</h3>
+    <blockquote>
+      “Whether we should assign frequencies to some or all teams on the Complete list… If a team is Complete, but
+      is not assigned a frequency, then time is lost when the frequency is assigned. On the other hand, if we are
+      short on frequencies, we can't assign them to the Complete list. However, we could assign to the Complete
+      list on a case-by-case basis if frequencies are available. How would we handle this?”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>The desk gains a collapsible <b>“Complete — pre-assign case-by-case if spectrum allows”</b> rail
+          listing the passed-FFSR queue teams.</li>
+        <li>It's collapsed by default and carries the guidance in-line — <em>assign early only when a slot is
+          genuinely free</em> — so it stays out of the way when spectrum is tight, and gives a team time to
+          reprogram when it isn't.</li>
+        <li>Assignment is identical to on-deck (click the tracker, click a slot); a pre-assigned slot shows as
+          held everywhere, and surrendering returns it to the pool.</li>
+      </ul>
+    </div>
+    <figure>
+      <div class="shot scroll"><img src="img/r2-freq-teams-preassign.png" alt="Complete pre-assign rail expanded on the frequency desk"></div>
+      <figcaption>The <b>Complete</b> rail expanded — the queue teams become assignable, with the case-by-case caveat spelled out. Collapsed, it's a one-line count.</figcaption>
+    </figure>
+  </div>
+
+  <!-- ================================================================ -->
+  <h2 id="salvo"><span class="secnum">3</span>On-deck salvo — team pads, accept, send</h2>
+  <p class="secintro">
+    Team-owned rails now live on the board, the accepted salvo is solids-only, and the whole salvo goes to the
+    pads in one action.
+  </p>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">S1</span> team pads <span class="status">built</span></div>
+    <h3>The pad list includes team-owned rails</h3>
+    <blockquote>
+      “For S1, the list of pads needs to include the Team pads. For solids, there might be a couple of them. Same
+      for two-stage, but for hybrid, there are a few ESRA pads, but most are team pads.”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>Pads carry an owner: <b>ESRA</b> or <b>team</b>. Team pads appear in the salvo build alongside the ESRA
+          rails, marked with a green <b>◆</b> and the owner's name in the slot picker.</li>
+        <li>The demo seeds a couple of solid team pads (bank D: <code>DT1 · Rice EFAR</code>,
+          <code>DT2 · Notre Dame</code>), one two-stage team tower (<code>MST</code>), and — matching “most are
+          team pads” — several hybrid team pads (<code>HAT1</code>, <code>HAT2</code>, <code>HBT1</code>).</li>
+        <li>Team pads also show on the pad grid (S5) with the ◆ marker.</li>
+      </ul>
+    </div>
+    <figure>
+      <div class="shot scroll"><img src="img/r2-col-5-on-deck-salvo.png" alt="On-deck salvo with solid banks, team pads, and the two-stage/hybrid direct-send section"></div>
+      <figcaption>Bank D ends with team rails <code>DT1 ◆ (team pad · Rice EFAR)</code> / <code>DT2 ◆ (Notre Dame)</code>; the two-stage and hybrid banks carry their team pads (<code>MST</code>, <code>HAT1/2</code>, <code>HBT1</code>). See the next two items for the accept/send changes visible in the banner.</figcaption>
+    </figure>
+  </div>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">S3</span> accept the salvo <span class="status">built</span></div>
+    <h3>Accepting a salvo covers the solids only — two-stage &amp; hybrid are not in the batch</h3>
+    <blockquote>
+      “The button to accept a salvo should not include the two-stage or hybrid teams.”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>The banner now reads <b>“solids only · two-stage &amp; hybrid are not part of the accepted batch,”</b>
+          and <b>ACCEPT SALVO</b> arms on the solid deck alone.</li>
+        <li>Two-stage &amp; hybrid on-deck teams are rendered under their own <b>“sent individually”</b> heading,
+          each with its own <b>SEND TO {pad}</b> — they travel to their pads independently of the batch handshake.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">S4b</span> send the salvo <span class="status">built</span></div>
+    <h3>Send the whole salvo at once — no per-pad “Send to D3”</h3>
+    <blockquote>
+      “Is there a need for ‘Send to D3’? Or should we just send the completed salvo? Seems like they were queued
+      to go to a particular pad, so a button to send to that pad may not be needed?”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>The per-team <b>SEND TO {pad}</b> buttons are gone for the solid salvo. Once the pad manager accepts,
+          one banner action — <b>SEND SALVO → PADS (n)</b> — walks every slotted solid out to the pad it was
+          already slotted to.</li>
+        <li>The per-pad send remains only where teams genuinely travel one at a time: the two-stage &amp; hybrid
+          “sent individually” section.</li>
+      </ul>
+    </div>
+    <figure>
+      <div class="shot" style="max-height:360px; overflow:hidden;"><img src="img/r2-col-5-on-deck-salvo.png" alt="Salvo banner with SEND SALVO → PADS"></div>
+      <figcaption>The banner: <b>SALVO n</b> with BUILDING → ACCEPTED → PADS VERIFIED, a single <b>SEND SALVO → PADS</b>, and the solids-only caveat. (Same capture as S1 — the changes share the column.)</figcaption>
+    </figure>
+  </div>
+
+  <!-- ================================================================ -->
+  <h2 id="pads"><span class="secnum">4</span>The pads</h2>
+  <p class="secintro">
+    Everything on this screen has loaded and fallen back; the states and the launch action now read that way, lock
+    is on the card, and CATO stops being a special case.
+  </p>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">S5</span> loaded &amp; fallen back <span class="status">built</span></div>
+    <h3>“Ready / loading” collapse to “on pad,” and the button is LAUNCHED</h3>
+    <blockquote>
+      “I'm confused about the terms ‘ready’ and ‘loading’ on S5. I would think that the starting condition for
+      this screen would be that all of the teams have loaded and have fallen back… when a team launched, they
+      would disappear from this screen and the pad would then show open? In that context, should the button be
+      launched and not launch?”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>The starting condition is exactly that — loaded and fallen back — so the granular
+          assigned/loading/ready states collapse to a single <b>ON PAD</b> on this screen. Only the exceptions keep
+          their own state: <b>STOOD DOWN — HOLDS PAD</b> and <b>DID NOT LAUNCH</b>.</li>
+        <li>The action is now <b>LAUNCHED</b> (past tense): you press it to record that the bird is away. The team
+          drops off the screen and the pad returns to <b>open</b> in the same motion — as designed last round.</li>
+      </ul>
+    </div>
+    <figure>
+      <div class="shot scroll"><img src="img/r2-col-6-salvo-on-the-pads.png" alt="Pads column with ON PAD state, confirmed-lock, and LAUNCHED button"></div>
+      <figcaption>Each loaded pad reads <b>ON PAD</b>, with <b>LAUNCHED</b> as the primary action. Team rails carry the ◆ marker in the grid. Stood-down and scrubbed pads keep their distinct states and moves.</figcaption>
+    </figure>
+  </div>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">S6</span> confirmed lock <span class="status">built</span></div>
+    <h3>Confirmed lock is on the pad card</h3>
+    <blockquote>
+      “One thing that we do as we're selecting teams to launch is to verify that they have lock… for lock, this
+      is typically something that is reported by radio by either the pad manager or the team managers at the
+      viewing areas. David would then note lock on his list of pad assignments. It might be reasonable to denote
+      that the team has ‘confirmed lock’ on S5.”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>Each loaded pad shows a <b>NO LOCK</b> / <b>LOCK ✓</b> chip and a <b>CONFIRM LOCK</b> toggle — the desk
+          notes lock as it's reported by radio, exactly like David's list.</li>
+        <li>It's a marker, not a gate: launching is never blocked on it, keeping the launch process free of extra
+          manual steps.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">S5c</span> CATO <span class="status">built</span></div>
+    <h3>No special CATO handling — launched, then the pad is available or out of service</h3>
+    <blockquote>
+      “Not sure you need to indicate a cato. If they occur, they might do so away from the pad and not damage it,
+      or they might do it on the pad. I would suggest in the case of a cato that you just indicated launched and
+      then the pad either goes to available or out of service.”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>The dedicated <b>CATO</b> button is removed. A CATO is recorded like any launch — press <b>LAUNCHED</b>
+          — and the pad returns to <b>available</b> by default.</li>
+        <li>If the pad was damaged, one click on the now-open pad in the grid marks it <b>out of service</b> (the ✕
+          you can see on C3). No CATO-specific state to reason about.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ================================================================ -->
+  <h2 id="recovery"><span class="secnum">5</span>Recovery — out-on-recovery vs turn-in</h2>
+  <p class="secintro">
+    Two screens now, cleanly separated: one to watch who's out and dispatch by section, one to work the turn-in.
+    Both track the rocket, booster and payload apart.
+  </p>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">R1</span> out on recovery <span class="status">built</span></div>
+    <h3>Out-on-recovery is a monitor: elapsed time, the net channel, and a dispatch per section</h3>
+    <blockquote>
+      “For teams out on recovery, you still need to show the radio channel.”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <blockquote>
+      “There should be a separation between out on recovery versus the turn-in process. So, the out on recovery
+      screen would just show the elapsed time, and perhaps it would show multiple recovery teams… separate
+      dispatch buttons for teams with multiple sections and then separate out on recovery for the rocket, booster
+      and payload sections. I think that perhaps these screens should show the multiple sections even if multiple
+      recovery teams are not used.”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>The launched column is now purely <b>out-on-recovery</b>: <b>Waiting in the pits</b> (radios on, per-
+          section DISPATCH, net channel) and <b>Out on recovery · per section</b> (each section's elapsed time and
+          the net channel).</li>
+        <li>Dispatch and recovery are <b>per section</b> — rocket, booster and deployable payload each dispatch and
+          come back on their own, so separate recovery crews are supported. Single-section teams read the same,
+          with one row.</li>
+        <li>The <b>net channel</b> (Ch 3–6) now shows on the out cards too, not just the waiting cards.</li>
+      </ul>
+    </div>
+    <figure>
+      <div class="shot scroll"><img src="img/r2-col-7-launched.png" alt="Out-on-recovery column split into waiting-in-pits and per-section out tracking"></div>
+      <figcaption>A two-stage team shows its <b>booster in hand ✓</b> while its <b>rocket is still out 18m</b> on <b>NET CH 5</b>; another team tracks rocket and payload out separately. No countdown — just elapsed time and the channel.</figcaption>
+    </figure>
+  </div>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">R3</span> turn-in <span class="status">built</span></div>
+    <h3>The recovered screen is the turn-in: recovered/back-empty, radio in, freqs surrendered — per section</h3>
+    <blockquote>
+      “The status of the recovery process would be on the recovered screen. You might toggle between recovered and
+      back empty, radio in or not in, and frequencies surrendered or not surrendered, and then the team falls off
+      the list (for each section) when the flags are satisfied.”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>The recovered column is a per-section <b>turn-in</b>: each section shows a <b>surrender freqs</b>
+          action, and a section chip strikes through the moment its transmitters are surrendered — it “falls off.”</li>
+        <li><b>RADIO IN</b> is a team-level flag; <b>POST-FLIGHT ✓</b> only offers once every section is surrendered
+          and the radio is back.</li>
+        <li>A team that isn't found stays <b>NOT RECOVERED · FREQS HOT</b> with <b>SEARCH AGAIN</b> — its slots
+          stay occupied on the desk.</li>
+      </ul>
+    </div>
+    <div class="note">
+      <b>One interpretation to flag:</b> the “recovered vs back-empty” search result is recorded on the
+      out-on-recovery card (per section, right where the crew is being watched), and the recovered screen handles
+      the paperwork that follows — surrender and radio-in. If you'd rather the recovered/back-empty toggle live on
+      the recovered screen itself, that's a one-line move — flagged as an open thread below.
+    </div>
+    <figure>
+      <div class="shot scroll"><img src="img/r2-col-8-recovered.png" alt="Turn-in column with per-section surrender chips using TX numbers, radio-in, and post-flight"></div>
+      <figcaption>Per-section turn-in: <code>Rocket T-021 ✓</code> surrendered (struck), <code>RADIO ✓</code> in, then <b>POST-FLIGHT ✓</b>. Section chips carry <b>TX numbers</b>, not frequencies (next section).</figcaption>
+    </figure>
+  </div>
+
+  <!-- ================================================================ -->
+  <h2 id="tx"><span class="secnum">6</span>Transmitter numbers through the process</h2>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">R3 / TX</span> transmitter numbers <span class="status">built</span></div>
+    <h3>Everything is tracked by transmitter number; the process shows the number, not the frequency</h3>
+    <blockquote>
+      “We will want to track transmitters via a transmitter number. Like this year, teams will be asked to provide
+      a transmitter list. This will show the designated COTS GPS units and then all of the SRAD transmitters. All
+      transmitters will get a number, and I think we will want to show the transmitter numbers through the process
+      and not a frequency (on R3 for example). The database would only show #'s for 33cm and 1.2-5.8.”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>Every transmitter — COTS GPS, SRAD, and 1.2–5.8 GHz alike — now carries a <b>TX number</b> from the
+          team's PR 3 transmitter list. The demo numbers all 200 of them.</li>
+        <li>The accountability views show the <b>number</b>: the recovered/turn-in chips read
+          <code>Rocket T-018/T-019</code>, not a frequency.</li>
+        <li>The frequency desk — the one place that <em>is</em> the allocation tool — shows the TX number as a gold
+          badge on each tracker <em>and</em> the frequency it's assigning, so the two cross-reference.</li>
+      </ul>
+    </div>
+    <figure>
+      <div class="shot" style="max-height:200px; overflow:hidden;"><img src="img/r2-freq-txrow.png" alt="A team row on the frequency desk with TX numbers on each tracker"></div>
+      <figcaption>A team's trackers on the desk, each led by its <b>TX number</b> (gold), then section and GPS type. SRAD and high-band units are numbered the same way.</figcaption>
+    </figure>
+  </div>
+
+  <!-- ================================================================ -->
+  <h2 id="freq"><span class="secnum">7</span>The frequency desk</h2>
+  <p class="secintro">
+    A forgiving new way to assign, the pit channel moves, the COTS grid learns the FW ⇄ AIM/Fluctus rule, and the
+    captures here are full-size so they're actually legible.
+  </p>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">UX</span> assigning a tracker <span class="status">built</span></div>
+    <h3>Three ways to assign — nobody has to know a click order</h3>
+    <blockquote>
+      “I don't love the click-click assignment UX for a lot of the screens, can we implement a drag-drop type UX
+      as well as others that do not necessarily require the user to know the exact sequence to click on things.
+      It's a bit unclear right now and frustrating if the clicks are not ‘valid’.”
+      <footer>— follow-up</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li><b>Drag &amp; drop</b> — drag a tracker chip straight onto a slot (or the Swift hop pool). This is
+          what "drag the frequencies to each team" always meant.</li>
+        <li><b>Click either end first</b> — click a tracker <em>then</em> a slot, or click a slot <em>then</em> a
+          tracker. Whichever you touch first, the valid partners light up, so there's no sequence to memorize.</li>
+        <li>A <b>status bar</b> narrates the step ("Placing TX T-071 · Rocket · FW — drop it on an FW-A / FW-B
+          slot"), everything that <em>isn't</em> valid dims out, and <b>Esc / Cancel</b> backs out — so a
+          "wrong" click is never a dead end.</li>
+        <li>The salvo's <b>on-deck build</b> gets the same treatment: drag a Complete-list or on-deck team onto a
+          pad slot (the eligible pads highlight), or keep using the pad's dropdown.</li>
+      </ul>
+    </div>
+    <figure>
+      <div class="shot xscroll"><img src="img/r2-freq-assign.png" alt="Frequency desk mid-assignment: status bar names the tracker being placed, FW slots highlight as targets"></div>
+      <figcaption>Placing a tracker: the status bar names it and the next step, the FW-A/FW-B slots glow as drop targets, and non-targets dim. Arming a slot first works the same way in reverse — the trackers that fit it pulse in the left rail.</figcaption>
+    </figure>
+  </div>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">Q3b</span> pit channel <span class="status">built</span></div>
+    <h3>The pit channel is 912.600</h3>
+    <blockquote>
+      “We might want to change the Pit frequency to 912.600. This frequency has the overlap in the default
+      frequencies for FW, AIM and Fluctus (like the current Pit range).”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>The pit channel is now the single <b>912.600 MHz</b>, sitting in the gap between the SRAD edge (912.0)
+          and the COTS floor (913.0) — the desk header states it plainly.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">Q1b</span> FW ⇄ AIM/Fluctus <span class="status">built</span></div>
+    <h3>Assigning FW blocks that frequency's AIM/Fluctus — and vice-versa</h3>
+    <blockquote>
+      “When a frequency is assigned for a FW (i.e., a FW A or B), the AIM and Fluctus selections are no longer
+      available. We would want to show them as not available in that case. Similarly, if an AIM or Fluctus is
+      selected, then the FW A&amp;B channels are not available.”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li>Every frequency now offers an FW A + B pair; the AIM and Fluctus channels sit on the FW frequencies
+          their defaults overlap, as on Kevin's banner. The two are <b>mutually exclusive on one channel</b>.</li>
+        <li>Assign an FW at a frequency and that frequency's AIM/Fluctus cell reads <b>n/a</b> (hatched,
+          non-clickable). Assign the AIM or Fluctus and both FW A &amp; B cells read <b>n/a</b>.</li>
+      </ul>
+    </div>
+    <figure>
+      <div class="shot xscroll"><img src="img/r2-freq-cots-detail.png" alt="COTS grid close-up: AIM/Fluctus holders blocking the FW cells at the same frequency"></div>
+      <figcaption>At <b>914.2</b>, AIM <code>#35</code> holds the channel, so FW-A/FW-B read <b>n/a</b>. Same at 915.4 (Fluctus <code>#52</code>), 916.6 and 919.0 (AIM). Where FW is used (917.2, 917.8…), the frequency's AIM/Fluctus would be blocked instead.</figcaption>
+    </figure>
+  </div>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">A11y</span> access &amp; legibility <span class="status answer">addressed</span></div>
+    <h3>The frequency screens were too small to read — here they're full-size</h3>
+    <blockquote>
+      “I'm not able to see the frequency screens yet because they are small, and for some reason, I can't get
+      access codes to see the actual screens? What I can see looks really good though.”
+      <footer>— feedback, round 2</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">Answer</div>
+      <ul class="did">
+        <li>This report renders the freq captures at full resolution (the COTS grid scrolls horizontally rather
+          than shrinking), so they're legible — see the close-up above and the full desk below.</li>
+        <li>On access: the live consoles sit behind the range gate. We'll send you a gate code so you can open
+          <span class="mono">/freq</span> and <span class="mono">/salvo</span> directly and drive them — flagged
+          as an open thread so it doesn't get lost.</li>
+      </ul>
+    </div>
+    <figure>
+      <div class="shot xscroll"><img src="img/r2-freq-page.png" alt="The full frequency desk: COTS grid, SRAD number line, and 1.2–5.8 GHz worksheet"></div>
+      <figcaption>The full desk — assignment rail, 33cm COTS grid (with the mutual-exclusion rule live), the SRAD number line (pit now 912.6), and the 1.2–5.8 GHz worksheet. Scroll horizontally for the wide grid.</figcaption>
+    </figure>
+  </div>
+
+  <!-- ================================================================ -->
+  <h2 id="open"><span class="secnum">8</span>Open threads</h2>
+  <p class="secintro">These are the questions still worth your call — nothing here is blocking.</p>
+  <table class="qa">
+    <thead><tr><th>Thread</th><th>Where it stands</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="q">Recovered vs back-empty — which screen?</td>
+        <td>Today the search result is recorded on the out-on-recovery card and the recovered screen handles
+          surrender + radio-in. If you'd rather the recovered/back-empty toggle live on the recovered screen (as
+          your note reads literally), it's one move — say the word.</td>
+      </tr>
+      <tr>
+        <td class="q">Solids → two-stage: any friction?</td>
+        <td>The path routes a solid through on-deck so the frequency crew always sees it. If you sometimes need a
+          solid to go <em>straight</em> to a two-stage pad with no on-deck stop, we'd add a “direct to pad” that
+          still flags the freq desk — worth confirming the real-world sequence.</td>
+      </tr>
+      <tr>
+        <td class="q">Team-pad roster &amp; labels</td>
+        <td>The demo seeds representative team pads and owners. Give us the real 2026 team-pad list (which teams,
+          which rails, solid/two-stage/hybrid) and it drops straight in.</td>
+      </tr>
+      <tr>
+        <td class="q">Access codes for the live screens</td>
+        <td>Sending you a range-gate code so you can open and drive <span class="mono">/freq</span> and
+          <span class="mono">/salvo</span> yourself, at full size.</td>
+      </tr>
+      <tr>
+        <td class="q">Kevin's exact 33cm channel map <span class="mono">(carryover)</span></td>
+        <td>The COTS grid spacing and AIM/Fluctus positions are still a modeled default (0.6 MHz, 913–925). Load
+          Kevin's real 2026 map and the same grid renders it — the mutual-exclusion rule is already in.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="footer">
+    rockets.watch · salvo board &amp; frequency desk · feedback response round 2 · generated July 13, 2026.
+    Screenshots are live captures from the running app against the <span class="mono">salvo-demo</span> event.
+    53 automated flow checks pass end-to-end (<span class="mono">scripts/verify-salvo-flows.mjs</span>), including drag-and-drop.
+  </p>
+</main>
+</body>
+</html>

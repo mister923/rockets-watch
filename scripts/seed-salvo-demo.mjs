@@ -20,7 +20,7 @@ const out = await esbuild.build({
     contents: `
       export { makeSampleEventState } from './src/eventData/sampleData';
       export { padGroupForRocket } from './src/eventData/padAllocation';
-      export { cotsSlots } from './src/eventData/frequencyPlan';
+      export { cotsSlots, cotsSpecialAt } from './src/eventData/frequencyPlan';
     `,
     resolveDir: ROOT,
     loader: 'ts',
@@ -32,7 +32,7 @@ const out = await esbuild.build({
   logLevel: 'silent',
 });
 writeFileSync('/tmp/salvo-demo-bundle.mjs', out.outputFiles[0].text);
-const { makeSampleEventState, cotsSlots } = await import('/tmp/salvo-demo-bundle.mjs');
+const { makeSampleEventState, cotsSlots, cotsSpecialAt } = await import('/tmp/salvo-demo-bundle.mjs');
 
 const state = makeSampleEventState();
 state.eventId = EVENT;
@@ -111,11 +111,44 @@ for (const p of state.pads) {
   p.outOfService = false;
 }
 
+// Team-owned rails — a couple of solids, one two-stage, and (mostly) the
+// hybrids. They appear in the salvo build alongside the ESRA pads, marked ◆.
+const TEAM_PADS = [
+  { label: 'DT1', group: 'solid', bank: 'D', padNumber: 90, owner: 'Rice EFAR' },
+  { label: 'DT2', group: 'solid', bank: 'D', padNumber: 91, owner: 'Notre Dame Rocketry' },
+  { label: 'MST', group: 'multistage', padNumber: 90, owner: 'USC Rocket Propulsion Lab' },
+  { label: 'HAT1', group: 'hybrid', bank: 'A', padNumber: 90, owner: 'Boundless (team hybrid)' },
+  { label: 'HAT2', group: 'hybrid', bank: 'A', padNumber: 91, owner: 'Waterloo Rocketry' },
+  { label: 'HBT1', group: 'hybrid', bank: 'B', padNumber: 92, owner: 'UNSW Rocketry' },
+];
+for (const tp of TEAM_PADS) {
+  state.pads.push({
+    id: `pad-team-${tp.label}`,
+    label: tp.label,
+    displayName: `${tp.label} (team)`,
+    status: 'open',
+    group: tp.group,
+    bank: tp.bank,
+    padNumber: tp.padNumber,
+    padType: 'team',
+    ownerLabel: tp.owner,
+    outOfService: false,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // PR 3 radio inventory — hardware mirrors the stakeholder's real examples.
 // ---------------------------------------------------------------------------
+// Every transmitter carries a TX number (the team's PR 3 transmitter list) —
+// COTS GPS units and SRAD transmitters alike. A global running number stands
+// in for the numbered transmitter list each team turns in.
 let unitSeq = 0;
-const unit = (section, kind, fields = {}) => ({ id: `ru-${++unitSeq}`, section, kind, ...fields });
+let txSeq = 0;
+const unit = (section, kind, fields = {}) => {
+  const u = { id: `ru-${++unitSeq}`, section, kind, ...fields };
+  if (!u.txNumber) u.txNumber = `T-${String(++txSeq).padStart(3, '0')}`;
+  return u;
+};
 
 const GPS_MODELS = {
   FW: 'Featherweight GPS',
@@ -149,7 +182,7 @@ const SRAD_TX = [
   { model: 'SRAD beacon', bandwidthMhz: 0.25 },
 ];
 
-let gpsIdx = 0, highIdx = 0, sradIdx = 0, txNum = 3;
+let gpsIdx = 0, highIdx = 0, sradIdx = 0;
 /** Give a rocket its PR 3 declaration: sections + GPS type + radios. */
 const equip = (t, { booster = false, payload = false, srad = 0, high = 0 } = {}) => {
   const r = rocketFor(t);
@@ -160,7 +193,7 @@ const equip = (t, { booster = false, payload = false, srad = 0, high = 0 } = {})
   if (payload) radios.push(unit('payload', 'cots_gps', { model: GPS_MODELS.Swift, gpsType: 'Swift' }));
   for (let i = 0; i < srad; i++) {
     const tx = SRAD_TX[sradIdx++ % SRAD_TX.length];
-    radios.push(unit(i === 1 ? 'payload' : 'rocket', 'srad_900', { ...tx, txNumber: `T-${String(txNum += 2).padStart(2, '0')}` }));
+    radios.push(unit(i === 1 ? 'payload' : 'rocket', 'srad_900', { ...tx }));
   }
   for (let i = 0; i < high; i++) {
     const hr = HIGH_RADIOS[highIdx++ % HIGH_RADIOS.length];
@@ -171,8 +204,15 @@ const equip = (t, { booster = false, payload = false, srad = 0, high = 0 } = {})
 };
 
 // COTS slot dispenser — pulls real slot ids from the same plan the UI renders.
+// Keep seeded FW off the AIM/Fluctus frequencies so nothing collides on the
+// grid's mutual-exclusion rule (FW ⇄ AIM/Fluctus on one channel).
 const SLOTS = cotsSlots();
-const slotPool = { FW: SLOTS.filter((s) => s.kind === 'FW-A' || s.kind === 'FW-B'), AIM: SLOTS.filter((s) => s.kind === 'AIM'), Fluctus: SLOTS.filter((s) => s.kind === 'Fluctus') };
+const SPECIAL = cotsSpecialAt();
+const slotPool = {
+  FW: SLOTS.filter((s) => (s.kind === 'FW-A' || s.kind === 'FW-B') && !SPECIAL[s.mhz]),
+  AIM: SLOTS.filter((s) => s.kind === 'AIM'),
+  Fluctus: SLOTS.filter((s) => s.kind === 'Fluctus'),
+};
 const slotCursor = { FW: 0, AIM: 0, Fluctus: 0 };
 /** Assign the rocket's COTS trackers to plan slots (Swift → hop pool). */
 const assignSlots = (t, { surrendered = false, at = 60 } = {}) => {
@@ -270,9 +310,10 @@ const launchedSpecs = [
   { minAgo: 55, out: false, attempts: 1, channel: 3 }, // searched once, came back empty
   { minAgo: 34, out: false, channel: 4 },
   { minAgo: 12, out: false },
-  { minAgo: 48, out: 18, group: 'multistage', booster: true, sections: { booster: 4 } }, // booster already found
-  { minAgo: 40, out: 25, payload: true, srad: 1, channel: 5 },
-  { minAgo: 21, out: 6 },
+  // two-stage: booster in hand, rocket still out — separate crews per section
+  { minAgo: 48, out: 18, group: 'multistage', booster: true, sections: { booster: 4 }, dispatched: { rocket: 18, booster: 30 } },
+  { minAgo: 40, out: 25, payload: true, srad: 1, channel: 5, dispatched: { rocket: 25, payload: 25 } },
+  { minAgo: 21, out: 6, dispatched: { rocket: 6 } },
 ];
 for (const spec of launchedSpecs) {
   const [t] = take(1);
@@ -291,6 +332,7 @@ for (const spec of launchedSpecs) {
     recoveryStatus: spec.out ? 'in_progress' : 'pending',
     recoveryDispatchedAt: spec.out ? iso(spec.out) : undefined,
     recoveryDeadline: new Date(new Date(launchedAt).getTime() + 180 * 60000).toISOString(),
+    sectionsDispatched: spec.dispatched ? Object.fromEntries(Object.entries(spec.dispatched).map(([k, m]) => [k, iso(m)])) : undefined,
     sectionsRecovered: spec.sections ? Object.fromEntries(Object.entries(spec.sections).map(([k, m]) => [k, iso(m)])) : undefined,
     searchAttempts: spec.attempts,
   });
@@ -384,6 +426,12 @@ for (let i = 0; i < 12; i++) {
   const [t] = take(1);
   forceGroup(t, 'solid');
   equip(t, { srad: i % 4 === 0 ? 1 : 0, high: i % 2 === 0 ? 1 : 0 });
+  // One "70cm only" team — no 33cm trackers at all (its 70cm plan is done
+  // offline). These were prized the year 33cm ran short.
+  if (i === 2) {
+    const r = rocketFor(t);
+    if (r?.radios) r.radios = r.radios.filter((u) => u.kind !== 'cots_gps' && u.kind !== 'srad_900');
+  }
   asn(t, {
     status: 'queued', opsStepKey: 'queue', queuePosition: ++qpos,
     opsStamps: { checkInAt: iso(200), flightSafetyAt: iso(190), finalSafetyAt: iso(120), ffsrStartAt: iso(110), queuedAt: iso(60 - i) },
@@ -471,13 +519,23 @@ for (const note of sentBackNotes) {
   });
 }
 
-// --- 10 · Not yet reported: some with the initial safety check done --------
-for (let i = 0; i < 3; i++) {
+// --- 10 · Not yet reported: the IREC initial flight-safety-check convention
+// --- (not started · nominal · provisional · denied) across the hunt list ----
+const notReportedSpecs = [
+  { step: 'check_in', safety: 'not_started' },
+  { step: 'flight_safety', safety: 'nominal' },
+  { step: 'flight_safety', safety: 'nominal' },
+  { step: 'flight_safety', safety: 'provisional' }, // passed with an open item
+  { step: 'flight_safety', safety: 'denied' },       // failed the initial review
+  { step: 'check_in', safety: 'nominal' },
+];
+for (const spec of notReportedSpecs) {
   const [t] = take(1);
   equip(t);
   asn(t, {
-    status: 'waiting', opsStepKey: i === 0 ? 'check_in' : 'flight_safety',
-    opsStamps: i === 0 ? { checkInAt: iso(30) } : { checkInAt: iso(45), flightSafetyAt: iso(30) },
+    status: 'waiting', opsStepKey: spec.step,
+    opsStamps: spec.step === 'check_in' ? { checkInAt: iso(30) } : { checkInAt: iso(45), flightSafetyAt: iso(30) },
+    initialSafetyStatus: spec.safety,
   });
 }
 // everyone else: registered, not reported — no assignment; PR 3 radios only.
