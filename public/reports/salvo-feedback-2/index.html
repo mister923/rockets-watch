@@ -116,7 +116,7 @@
     <div class="stat"><b>16</b><span>built / changed</span></div>
     <div class="stat"><b>2</b><span>answered in place</span></div>
     <div class="stat"><b>4</b><span>open threads</span></div>
-    <div class="stat"><b>53</b><span>flow checks passing</span></div>
+    <div class="stat"><b>57</b><span>flow checks passing</span></div>
   </div>
 
   <nav class="toc">
@@ -189,6 +189,38 @@
       <div class="shot scroll"><img src="img/r2-col-3-ffsr-in-review.png" alt="In Review column with solids at tables and the two-stage/hybrid prep track"></div>
       <figcaption>Top: solids at numbered tables (PASS → QUEUE / FAIL). Below the divider, the <b>“Two-stage &amp; hybrid · prep area = their table”</b> track — a hybrid awaiting pad-manager clearance, and two teams reviewing <b>at the prep area</b> (PASS → ON DECK / FAIL).</figcaption>
     </figure>
+  </div>
+
+  <div class="item">
+    <div class="item-eyebrow"><span class="id">UX</span> readable cards + team preview <span class="status">built</span></div>
+    <h3>Click any card to preview the team — and the hunt list is readable again</h3>
+    <blockquote>
+      “The cards look bad and I can't see anything about them. I want to be able to click them and there be a
+      popup modal that previews information about the team.”
+      <footer>— follow-up</footer>
+    </blockquote>
+    <div class="change">
+      <div class="lbl">What changed</div>
+      <ul class="did">
+        <li><b>Click any team's name</b> — on any card, in any column — to open a <b>preview modal</b>: rocket
+          (class, propulsion, staging, expected altitude), launch status (stage, initial safety, pad, recovery
+          net, radio, per-section recovery), and the full <b>transmitter list</b> with TX numbers. Esc or click-away
+          closes it.</li>
+        <li>The <b>Not-Yet-Reported hunt list</b> was the worst offender — the four-state safety selector had
+          squeezed team names down to a letter or two. Those cards are now <b>two lines</b>: the full team name
+          reads on top, with the safety control, the university, and REPORT beneath it.</li>
+      </ul>
+    </div>
+    <div class="duo">
+      <figure>
+        <div class="shot scroll"><img src="img/r2-f1-twoline.png" alt="Not-Yet-Reported hunt list with two-line cards: full team name on top, safety + university + REPORT below"></div>
+        <figcaption>The hunt list — full team names are legible again (before, they were clipped to "S…", "R…").</figcaption>
+      </figure>
+      <figure>
+        <div class="shot scroll"><img src="img/r2-team-modal.png" alt="Team preview modal: rocket, launch status, and transmitter list"></div>
+        <figcaption>Click a name → the full team: rocket, launch status, recovery, and every transmitter by TX number.</figcaption>
+      </figure>
+    </div>
   </div>
 
   <!-- ================================================================ -->
@@ -669,7 +701,7 @@
   <p class="footer">
     rockets.watch · salvo board &amp; frequency desk · feedback response round 2 · generated July 13, 2026.
     Screenshots are live captures from the running app against the <span class="mono">salvo-demo</span> event.
-    53 automated flow checks pass end-to-end (<span class="mono">scripts/verify-salvo-flows.mjs</span>), including drag-and-drop.
+    57 automated flow checks pass end-to-end (<span class="mono">scripts/verify-salvo-flows.mjs</span>), including drag-and-drop and the team-preview modal.
   </p>
 </main>
 </body>

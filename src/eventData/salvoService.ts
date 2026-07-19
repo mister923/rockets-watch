@@ -22,7 +22,7 @@
 import { getEventStore, newId, nowISO } from './EventStore';
 import { OpsService } from './opsService';
 import { LaunchService, PadService, QueueService } from './services';
-import { FFSR_START_STAMP, ffsrStepKey } from './salvo';
+import { FFSR_START_STAMP, ffsrStepKey, initialSafetyStatus } from './salvo';
 import { padGroupForRocket } from './padAllocation';
 import type { Flight, LaunchAssignment, RocketSection } from './types';
 
@@ -72,7 +72,15 @@ export const SalvoService = {
    * fast-forward through any earlier gate steps to the FFSR gate, and issue
    * the team its range radio (held until after recovery).
    */
-  reportForFfsr(teamId: string): void {
+  reportForFfsr(teamId: string): { ok: boolean; error?: string } {
+    // Gate (Jim, round 3): a team can only enter the FFSR line once its IREC
+    // initial flight-safety review is NOMINAL. not_started / provisional /
+    // denied are all blocked — the REPORT button is disabled in the UI too,
+    // this is the belt-and-suspenders enforcement.
+    const status = initialSafetyStatus(store().get(), OpsService.assignmentFor(teamId));
+    if (status !== 'nominal') {
+      return { ok: false, error: 'initial flight-safety review must be Nominal before FFSR' };
+    }
     const target = ffsrStepKey(store().get());
     if (!OpsService.assignmentFor(teamId)) OpsService.checkIn(teamId);
     const steps = OpsService.pipeline()?.steps ?? [];
@@ -92,6 +100,7 @@ export const SalvoService = {
       });
     }
     audit('salvo.reportFfsr', teamId);
+    return { ok: true };
   },
 
   /**

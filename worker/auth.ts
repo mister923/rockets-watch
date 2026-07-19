@@ -21,6 +21,30 @@ import {
 const TOKEN_TTL_SEC = 30 * 24 * 60 * 60;
 const CODE_WINDOW_MS = 10 * 60 * 1000;
 
+/**
+ * Emails that get platform roles auto-granted (global, eventId:null) on sign-in,
+ * so they can never be locked out (even with AUTHZ_ENFORCE on) and need no seed
+ * step. Keep in sync with server/auth.mjs. Jim is the RSO + an admin.
+ */
+const BOOTSTRAP_ADMINS: Record<string, string[]> = {
+  'matt@advancedpropulsion.org': ['superAdmin'],
+  'matthewryan923@gmail.com': ['superAdmin'],
+  'jimjarvis51@austin.rr.com': ['superAdmin', 'rso'],
+};
+
+/** Ensure the listed global roles exist for a bootstrap owner on sign-in. */
+async function ensureBootstrapAdmin(env: Env, user: { id: string; email: string }): Promise<void> {
+  const roles = BOOTSTRAP_ADMINS[user.email.toLowerCase()];
+  if (!roles) return;
+  const mems = await listMembershipsForUser(env, user.id);
+  for (const role of roles) {
+    if (mems.some((m) => (m as { role?: string }).role === role && (m as { eventId?: unknown }).eventId == null)) continue;
+    await upsertMembership(env, {
+      id: newRowId('mem'), userId: user.id, role, eventId: null, status: 'active', createdAt: new Date().toISOString(),
+    });
+  }
+}
+
 export interface Principal {
   userId: string;
   email: string;
@@ -117,6 +141,17 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+/** Branded one-time-code email body (shared shape with server/auth.mjs). */
+function otpEmailHtml(code: string): string {
+  return `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:440px;margin:0 auto;padding:24px;color:#1a1a1a">
+  <p style="font-size:12px;letter-spacing:2px;color:#8a6d1a;font-weight:700;margin:0 0 4px">ROCKETS.WATCH</p>
+  <h1 style="font-size:20px;margin:0 0 12px">Your sign-in code</h1>
+  <p style="margin:0 0 16px;color:#444">Enter this code to sign in. It expires in 10 minutes.</p>
+  <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:34px;font-weight:700;letter-spacing:8px;background:#f4f2ec;border:1px solid #e2ddcf;border-radius:8px;padding:16px;text-align:center">${code}</div>
+  <p style="margin:16px 0 0;color:#888;font-size:12px">If you didn't request this, you can safely ignore this email.</p>
+</div>`;
+}
+
 async function sendCodeEmail(env: Env, email: string, code: string): Promise<void> {
   console.log(`[auth] login code for ${email}: ${code}`);
   if (!env.RESEND_API_KEY) return;
@@ -127,8 +162,9 @@ async function sendCodeEmail(env: Env, email: string, code: string): Promise<voi
       body: JSON.stringify({
         from: env.EMAIL_FROM || 'ROCKETS.watch <onboarding@resend.dev>',
         to: email,
-        subject: `Your sign-in code: ${code}`,
-        text: `Your ROCKETS.watch sign-in code is ${code}. It expires in 10 minutes.`,
+        subject: `Your ROCKETS.watch sign-in code: ${code}`,
+        text: `Your ROCKETS.watch sign-in code is ${code}. It expires in 10 minutes. If you didn't request this, ignore this email.`,
+        html: otpEmailHtml(code),
       }),
     });
   } catch {
@@ -157,6 +193,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
         user.lastLoginAt = new Date().toISOString();
         await upsertUser(env, user);
       }
+      await ensureBootstrapAdmin(env, user as { id: string; email: string });
       return json({ ok: true, token: await signToken(env, user as { id: string; email: string }), user });
     }
     if (route === 'me' && req.method === 'GET') {
@@ -164,6 +201,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
       if (!principal) return json({ ok: false, error: 'unauthenticated' }, 401);
       const user = await getUserByEmail(env, principal.email);
       if (!user) return json({ ok: false, error: 'unknown user' }, 401);
+      await ensureBootstrapAdmin(env, user as { id: string; email: string });
       return json({ ok: true, user, memberships: await listMembershipsForUser(env, user.id as string) });
     }
     // Accept a team invite — the token↔email binding is the security property.

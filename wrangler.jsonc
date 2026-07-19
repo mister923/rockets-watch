@@ -21,6 +21,13 @@
 
   "observability": { "enabled": true },
 
+  // Per-permission RBAC on every /api/db write (roles.authorizeDbWrite).
+  // IMPORTANT one-time bootstrap ordering, or you lock yourself out:
+  //   1. node scripts/seed-staff.mjs https://app.rockets.watch <you@email> irec-2026
+  //      (runs against the CURRENTLY-deployed, non-enforcing Worker → seeds a superAdmin)
+  //   2. npm run cf:deploy  (ships this config → enforcement goes live)
+  "vars": { "AUTHZ_ENFORCE": "1" },
+
   // Event database. Create with: wrangler d1 create rocket-broadcast
   // then paste the returned database_id here.
   "d1_databases": [

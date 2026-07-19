@@ -27,7 +27,7 @@ type FileChunk = {
   data_base64: string;
 };
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -35,11 +35,39 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function fromBase64(value: string): Uint8Array {
+export function fromBase64(value: string): Uint8Array {
   const binary = atob(value);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
   return bytes;
+}
+
+/** Reassemble a stored file's bytes from its chunks. Null if missing/incomplete. */
+export async function getStoredFile(
+  env: Env,
+  key: string,
+): Promise<{ bytes: Uint8Array; contentType: string; name: string } | null> {
+  const meta = await env.DB.prepare(
+    'SELECT key, original_name, kind, content_type, byte_size, chunk_count FROM file_objects WHERE key=?',
+  )
+    .bind(key)
+    .first<FileMeta>();
+  if (!meta) return null;
+
+  const rows = await env.DB.prepare('SELECT chunk_index, data_base64 FROM file_chunks WHERE key=? ORDER BY chunk_index')
+    .bind(key)
+    .all<FileChunk>();
+  const chunks = rows.results ?? [];
+  if (chunks.length !== meta.chunk_count) return null;
+
+  const bytes = new Uint8Array(meta.byte_size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    const decoded = fromBase64(chunk.data_base64);
+    bytes.set(decoded, offset);
+    offset += decoded.length;
+  }
+  return { bytes, contentType: meta.content_type || 'application/octet-stream', name: meta.original_name || key };
 }
 
 export async function putStoredFile(
@@ -91,34 +119,14 @@ export async function handleFiles(req: Request, env: Env, url: URL): Promise<Res
 
   if (req.method === 'GET' && url.pathname.startsWith('/api/files/')) {
     const key = decodeURIComponent(url.pathname.slice('/api/files/'.length));
-    const meta = await env.DB.prepare(
-      'SELECT key, original_name, kind, content_type, byte_size, chunk_count FROM file_objects WHERE key=?',
-    )
-      .bind(key)
-      .first<FileMeta>();
-    if (!meta) return new Response('not found', { status: 404, headers: cors });
-
-    const rows = await env.DB.prepare('SELECT chunk_index, data_base64 FROM file_chunks WHERE key=? ORDER BY chunk_index')
-      .bind(key)
-      .all<FileChunk>();
-    const chunks = rows.results ?? [];
-    if (chunks.length !== meta.chunk_count) {
-      return new Response('file incomplete', { status: 500, headers: cors });
-    }
-
-    const body = new Uint8Array(meta.byte_size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      const decoded = fromBase64(chunk.data_base64);
-      body.set(decoded, offset);
-      offset += decoded.length;
-    }
+    const stored = await getStoredFile(env, key);
+    if (!stored) return new Response('not found', { status: 404, headers: cors });
 
     const headers = new Headers(cors);
-    headers.set('Content-Type', meta.content_type || 'application/octet-stream');
-    headers.set('Content-Length', String(meta.byte_size));
+    headers.set('Content-Type', stored.contentType);
+    headers.set('Content-Length', String(stored.bytes.byteLength));
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-    return new Response(body, { headers });
+    return new Response(stored.bytes, { headers });
   }
 
   if (req.method === 'OPTIONS') {

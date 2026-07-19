@@ -16,6 +16,7 @@ import { RubricsTab } from '../input/RubricsTab';
 import { SessionsTab } from '../input/SessionsTab';
 import { AwardsTab } from '../input/AwardsTab';
 import { JudgeAssign } from './JudgeAssign';
+import { StaffConsole } from './StaffConsole';
 import { RocketsManage } from './RocketsManage';
 import { ViewAsPicker } from '../../components/ViewAsPicker';
 import { CoachMarks, CoachTipsButton } from '../../components/CoachMarks';
@@ -27,7 +28,7 @@ import '../../styles/console.css';
 type SectionId =
   | 'overview' | 'teams' | 'rockets' | 'submissions' | 'fees'
   | 'checkpoints' | 'rubrics' | 'judges' | 'scoring'
-  | 'sessions' | 'awards';
+  | 'sessions' | 'awards' | 'staff';
 
 interface SectionDef {
   id: SectionId;
@@ -42,6 +43,7 @@ const NAV: { group: string; items: SectionId[] }[] = [
   { group: 'Registration', items: ['teams', 'rockets', 'submissions', 'fees'] },
   { group: 'Pre-event judging', items: ['checkpoints', 'rubrics', 'judges', 'scoring'] },
   { group: 'Ceremony', items: ['sessions', 'awards'] },
+  { group: 'Staff & access', items: ['staff'] },
 ];
 
 const SECTIONS: Record<SectionId, SectionDef> = {
@@ -56,6 +58,7 @@ const SECTIONS: Record<SectionId, SectionDef> = {
   scoring: { id: 'scoring', label: 'Scoring', title: 'Scoring & standings', desc: 'Consolidated multi-judge scores, penalties, and publishing.', Body: ScoringTab },
   sessions: { id: 'sessions', label: 'Sessions', title: 'Poster & podium sessions', desc: 'Schedule sessions and select the podium teams.', Body: SessionsTab },
   awards: { id: 'awards', label: 'Awards', title: 'Awards', desc: 'Score-derived and manual awards for the ceremony.', Body: AwardsTab },
+  staff: { id: 'staff', label: 'Staff & roles', title: 'Staff & access', desc: 'Grant and revoke org roles (RSO, launch ops, admins…). Sign-in is passwordless, so a grant is the invite.', Body: StaffConsole },
 };
 
 function initialSection(): SectionId {

@@ -25,6 +25,27 @@ import {
 const newRowId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 
 const SECRET = getEnv('AUTH_SECRET') || 'dev-insecure-auth-secret-change-me'
+
+/**
+ * Emails that are ALWAYS platform Super Admins — a global superAdmin membership
+ * is auto-granted on sign-in so the owners can never be locked out. Keep in sync
+ * with worker/auth.ts.
+ */
+const BOOTSTRAP_ADMINS = {
+  'matt@advancedpropulsion.org': ['superAdmin'],
+  'matthewryan923@gmail.com': ['superAdmin'],
+  'jimjarvis51@austin.rr.com': ['superAdmin', 'rso'],
+}
+
+function ensureBootstrapAdmin(user) {
+  const roles = BOOTSTRAP_ADMINS[String(user.email).toLowerCase()]
+  if (!roles) return
+  const mems = listMembershipsForUser(user.id)
+  for (const role of roles) {
+    if (mems.some((m) => m.role === role && m.eventId == null)) continue
+    upsertMembership({ id: newRowId('mem'), userId: user.id, role, eventId: null, status: 'active', createdAt: new Date().toISOString() })
+  }
+}
 const TOKEN_TTL_SEC = 30 * 24 * 60 * 60 // 30 days
 const CODE_WINDOW_MS = 10 * 60 * 1000 // 10-minute code validity window
 
@@ -116,8 +137,9 @@ async function sendCodeEmail(email, code) {
       body: JSON.stringify({
         from: getEnv('EMAIL_FROM') || 'ROCKETS.watch <onboarding@resend.dev>',
         to: email,
-        subject: `Your sign-in code: ${code}`,
-        text: `Your ROCKETS.watch sign-in code is ${code}. It expires in 10 minutes.`,
+        subject: `Your ROCKETS.watch sign-in code: ${code}`,
+        text: `Your ROCKETS.watch sign-in code is ${code}. It expires in 10 minutes. If you didn't request this, ignore this email.`,
+        html: `<div style="font-family:system-ui,sans-serif;max-width:440px;margin:0 auto;padding:24px;color:#1a1a1a"><p style="font-size:12px;letter-spacing:2px;color:#8a6d1a;font-weight:700;margin:0 0 4px">ROCKETS.WATCH</p><h1 style="font-size:20px;margin:0 0 12px">Your sign-in code</h1><p style="margin:0 0 16px;color:#444">Enter this code to sign in. It expires in 10 minutes.</p><div style="font-family:monospace;font-size:34px;font-weight:700;letter-spacing:8px;background:#f4f2ec;border:1px solid #e2ddcf;border-radius:8px;padding:16px;text-align:center">${code}</div><p style="margin:16px 0 0;color:#888;font-size:12px">If you didn't request this, ignore this email.</p></div>`,
       }),
     })
   } catch {
@@ -155,6 +177,7 @@ export async function handleAuthHttp(req, res, url) {
         user.lastLoginAt = new Date().toISOString()
         upsertUser(user)
       }
+      ensureBootstrapAdmin(user)
       return send(res, 200, { ok: true, token: signToken(user), user }), true
     }
     if (route === 'me' && req.method === 'GET') {
@@ -162,6 +185,7 @@ export async function handleAuthHttp(req, res, url) {
       if (!principal) return send(res, 401, { ok: false, error: 'unauthenticated' }), true
       const user = getUserByEmail(principal.email)
       if (!user) return send(res, 401, { ok: false, error: 'unknown user' }), true
+      ensureBootstrapAdmin(user)
       return send(res, 200, { ok: true, user, memberships: listMembershipsForUser(user.id) }), true
     }
     // Accept a team invite — the token↔email binding is the security property.

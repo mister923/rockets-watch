@@ -94,6 +94,8 @@ class EventStore {
   private bus = getCueBus();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private serverTimer: ReturnType<typeof setTimeout> | null = null;
+  /** True once hydrate() has read the durable store — gates all server writes. */
+  private hydrated = false;
 
   constructor(eventId: string = resolveActiveEventId()) {
     this.eventId = eventId;
@@ -142,6 +144,11 @@ class EventStore {
       const res = await fetch(this.stateUrl());
       if (!res.ok) return;
       const data = (await res.json()) as EventState & { empty?: boolean };
+      // We now have a definitive answer from the system of record — from here on
+      // it's safe to persist. Until this point, our state is only the offline
+      // cache or a synthetic fallback (empty / sample); PUTting that would
+      // clobber a freshly-seeded server before we ever read it.
+      this.hydrated = true;
       if (data && !data.empty && typeof data.version === 'number') {
         // The durable DB is the system of record. A higher localStorage version
         // can be stale if another browser has since accepted portal data.
@@ -158,12 +165,25 @@ class EventStore {
 
   /** Debounced full-snapshot PUT to the durable store. */
   private persistToServer(): void {
+    // Never write back before we've read the durable store — otherwise a fresh
+    // tab's fallback state races hydrate() and wipes seeded data.
+    if (!this.hydrated) return;
     if (this.serverTimer) clearTimeout(this.serverTimer);
     this.serverTimer = setTimeout(() => {
       try {
+        // Attach the auth bearer so the write passes server-side enforcement
+        // (AUTHZ_ENFORCE). Read localStorage directly to avoid an import cycle
+        // with lib/auth (which pulls in eventData/*).
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        try {
+          const tok = localStorage.getItem('rw-auth-token');
+          if (tok) headers.Authorization = `Bearer ${tok}`;
+        } catch {
+          /* no storage */
+        }
         void fetch(this.stateUrl(), {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify(this.state),
         }).then((res) => {
           if (res.status === 409) void this.hydrate();

@@ -12,8 +12,10 @@ const GATE_HASH = 'a5445a415105c40dfcf90d79ca3d97d769f17df0b333897b7abf32b6bfbc3
 
 const STORAGE_KEY = 'rw-gate-v1';
 
-/** The ONLY public routes. Everything else (incl. the landing index) is gated. */
-export const PUBLIC_PATHS = ['/spectator', '/team-portal'];
+/** The ONLY public routes. Everything else (incl. the landing index) is gated.
+ *  /certificate/verify is public so recipients can verify a certificate via its
+ *  QR without the access code; the /certificate studio itself stays gated. */
+export const PUBLIC_PATHS = ['/spectator', '/team-portal', '/certificate/verify'];
 
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

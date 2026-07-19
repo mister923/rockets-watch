@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EventState, RadioUnit } from '../../eventData/types';
+import { scoreTeam } from '../../lib/fuzzy';
 import {
   BAND_33,
   HIGH_BANDS,
@@ -49,6 +50,7 @@ function TeamRowCard({
   row,
   activeUnitId,
   isEligible,
+  matchIds,
   onUnitClick,
   onUnitDragStart,
   onUnitDragEnd,
@@ -56,12 +58,15 @@ function TeamRowCard({
   row: FreqTeamRow;
   activeUnitId?: string;
   isEligible: (u: RadioUnit) => boolean;
+  matchIds?: Set<string> | null;
   onUnitClick: (rocketId: string, unit: RadioUnit) => void;
   onUnitDragStart: (rocketId: string, unit: RadioUnit) => void;
   onUnitDragEnd: () => void;
 }) {
+  const hit = matchIds?.has(row.team.id) ?? false;
+  const dim = !!matchIds && !hit;
   return (
-    <div className={`fq-team fq-stage-${row.stage}`}>
+    <div data-team-id={row.team.id} className={`fq-team fq-stage-${row.stage} ${hit ? 'fq-hit' : ''} ${dim ? 'fq-dim' : ''}`}>
       <div className="fq-team-top">
         <span className="fq-num">#{row.team.teamNumber}</span>
         <span className="fq-name" title={`${row.team.teamName} · ${row.team.universityName}`}>{row.team.teamName}</span>
@@ -106,10 +111,44 @@ function TeamRowCard({
   );
 }
 
+const fqStageLabel = (s: string) =>
+  s === 'on_deck' ? 'ON DECK' : s === 'on_pad' ? 'ON PAD' : s === 'launched' ? 'IN FIELD' : s === 'ffsr_complete' ? 'QUEUE' : s === 'recovered' ? 'NOT REC' : s.toUpperCase();
+
 export function FreqBoardView({ state }: { state: EventState }) {
   const model = useMemo(() => freqBoard(state), [state]);
   const [pending, setPending] = useState<Pending>(null);
   const [drag, setDrag] = useState<DragUnit>(null);
+
+  // Fuzzy team search over the desk's team rail (on-deck / in-field / queued).
+  const [query, setQuery] = useState('');
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const searchRows = useMemo(() => {
+    const seen = new Set<string>();
+    return [...model.onDeck, ...model.inField, ...model.queued].filter((r) => (seen.has(r.team.id) ? false : (seen.add(r.team.id), true)));
+  }, [model.onDeck, model.inField, model.queued]);
+  const matches = useMemo(() => {
+    const q = query.trim();
+    if (!q) return [] as { row: FreqTeamRow; score: number }[];
+    return searchRows
+      .map((row) => ({ row, score: scoreTeam(row.team, q) }))
+      .filter((x): x is { row: FreqTeamRow; score: number } => x.score != null)
+      .sort((a, b) => b.score - a.score);
+  }, [query, searchRows]);
+  const matchIds = query.trim() ? new Set(matches.map((m) => m.row.team.id)) : null;
+  const topMatchId = matches[0]?.row.team.id;
+  const scrollToTeam = (teamId: string) => {
+    const el = wrapRef.current?.querySelector(`.fq-team[data-team-id="${teamId}"]`) as HTMLElement | null;
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('fq-flash');
+    window.setTimeout(() => el.classList.remove('fq-flash'), 1600);
+  };
+  useEffect(() => {
+    if (!topMatchId) return;
+    const t = window.setTimeout(() => scrollToTeam(topMatchId), 40);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topMatchId]);
 
   // Esc cancels whatever's mid-assignment.
   useEffect(() => {
@@ -226,6 +265,7 @@ export function FreqBoardView({ state }: { state: EventState }) {
   const teamRowProps = {
     activeUnitId: activeUnit?.unit.id,
     isEligible: eligibleForArmed,
+    matchIds,
     onUnitClick,
     onUnitDragStart: (rocketId: string, unit: RadioUnit) => setDrag({ rocketId, unit }),
     onUnitDragEnd: () => setDrag(null),
@@ -242,7 +282,46 @@ export function FreqBoardView({ state }: { state: EventState }) {
   }
 
   return (
-    <div className="fq-wrap">
+    <div className="fq-wrap" ref={wrapRef}>
+      <div className="fq-search">
+        <svg className="fq-search-icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden>
+          <path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+            d="M10.5 3a7.5 7.5 0 1 0 4.7 13.4l4.7 4.7M10.5 3a7.5 7.5 0 0 1 5.3 12.8" />
+        </svg>
+        <input
+          className="fq-search-input"
+          type="search"
+          value={query}
+          placeholder="Search teams — name, number, university…"
+          aria-label="Search teams"
+          onChange={(ev) => setQuery(ev.target.value)}
+          onKeyDown={(ev) => {
+            if (ev.key === 'Enter' && topMatchId) scrollToTeam(topMatchId);
+            if (ev.key === 'Escape') setQuery('');
+          }}
+        />
+        {query && (
+          <>
+            <span className="fq-search-count">{matches.length ? `${matches.length} match${matches.length === 1 ? '' : 'es'}` : 'no matches on the desk'}</span>
+            <button className="fq-search-clear" onClick={() => setQuery('')} aria-label="Clear search">×</button>
+          </>
+        )}
+        {query && matches.length > 0 && (
+          <ul className="fq-search-results">
+            {matches.slice(0, 10).map((m) => (
+              <li key={m.row.team.id}>
+                <button onClick={() => scrollToTeam(m.row.team.id)}>
+                  <span className="fq-num">#{m.row.team.teamNumber}</span>
+                  <span className="fq-search-name" title={m.row.team.universityName}>{m.row.team.teamName}</span>
+                  <span className="fq-search-stage">{fqStageLabel(m.row.stage)}</span>
+                </button>
+              </li>
+            ))}
+            {matches.length > 10 && <li className="fq-search-more">+{matches.length - 10} more…</li>}
+          </ul>
+        )}
+      </div>
+
       <div className="fq-note">
         Pre-populated from PR 3 · every transmitter carries its <b>TX number</b> · 70cm is coordinated
         offline before the event · pit channel {BAND_33.pitChannels.join(' / ')} MHz

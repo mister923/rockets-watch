@@ -16,6 +16,28 @@ export function categoryLabel(id?: string): string {
   return CATEGORIES.find((c) => c.id === id)?.label ?? id ?? '—';
 }
 
+/**
+ * Compact category code for dense launch-ops UI (e.g. "30K SRAD·S") where the
+ * full label ("30,000 ft — SRAD solid") is far too long. Jim scans the list for
+ * two-stage / SRAD teams, so the altitude + type must read at a glance.
+ */
+const CATEGORY_SHORT: Record<string, string> = {
+  '10k-cots': '10K COTS',
+  '30k-cots': '30K COTS',
+  '10k-srad-solid': '10K SRAD·S',
+  '30k-srad-solid': '30K SRAD·S',
+  '10k-srad-hybrid': '10K SRAD·H',
+  '30k-srad-hybrid': '30K SRAD·H',
+  '30k-twostage': '30K 2-STG',
+  '45k-twostage': '45K 2-STG',
+  demo: 'DEMO',
+};
+
+export function categoryShort(id?: string): string {
+  if (!id) return '—';
+  return CATEGORY_SHORT[id] ?? categoryLabel(id);
+}
+
 export function apogeeTargetForCategory(id?: string): number | null {
   return CATEGORIES.find((c) => c.id === id)?.targetFt ?? null;
 }

@@ -2,17 +2,32 @@
  * verify-salvo-flows.mjs — drives the feedback-build salvo board + freq desk
  * end-to-end against a seeded dev server (report → FFSR pass/fail → deck →
  * accept → pad → launch → dispatch → recover → surrender; freq slot assign).
- * Run AFTER scripts/seed-salvo-demo.mjs. Exits non-zero on any failed check.
+ * Run AFTER scripts/seed-salvo-demo.mjs AND scripts/seed-staff.mjs (the ops
+ * board now requires a real login — the shared gate was replaced). Exits
+ * non-zero on any failed check.
  */
 import { chromium } from 'playwright-core';
+import { createHmac } from 'node:crypto';
 
 const base = process.argv[2] || 'http://localhost:5173';
 const EVENT = 'salvo-demo';
 const GATE_HASH = 'a5445a415105c40dfcf90d79ca3d97d769f17df0b333897b7abf32b6bfbc342a';
+const ADMIN_EMAIL = process.argv[3] || 'matthewryan923@gmail.com';
+
+// Sign in (dev passwordless code is derived from the shared dev secret) so the
+// AuthGate lets us in and writes pass server-side enforcement.
+const DEV_SECRET = 'dev-insecure-auth-secret-change-me';
+const loginCode = (email) => {
+  const w = Math.floor(Date.now() / 600000);
+  return String(createHmac('sha256', DEV_SECRET).update(`code:${email.toLowerCase()}:${w}`).digest().readUInt32BE(0) % 1000000).padStart(6, '0');
+};
+const verifyRes = await (await fetch(`${base}/api/auth/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: ADMIN_EMAIL, code: loginCode(ADMIN_EMAIL) }) })).json();
+const AUTH_TOKEN = verifyRes.token;
+if (!AUTH_TOKEN) { console.error('login failed — run scripts/seed-staff.mjs first'); process.exit(1); }
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--use-gl=angle', '--use-angle=gl-egl', '--enable-gpu'] });
 const ctx = await browser.newContext({ viewport: { width: 3200, height: 1400 } });
-await ctx.addInitScript(`localStorage.setItem('rw-gate-v1', '${GATE_HASH}');`);
+await ctx.addInitScript(`localStorage.setItem('rw-gate-v1', '${GATE_HASH}'); localStorage.setItem('rw-auth-token', '${AUTH_TOKEN}');`);
 const page = await ctx.newPage();
 page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? 'demo finding — verify fix' : undefined));
 
@@ -47,14 +62,34 @@ check('confirmed-lock control on loaded pads', (await page.locator('.salvo-board
 check('no CATO button anywhere', (await page.locator('.salvo-board button', { hasText: 'CATO' }).count()) === 0);
 check('freqs-hot marker on not-recovered team', (await page.locator('.sv-chip', { hasText: 'FREQS HOT' }).count()) >= 1);
 check('roster dots carry stage glyphs', (await page.locator('.sv-dot[data-glyph]').count()) > 100);
+check('F1 hunt cards are two-line with a clickable name', (await page.locator('.salvo-board > section:nth-child(1) .sv-hunt .sv-hunt-name.clickable').count()) >= 3);
+
+// --- team preview modal: click a card, see details, Esc closes ---
+await page.locator('.salvo-board > section:nth-child(6) .sv-card-top.clickable').first().click();
+await page.waitForTimeout(400);
+check('clicking a card opens the team preview modal', (await page.locator('.sv-modal').count()) === 1 && (await page.locator('.sv-modal-table').count()) === 1);
+check('modal lists transmitters by TX number', (await page.locator('.sv-modal-table').innerText()).match(/T-\d{3}/) !== null);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+check('Esc closes the preview modal', (await page.locator('.sv-modal').count()) === 0);
+
+// --- fuzzy team search: highlight matches, dim the rest, snap, clear ---
+await page.locator('.sv-search-input').fill('rocketry');
+await page.waitForTimeout(600);
+check('team search highlights matches and dims the rest', (await page.locator('.sv-card.sv-hit').count()) >= 1 && (await page.locator('.sv-card.sv-dim').count()) >= 5);
+check('team search shows a ranked results dropdown', (await page.locator('.sv-search-results > li').count()) >= 1);
+await page.locator('.sv-search-clear').click();
+await page.waitForTimeout(300);
+check('clearing search removes all highlights', (await page.locator('.sv-card.sv-hit, .sv-card.sv-dim').count()) === 0);
 
 // --- flow: report for FFSR (solid → waiting; two-stage/hybrid → prep track) ---
 const regBefore = await colCount(1);
 const readyBefore = await colCount(2);
 const inRev0 = await colCount(3);
-await page.locator('.salvo-board > section:nth-child(1) button', { hasText: 'REPORT' }).first().click();
+// Only a NOMINAL team may report (Jim's round-3 gate) — click an enabled one.
+await page.locator('.salvo-board > section:nth-child(1) .sv-hunt-report:not([disabled])').first().click();
 await page.waitForTimeout(600);
-check('REPORT moves a team out of not-yet-reported', (await colCount(1)) === regBefore - 1 && ((await colCount(2)) === readyBefore + 1 || (await colCount(3)) === inRev0 + 1));
+check('REPORT (nominal-gated) moves a team out of not-yet-reported', (await colCount(1)) === regBefore - 1 && ((await colCount(2)) === readyBefore + 1 || (await colCount(3)) === inRev0 + 1));
 
 // --- flow: start review (auto table) then FAIL → sent back ---
 const inRevBefore = await colCount(3);
@@ -126,6 +161,11 @@ check('high-band table renders with conflict marks', (await page.locator('.fq-ta
 check('FW ⇄ AIM/Fluctus mutual exclusion blocks cells', (await page.locator('.fq-slot.blocked').count()) >= 1);
 check('every transmitter carries a TX number', (await page.locator('.fq-tx').count()) > 10);
 check('Complete pre-assign rail present on the desk', (await page.locator('.fq-preassign').count()) === 1);
+await page.locator('.fq-search-input').fill('rocketry');
+await page.waitForTimeout(500);
+check('freq desk team search highlights + dims rows', (await page.locator('.fq-team.fq-hit').count()) >= 1 && (await page.locator('.fq-team.fq-dim').count()) >= 1);
+await page.locator('.fq-search-clear').click();
+await page.waitForTimeout(200);
 
 // tracker-first click: pick an unassigned FW tracker then a target slot
 check('assignment status bar present', (await page.locator('.fq-assignbar').count()) === 1);

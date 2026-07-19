@@ -9,6 +9,166 @@
   gap: 12px;
 }
 
+/* ------------------------------------------------------------------ */
+/* Fit-on-one-screen: when the salvo board owns the page, the board    */
+/* fills the viewport height and each column scrolls its own cards,    */
+/* instead of the whole page growing ~9 screens tall with an off-fold  */
+/* horizontal scrollbar. Scoped via :has() so other /input tabs (which */
+/* share .input-page/.input-body) keep normal document flow.           */
+/* ------------------------------------------------------------------ */
+.input-page:has(.salvo-wrap) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden; /* the board scrolls internally, not the page */
+}
+.input-page:has(.salvo-wrap) .input-header,
+.input-page:has(.salvo-wrap) .input-tabs {
+  flex: 0 0 auto;
+  position: static; /* no page scroll to stick to; keeps them pinned at top */
+}
+.input-page:has(.salvo-wrap) .input-body {
+  flex: 1 1 auto;
+  min-height: 0; /* let the board shrink and scroll rather than overflow */
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 14px; /* reclaim the tall 80px bottom pad for board height */
+}
+.input-page:has(.salvo-wrap) .salvo-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ---- fuzzy team search ---- */
+.sv-search {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+}
+
+.sv-search-icon { color: var(--text-muted); flex: 0 0 auto; }
+
+.sv-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.sv-search-input::placeholder { color: var(--text-muted); }
+.sv-search-input::-webkit-search-cancel-button { display: none; }
+
+.sv-search-count {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.sv-search-clear {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.sv-search-clear:hover { border-color: var(--gold); color: var(--gold); }
+
+/* results dropdown */
+.sv-search-results {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  z-index: 41;
+}
+
+.sv-search-results > li > button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.sv-search-results > li > button:hover { background: var(--bg-elevated); }
+
+.sv-search-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sv-search-stage {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--stage, var(--border-strong));
+  color: var(--stage, var(--text-muted));
+  white-space: nowrap;
+}
+.sv-search-stage[data-glyph]::before { content: attr(data-glyph) " "; opacity: 0.8; }
+
+.sv-search-more { padding: 5px 8px; font-size: 11px; color: var(--text-muted); }
+
+/* ---- search highlight / dim / flash on cards + roster dots ---- */
+.sv-card.sv-dim, .sv-dot.sv-dim { opacity: 0.3; }
+
+.sv-card.sv-hit {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--gold);
+}
+.sv-dot.sv-hit {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--gold);
+  font-weight: 700;
+}
+
+@keyframes sv-flashpulse {
+  0%, 100% { box-shadow: 0 0 0 2px var(--gold); }
+  30% { box-shadow: 0 0 0 5px var(--gold), 0 0 18px 4px var(--gold-tint-strong, rgba(208, 171, 82, 0.5)); }
+}
+.sv-card.sv-flash { animation: sv-flashpulse 0.7s ease-in-out 2; }
+
 /* ---- summary strip ---- */
 .sv-summary {
   display: grid;
@@ -82,6 +242,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  /* Cap the glance grid so it can't dominate the viewport and squeeze the
+     board — the board is the star; the roster stays a few rows + scrolls. */
+  max-height: 92px;
+  overflow-y: auto;
 }
 
 .sv-dot {
@@ -151,21 +315,39 @@
 .salvo-board {
   display: flex;
   gap: 10px;
-  align-items: flex-start;
-  overflow-x: auto;
-  padding-bottom: 10px;
+  align-items: stretch;
+  /* Fills the remaining viewport height; nine columns share the width so
+     there is never a horizontal scrollbar. min-height:0 lets the column
+     bodies scroll instead of the board overflowing. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden; /* columns fit exactly; clip any sub-pixel bleed */
 }
 
 .sv-col {
-  flex: 0 0 234px;
+  flex: 1 1 0; /* all nine columns share the available width, no h-scroll */
   min-width: 0;
+  min-height: 0; /* so .sv-col-body can scroll within the board height */
   display: flex;
   flex-direction: column;
   gap: 7px;
 }
 
+/* On-Deck & Pads are denser — give them proportionally more room. */
 .sv-col.wide {
-  flex-basis: 316px;
+  flex-grow: 1.6;
+}
+
+/* Column header stays put; only the card list below it scrolls. */
+.sv-col-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-right: 2px; /* breathing room for the scrollbar */
 }
 
 .sv-colhead {
@@ -192,11 +374,13 @@
 
 .sv-coltitle h4 {
   margin: 0;
-  font-size: 12px;
-  letter-spacing: 1.4px;
+  font-size: 11.5px;
+  letter-spacing: 0.8px;
   text-transform: uppercase;
   color: var(--text);
-  white-space: nowrap;
+  /* Columns are narrower now — let long titles wrap instead of clipping. */
+  white-space: normal;
+  line-height: 1.15;
 }
 
 .sv-count {
@@ -232,6 +416,23 @@
   gap: 7px;
   min-width: 0;
 }
+
+/* clickable name/number → opens the team preview modal */
+.sv-card-top.clickable {
+  cursor: pointer;
+  border-radius: 3px;
+}
+.sv-card-top.clickable:hover .sv-name { text-decoration: underline; color: var(--text); }
+.sv-card-top.clickable:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+
+.sv-info {
+  font-size: 10px;
+  color: var(--text-muted);
+  opacity: 0.5;
+  flex: 0 0 auto;
+  align-self: center;
+}
+.sv-card-top.clickable:hover .sv-info { opacity: 1; color: var(--gold); }
 
 .sv-num {
   font-family: var(--mono);
@@ -547,7 +748,8 @@ button.sv-pad.togglable:hover { border-color: var(--gold); }
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.4px;
-  padding: 2px 5px;
+  padding: 2px 3px;
+  max-width: 76px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
   background: var(--bg-elevated);
@@ -559,6 +761,65 @@ button.sv-pad.togglable:hover { border-color: var(--gold); }
 .sv-safety.s-nominal { border-color: var(--upper); color: var(--upper); }
 .sv-safety.s-provisional { border-color: var(--mid); color: var(--mid); }
 .sv-safety.s-denied { border-color: var(--lower); color: var(--lower); background: var(--lower-soft); }
+
+/* two-line hunt card (Not-Yet-Reported): name reads full-width on line 1,
+ * safety + university + REPORT on line 2 */
+.sv-card.sv-hunt { padding: 6px 9px; gap: 4px; }
+
+.sv-hunt-name {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.sv-hunt-name .sv-name { font-size: 13px; }
+.sv-hunt-name:hover .sv-name { text-decoration: underline; color: var(--text); }
+.sv-hunt-name:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+
+/* Three-line hunt card (Jim, round 3): name / full school / category + safety,
+   then the REPORT button. School reads full-width; controls share a row. */
+.sv-hunt-uni {
+  min-width: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sv-hunt-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sv-hunt-controls > select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* competition-category picker — compact codes (30K SRAD·S, 30K 2-STG …) */
+.sv-cat {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  padding: 3px 4px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.sv-hunt-report { width: 100%; }
+.sv-hunt-report:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  filter: grayscale(0.4);
+}
 
 /* queue position (de-emphasised — the footprint chips carry the decision) */
 .sv-pos {
@@ -608,4 +869,204 @@ button.sv-pad.togglable:hover { border-color: var(--gold); }
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Team preview modal — click any card's name to open it              */
+/* ------------------------------------------------------------------ */
+.sv-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.sv-modal {
+  width: min(680px, 100%);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.sv-modal-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
+  border-top: 4px solid var(--stage, var(--gold));
+  background: var(--bg-elevated);
+}
+
+.sv-modal-title { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+
+.sv-modal-num {
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.sv-modal-head h2 { margin: 0; font-size: 18px; line-height: 1.2; }
+.sv-modal-sub { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+
+.sv-modal-headright { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.sv-modal-stage { border-color: var(--stage, var(--border-strong)); color: var(--stage, var(--text-secondary)); }
+
+.sv-modal-close {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.sv-modal-close:hover { border-color: var(--lower); color: var(--lower); }
+
+.sv-modal-body { padding: 16px 18px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+
+.sv-modal-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 620px) { .sv-modal-cols { grid-template-columns: 1fr; } }
+
+.sv-modal-sec h3 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 4px;
+}
+.sv-modal-count { color: var(--gold); font-family: var(--mono); margin-left: 4px; }
+
+.sv-dl { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.sv-dl-row { display: flex; gap: 10px; font-size: 13px; }
+.sv-dl-row dt { flex: 0 0 108px; color: var(--text-muted); }
+.sv-dl-row dd { margin: 0; color: var(--text); min-width: 0; }
+
+.sv-safety-tag {
+  display: inline-block;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  font-size: 11px;
+}
+.sv-safety-tag.s-not_started { color: var(--text-muted); }
+.sv-safety-tag.s-nominal { color: var(--upper); border-color: var(--upper); }
+.sv-safety-tag.s-provisional { color: var(--mid); border-color: var(--mid); }
+.sv-safety-tag.s-denied { color: var(--lower); border-color: var(--lower); }
+
+.sv-modal-tablewrap { overflow-x: auto; }
+.sv-modal-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.sv-modal-table th, .sv-modal-table td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; white-space: nowrap; }
+.sv-modal-table th { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--text-muted); background: var(--bg-elevated); }
+.sv-modal-table td.mono { font-family: var(--mono); }
+.sv-modal-table tr.surr td { opacity: 0.5; text-decoration: line-through; }
+
+.sv-modal-about { margin: 0; font-size: 13px; color: var(--text-secondary); line-height: 1.55; }
+
+/* ------------------------------------------------------------------ */
+/* Ops notes (RSO handoffs) — flagged strongly when authored by an RSO */
+/* ------------------------------------------------------------------ */
+
+/* card badge */
+.sv-noteflag {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--text-muted);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  flex: 0 0 auto;
+}
+.sv-noteflag.rso {
+  color: var(--lower);
+  border-color: var(--lower);
+  background: var(--lower-soft);
+}
+
+/* modal notes section */
+.sv-notes.has-rso {
+  border-left: 3px solid var(--lower);
+  padding-left: 10px;
+}
+.sv-note-list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.sv-note {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  padding: 7px 9px;
+}
+.sv-note.rso {
+  border-color: var(--lower);
+  border-left-color: var(--lower);
+  background: var(--lower-soft);
+}
+.sv-note-meta { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--text-muted); }
+.sv-note-author { display: inline-flex; align-items: center; gap: 5px; }
+.sv-note-name { font-weight: 700; color: var(--text-secondary); }
+.sv-note-flag {
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: var(--lower);
+  border: 1px solid var(--lower);
+  border-radius: 4px;
+  padding: 0 4px;
+  font-size: 9.5px;
+}
+.sv-note-time { margin-left: auto; white-space: nowrap; }
+.sv-note-del {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.sv-note-del:hover { color: var(--lower); }
+.sv-note-text { margin-top: 4px; font-size: 13px; color: var(--text); line-height: 1.45; white-space: pre-wrap; }
+
+.sv-note-compose { display: flex; flex-direction: column; gap: 6px; }
+.sv-note-input {
+  width: 100%;
+  resize: vertical;
+  min-height: 40px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 7px 9px;
+}
+.sv-note-input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+.sv-note-add { align-self: flex-end; }
+.sv-note-add.rso {
+  border-color: var(--lower);
+  color: var(--lower);
+  background: var(--lower-soft);
 }

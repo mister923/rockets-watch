@@ -76,10 +76,29 @@ export interface Team {
   liveVideoUrl?: string;
   /** Media-obligation compliance checkboxes (§2.7). */
   mediaObligations?: Record<string, boolean>;
+  /** Launch-ops notes on the team (RSO handoffs, holds, reminders). Rides the
+   *  team doc JSON — no migration. RSO-authored notes are flagged strongly. */
+  notes?: TeamNote[];
   active: boolean;
   approvedForBroadcast: boolean;
   createdAt: ISODate;
   updatedAt: ISODate;
+}
+
+/**
+ * A launch-operations note attached to a team. Authored by a signed-in staff
+ * member; `authorRole` drives the strong RSO flag on the salvo board. General
+ * enough for any ops handoff ("held for wind", "recheck shear pins").
+ */
+export interface TeamNote {
+  id: string;
+  text: string;
+  authorUserId?: string;
+  authorName: string;
+  /** Author's primary org role at post time — 'rso' renders strongly flagged. */
+  authorRole?: Role;
+  at: ISODate;
+  editedAt?: ISODate;
 }
 
 export interface TeamMember {
@@ -581,6 +600,7 @@ export type OrgRole =
   | 'registration'
   | 'judge'
   | 'safetyReviewer'
+  | 'rso'
   | 'launchOps'
   | 'padManager'
   | 'queueManager'

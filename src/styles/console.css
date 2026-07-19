@@ -459,3 +459,19 @@ th.cx-num { text-align: right; }
   /* Inspection photo fits the screen. */
   .jd-inspect-photo.small { max-width: 100%; }
 }
+
+/* Staff & access console — role chips + revoke, bootstrap warning */
+.cx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cx-chip-x {
+  border: none;
+  background: transparent;
+  color: currentColor;
+  opacity: 0.6;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0 0 4px;
+}
+.cx-chip-x:hover { opacity: 1; color: var(--lower, #d64545); }
+.cx-card.cx-warn { border-color: var(--lower, #d64545); }
+.cx-card.cx-warn h2 { color: var(--lower, #d64545); }

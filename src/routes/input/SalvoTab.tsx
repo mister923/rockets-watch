@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { EventState } from '../../eventData/types';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { EventState, RadioUnit } from '../../eventData/types';
+import { scoreTeam } from '../../lib/fuzzy';
 import {
   FFSR_TABLE_COUNT,
   INITIAL_SAFETY_LABELS,
@@ -16,10 +17,46 @@ import {
   type SalvoStage,
 } from '../../eventData/salvo';
 import { SalvoService } from '../../eventData/salvoService';
+import { CATEGORIES, CategoryService, categoryLabel, categoryShort, guessCategory } from '../../eventData/categories';
+import { TeamNoteService, teamNotes, hasRsoNote } from '../../eventData/teamNotes';
+import { useAuth } from '../../lib/auth';
+import { primaryRole, roleLabel } from '../../eventData/roles';
 import { FreqService } from '../../eventData/freqService';
 import { QueueService } from '../../eventData/services';
-import { SECTION_LABELS, txLabel } from '../../eventData/frequencyPlan';
+import { SECTION_LABELS, SWIFT_HOP_SLOT, txLabel } from '../../eventData/frequencyPlan';
 import '../../styles/salvo.css';
+
+/** Click any team card's name/number to open a full preview of the team. */
+const OpenPreviewCtx = createContext<((e: SalvoEntry) => void) | null>(null);
+
+/** Set of team ids matching the live fuzzy search (null when no query). Cards
+ * consult it to highlight hits and dim the rest. */
+const MatchCtx = createContext<Set<string> | null>(null);
+
+/** Compact safety labels for the cramped F1 row (full words live in the modal). */
+const INITIAL_SAFETY_SHORT: Record<InitialSafetyStatus, string> = {
+  not_started: 'Not set',
+  nominal: 'Nominal',
+  provisional: 'Prov.',
+  denied: 'Denied',
+};
+
+/** Ops-note indicator on a card — an RSO note flags strongly (red ⚑). Clicking
+ *  the team name opens the modal where the notes live. */
+function NoteFlag({ team }: { team: SalvoEntry['team'] }) {
+  const notes = team.notes ?? [];
+  if (!notes.length) return null;
+  const rso = hasRsoNote(notes);
+  return (
+    <span
+      className={`sv-noteflag ${rso ? 'rso' : ''}`}
+      title={`${notes.length} ops note${notes.length === 1 ? '' : 's'}${rso ? ' · RSO flagged' : ''} — click the name to read`}
+      aria-label={`${notes.length} ops notes${rso ? ', RSO flagged' : ''}`}
+    >
+      {rso ? '⚑' : '📝'}{notes.length > 1 ? notes.length : ''}
+    </span>
+  );
+}
 
 /**
  * The launch-day salvo board: every team in one of nine stages, left to right —
@@ -70,22 +107,225 @@ function TeamCard({
   onDragStart?: () => void;
   onDragEnd?: () => void;
 }) {
+  const openPreview = useContext(OpenPreviewCtx);
+  const matches = useContext(MatchCtx);
+  const hit = matches?.has(e.team.id) ?? false;
+  const dim = !!matches && !hit;
   return (
     <div
-      className={`sv-card ${row ? 'row' : ''} sv-stage-${e.stage} ${draggable ? 'grab' : ''}`}
+      data-team-id={e.team.id}
+      className={`sv-card ${row ? 'row' : ''} sv-stage-${e.stage} ${draggable ? 'grab' : ''} ${hit ? 'sv-hit' : ''} ${dim ? 'sv-dim' : ''}`}
       draggable={draggable}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       title={draggable ? `Drag #${e.team.teamNumber} ${e.team.teamName} onto a pad slot` : undefined}
     >
-      <div className="sv-card-top">
+      <div
+        className={`sv-card-top ${openPreview ? 'clickable' : ''}`}
+        role={openPreview ? 'button' : undefined}
+        tabIndex={openPreview ? 0 : undefined}
+        title={openPreview ? `${e.team.teamName} · ${e.team.universityName} — view team details` : `${e.team.teamName} · ${e.team.universityName}`}
+        onClick={openPreview ? () => openPreview(e) : undefined}
+        onKeyDown={openPreview ? (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openPreview(e); } } : undefined}
+      >
         <span className="sv-num">#{e.team.teamNumber}</span>
-        <span className="sv-name" title={`${e.team.teamName} · ${e.team.universityName}`}>
-          {e.team.teamName}
-        </span>
+        <span className="sv-name">{e.team.teamName}</span>
+        <NoteFlag team={e.team} />
       </div>
       {meta && <div className="sv-meta">{meta}</div>}
       {actions && <div className="sv-actions">{actions}</div>}
+    </div>
+  );
+}
+
+const RADIO_KIND_LABEL: Record<string, string> = {
+  cots_gps: 'COTS GPS',
+  srad_900: 'SRAD 900',
+  video: 'Video / Tele',
+  telemetry: 'Video / Tele',
+};
+
+function unitDetail(u: RadioUnit): string {
+  if (u.kind === 'cots_gps') return u.gpsType ?? 'COTS';
+  if (u.kind === 'srad_900') return `${u.bandwidthMhz ?? '?'} MHz BW`;
+  return u.bandGhz ? `${u.bandGhz} GHz` : '';
+}
+
+function unitAssigned(u: RadioUnit): string {
+  if (u.surrenderedAt) return 'surrendered';
+  if (u.assignedSlotId === SWIFT_HOP_SLOT) return 'Swift hop';
+  if (u.assignedMhz) return `${u.assignedMhz} MHz`;
+  if (u.assignedSlotId) return u.assignedSlotId.replace(/^(fw|aim|fluctus)-/, '').toUpperCase();
+  return '—';
+}
+
+const Row = ({ k, v }: { k: string; v: ReactNode }) =>
+  v == null || v === '' ? null : (
+    <div className="sv-dl-row">
+      <dt>{k}</dt>
+      <dd>{v}</dd>
+    </div>
+  );
+
+/** Click-through preview of a team: rocket, launch status, and the full TX list. */
+function TeamPreviewModal({ entry, state, onClose }: { entry: SalvoEntry; state: EventState; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const { team, rocket, assignment: a, flight: f, pad } = entry;
+  const location = [team.city, team.state, team.country].filter(Boolean).join(', ');
+  const radios = rocket?.radios ?? [];
+  const safety = INITIAL_SAFETY_LABELS[initialSafetyStatus(state, a)];
+  const recSecs = f ? recoverySections(rocket, f) : [];
+  const fmtT = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : undefined);
+
+  // Ops-note author = the signed-in operator; their role drives the RSO flag.
+  // On the salvo board the RSO hat wins over higher admin roles, so an admin who
+  // is also RSO (e.g. Jim) still posts RSO-flagged notes.
+  const { user, memberships } = useAuth();
+  const isRso = memberships.some((m) => m.role === 'rso' && (m.eventId == null || m.eventId === state.eventId));
+  const myRole = isRso ? 'rso' : primaryRole(memberships, state.eventId);
+  const authorName = user?.displayName || user?.email || 'Ops';
+  const notes = teamNotes(team.notes);
+  const [draft, setDraft] = useState('');
+  const addNote = () => {
+    if (!draft.trim()) return;
+    TeamNoteService.add(team.id, draft, { userId: user?.id, name: authorName, role: myRole ?? undefined });
+    setDraft('');
+  };
+
+  return (
+    <div className="sv-modal-overlay" onClick={onClose} role="presentation">
+      <div className="sv-modal" role="dialog" aria-modal="true" aria-label={`${team.teamName} details`} onClick={(e) => e.stopPropagation()}>
+        <header className={`sv-modal-head sv-stage-${entry.stage}`}>
+          <div className="sv-modal-title">
+            <div className="sv-modal-num">#{team.teamNumber}</div>
+            <div>
+              <h2>{team.teamName}</h2>
+              <div className="sv-modal-sub">{team.universityName}{location ? ` · ${location}` : ''}</div>
+            </div>
+          </div>
+          <div className="sv-modal-headright">
+            <span className={`sv-chip sv-modal-stage sv-stage-${entry.stage}`}>{SALVO_STAGE_LABELS[entry.stage]}</span>
+            <button className="sv-modal-close" onClick={onClose} aria-label="Close">×</button>
+          </div>
+        </header>
+
+        <div className="sv-modal-body">
+          {/* Ops notes — RSO handoffs flagged strongly, editable inline */}
+          <section className={`sv-modal-sec sv-notes ${hasRsoNote(team.notes) ? 'has-rso' : ''}`}>
+            <h3>Ops Notes <span className="sv-modal-count">{notes.length}</span></h3>
+            {notes.length === 0 ? (
+              <div className="sv-empty">no notes yet — add RSO handoffs, holds, reminders here</div>
+            ) : (
+              <ul className="sv-note-list">
+                {notes.map((n) => (
+                  <li key={n.id} className={`sv-note ${n.authorRole === 'rso' ? 'rso' : ''}`}>
+                    <div className="sv-note-meta">
+                      <span className="sv-note-author">
+                        {n.authorRole === 'rso' && <span className="sv-note-flag">⚑ RSO</span>}
+                        <span className="sv-note-name">{n.authorName}</span>
+                        {n.authorRole && n.authorRole !== 'rso' && (
+                          <span className="sv-note-role">· {roleLabel(n.authorRole)}</span>
+                        )}
+                      </span>
+                      <span className="sv-note-time">{fmtT(n.at)}{n.editedAt ? ' · edited' : ''}</span>
+                      <button className="sv-note-del" title="Delete note" aria-label="Delete note"
+                        onClick={() => TeamNoteService.remove(team.id, n.id)}>×</button>
+                    </div>
+                    <div className="sv-note-text">{n.text}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="sv-note-compose">
+              <textarea
+                className="sv-note-input"
+                value={draft}
+                placeholder={`Add a note as ${authorName}${isRso ? ' · RSO' : myRole ? ` · ${roleLabel(myRole)}` : ''}…`}
+                onChange={(ev) => setDraft(ev.target.value)}
+                onKeyDown={(ev) => { if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter') { ev.preventDefault(); addNote(); } }}
+                rows={2}
+              />
+              <button className={`sv-btn primary sv-note-add ${isRso ? 'rso' : ''}`} disabled={!draft.trim()} onClick={addNote}>
+                {isRso ? 'Add RSO note ⚑' : 'Add note'}
+              </button>
+            </div>
+          </section>
+
+          <div className="sv-modal-cols">
+            <section className="sv-modal-sec">
+              <h3>Rocket</h3>
+              <dl className="sv-dl">
+                <Row k="Name" v={rocket?.rocketName} />
+                <Row k="Class" v={groupLabel(entry.group)} />
+                <Row k="Propulsion" v={rocket?.propulsionType ?? rocket?.motorType} />
+                <Row k="Motor" v={[rocket?.motorClass, rocket?.motorDesignation].filter(Boolean).join(' · ')} />
+                <Row k="Staging" v={rocket?.staging} />
+                <Row k="Expected alt." v={rocket?.expectedAltitude || (rocket?.expectedAltitudeFt ? `${rocket.expectedAltitudeFt.toLocaleString()} ft` : undefined)} />
+                <Row k="Recovery" v={rocket?.recoverySystem} />
+                {team.pronunciation && <Row k="Say it" v={team.pronunciation} />}
+              </dl>
+            </section>
+
+            <section className="sv-modal-sec">
+              <h3>Launch status</h3>
+              <dl className="sv-dl">
+                <Row k="Stage" v={SALVO_STAGE_LABELS[entry.stage]} />
+                <Row k="Initial safety" v={<span className={`sv-safety-tag s-${initialSafetyStatus(state, a)}`}>{safety}</span>} />
+                {a?.ffsrTable && <Row k="FFSR table" v={a.ffsrTable} />}
+                {a?.prepAreaAt && <Row k="Prep area" v={`since ${fmtT(a.prepAreaAt)}`} />}
+                {a?.ffsrFailNote && <Row k="FFSR finding" v={a.ffsrFailNote} />}
+                {a?.queuePosition != null && <Row k="Queue #" v={a.queuePosition} />}
+                {pad && <Row k="Pad" v={`${pad.label}${pad.padType === 'team' ? ` ◆ team (${pad.ownerLabel ?? ''})` : ''}`} />}
+                {a?.lockConfirmedAt && <Row k="Lock" v={`confirmed ${fmtT(a.lockConfirmedAt)}`} />}
+                {entry.channel && <Row k="Recovery net" v={`CH ${entry.channel}`} />}
+                {f?.launchTime && <Row k="Launched" v={fmtT(f.launchTime)} />}
+                {a?.radioIssuedAt && <Row k="Range radio" v={a.radioReturnedAt ? `returned ${fmtT(a.radioReturnedAt)}` : `out since ${fmtT(a.radioIssuedAt)}`} />}
+                {recSecs.length > 0 && (
+                  <Row k="Recovery" v={recSecs.map((s) => `${SECTION_LABELS[s.section]}: ${s.state === 'in_hand' ? 'in hand' : s.state === 'out' ? 'out' : 'in pits'}`).join(' · ')} />
+                )}
+              </dl>
+            </section>
+          </div>
+
+          <section className="sv-modal-sec">
+            <h3>Transmitters <span className="sv-modal-count">{radios.length}</span></h3>
+            {radios.length === 0 ? (
+              <div className="sv-empty">no transmitters declared (70cm handled offline)</div>
+            ) : (
+              <div className="sv-modal-tablewrap">
+                <table className="sv-modal-table">
+                  <thead>
+                    <tr><th>TX</th><th>Section</th><th>Kind</th><th>Type</th><th>Assigned</th></tr>
+                  </thead>
+                  <tbody>
+                    {radios.map((u) => (
+                      <tr key={u.id} className={u.surrenderedAt ? 'surr' : ''}>
+                        <td className="mono">{u.txNumber ?? '—'}</td>
+                        <td>{SECTION_LABELS[u.section]}</td>
+                        <td>{RADIO_KIND_LABEL[u.kind] ?? u.kind}</td>
+                        <td>{unitDetail(u)}{u.model ? ` · ${u.model}` : ''}</td>
+                        <td className="mono">{unitAssigned(u)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {(team.funFact || team.bio) && (
+            <section className="sv-modal-sec">
+              <h3>About</h3>
+              <p className="sv-modal-about">{team.funFact || team.bio}</p>
+            </section>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -115,7 +355,7 @@ function Column({
         </div>
         <div className="sv-colhint">{hint ?? STAGE_HINTS[stage]}</div>
       </header>
-      {children}
+      <div className="sv-col-body">{children}</div>
     </section>
   );
 }
@@ -150,6 +390,38 @@ export function SalvoBoard({ state }: { state: EventState }) {
   // also drop onto an open two-stage pad (round-2 pathway). Selecting via the
   // pad's dropdown still works — drag is just a second way in.
   const [dragTeam, setDragTeam] = useState<{ id: string; group: SalvoEntry['group'] } | null>(null);
+  // Click-to-preview: store the team id so the open modal tracks live state.
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const previewEntry = previewId ? board.entries.find((e) => e.team.id === previewId) : null;
+  const openPreview = (e: SalvoEntry) => setPreviewId(e.team.id);
+
+  // Fuzzy team search — highlight matches, dim the rest, snap to the best hit.
+  const [query, setQuery] = useState('');
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const matches = useMemo(() => {
+    const q = query.trim();
+    if (!q) return [] as { entry: SalvoEntry; score: number }[];
+    return board.entries
+      .map((entry) => ({ entry, score: scoreTeam(entry.team, q) }))
+      .filter((x): x is { entry: SalvoEntry; score: number } => x.score != null)
+      .sort((a, b) => b.score - a.score);
+  }, [query, board.entries]);
+  const matchIds = query.trim() ? new Set(matches.map((m) => m.entry.team.id)) : null;
+  const topMatchId = matches[0]?.entry.team.id;
+  const scrollToTeam = (teamId: string) => {
+    const el = wrapRef.current?.querySelector(`.sv-card[data-team-id="${teamId}"]`) as HTMLElement | null;
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+    el.classList.add('sv-flash');
+    window.setTimeout(() => el.classList.remove('sv-flash'), 1600);
+  };
+  // Snap to the best match whenever it changes (typing narrows the query).
+  useEffect(() => {
+    if (!topMatchId) return;
+    const t = window.setTimeout(() => scrollToTeam(topMatchId), 40);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topMatchId]);
   const slotAccepts = (bankGroup: SalvoEntry['group']) =>
     !!dragTeam && (dragTeam.group === bankGroup || (dragTeam.group === 'solid' && bankGroup === 'multistage'));
   const dropTeam = (padId: string) => {
@@ -161,6 +433,27 @@ export function SalvoBoard({ state }: { state: EventState }) {
     onDragStart: () => setDragTeam({ id: e.team.id, group: e.group }),
     onDragEnd: () => setDragTeam(null),
   });
+
+  // While dragging a team, auto-scroll whichever column body the cursor hovers
+  // near its top/bottom edge — so a Complete → On-Deck drag can reach an
+  // off-view pad slot in one motion (no more park-then-drag-again). Columns now
+  // scroll internally, so the drag distance is short; this covers the rest.
+  useEffect(() => {
+    if (!dragTeam) return;
+    const EDGE = 64;
+    const STEP = 16;
+    const onDragOver = (ev: DragEvent) => {
+      const body = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest(
+        '.sv-col-body',
+      ) as HTMLElement | null;
+      if (!body) return;
+      const r = body.getBoundingClientRect();
+      if (ev.clientY < r.top + EDGE) body.scrollTop -= STEP;
+      else if (ev.clientY > r.bottom - EDGE) body.scrollTop += STEP;
+    };
+    document.addEventListener('dragover', onDragOver);
+    return () => document.removeEventListener('dragover', onDragOver);
+  }, [dragTeam]);
 
   const occupiedPads = board.padBanks.flatMap((b) => b.pads.filter((p) => p.entry));
   const oosCount = state.pads.filter((p) => p.outOfService).length;
@@ -221,7 +514,49 @@ export function SalvoBoard({ state }: { state: EventState }) {
   };
 
   return (
-    <div className="salvo-wrap">
+    <OpenPreviewCtx.Provider value={openPreview}>
+    <MatchCtx.Provider value={matchIds}>
+    <div className="salvo-wrap" ref={wrapRef}>
+      {/* ---- fuzzy team search — highlight + snap to any team ---- */}
+      <div className="sv-search">
+        <svg className="sv-search-icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden>
+          <path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+            d="M10.5 3a7.5 7.5 0 1 0 4.7 13.4l4.7 4.7M10.5 3a7.5 7.5 0 0 1 5.3 12.8" />
+        </svg>
+        <input
+          className="sv-search-input"
+          type="search"
+          value={query}
+          placeholder="Search teams — name, number, university…"
+          aria-label="Search teams"
+          onChange={(ev) => setQuery(ev.target.value)}
+          onKeyDown={(ev) => {
+            if (ev.key === 'Enter' && topMatchId) scrollToTeam(topMatchId);
+            if (ev.key === 'Escape') setQuery('');
+          }}
+        />
+        {query && (
+          <>
+            <span className="sv-search-count">{matches.length ? `${matches.length} match${matches.length === 1 ? '' : 'es'}` : 'no matches'}</span>
+            <button className="sv-search-clear" onClick={() => setQuery('')} aria-label="Clear search">×</button>
+          </>
+        )}
+        {query && matches.length > 0 && (
+          <ul className="sv-search-results">
+            {matches.slice(0, 10).map((m) => (
+              <li key={m.entry.team.id}>
+                <button onClick={() => scrollToTeam(m.entry.team.id)}>
+                  <span className="sv-num">#{m.entry.team.teamNumber}</span>
+                  <span className="sv-search-name" title={m.entry.team.universityName}>{m.entry.team.teamName}</span>
+                  <span className={`sv-search-stage sv-stage-${m.entry.stage}`} data-glyph={SALVO_STAGE_GLYPHS[m.entry.stage]}>{SALVO_STAGE_LABELS[m.entry.stage]}</span>
+                </button>
+              </li>
+            ))}
+            {matches.length > 10 && <li className="sv-search-more">+{matches.length - 10} more…</li>}
+          </ul>
+        )}
+      </div>
+
       {/* ---- at-a-glance counts ---- */}
       <div className="sv-summary">
         {SALVO_STAGES.map((st) => (
@@ -248,16 +583,22 @@ export function SalvoBoard({ state }: { state: EventState }) {
           ))}
         </div>
         <div className="sv-roster">
-          {board.entries.map((e) => (
-            <span
-              key={e.team.id}
-              className={`sv-dot sv-stage-${e.stage}`}
-              data-glyph={SALVO_STAGE_GLYPHS[e.stage]}
-              title={`#${e.team.teamNumber} ${e.team.teamName} — ${SALVO_STAGE_LABELS[e.stage]}${e.channel ? ` · CH ${e.channel}` : ''}`}
-            >
-              {e.team.teamNumber}
-            </span>
-          ))}
+          {board.entries.map((e) => {
+            const hit = matchIds?.has(e.team.id) ?? false;
+            const dim = !!matchIds && !hit;
+            return (
+              <span
+                key={e.team.id}
+                className={`sv-dot sv-stage-${e.stage} ${hit ? 'sv-hit' : ''} ${dim ? 'sv-dim' : ''}`}
+                data-glyph={SALVO_STAGE_GLYPHS[e.stage]}
+                title={`#${e.team.teamNumber} ${e.team.teamName} — ${SALVO_STAGE_LABELS[e.stage]}${e.channel ? ` · CH ${e.channel}` : ''}`}
+                onClick={() => scrollToTeam(e.team.id)}
+                style={{ cursor: 'pointer' }}
+              >
+                {e.team.teamNumber}
+              </span>
+            );
+          })}
         </div>
       </details>
 
@@ -269,32 +610,65 @@ export function SalvoBoard({ state }: { state: EventState }) {
           {columns.registered.length === 0 && <Empty label="everyone has reported" />}
           {columns.registered.map((e) => {
             const status = initialSafetyStatus(state, e.assignment);
+            const cat = e.team.category ?? guessCategory(e.rocket) ?? '';
+            const canReport = status === 'nominal';
+            const hit = matchIds?.has(e.team.id) ?? false;
+            const dim = !!matchIds && !hit;
             return (
-              <TeamCard
-                key={e.team.id}
-                e={e}
-                row
-                meta={
+              <div key={e.team.id} data-team-id={e.team.id} className={`sv-card sv-hunt sv-stage-registered ${hit ? 'sv-hit' : ''} ${dim ? 'sv-dim' : ''}`}>
+                {/* line 1 — team # + name (click for detail) */}
+                <div
+                  className="sv-hunt-name clickable"
+                  role="button"
+                  tabIndex={0}
+                  title={`${e.team.teamName} · ${e.team.universityName} — view team details`}
+                  onClick={() => openPreview(e)}
+                  onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openPreview(e); } }}
+                >
+                  <span className="sv-num">#{e.team.teamNumber}</span>
+                  <span className="sv-name">{e.team.teamName}</span>
+                  <NoteFlag team={e.team} />
+                </div>
+                {/* line 2 — full school name (Jim manages teams by school, not team name) */}
+                <div className="sv-hunt-uni" title={e.team.universityName}>{e.team.universityName}</div>
+                {/* line 3 — competition category + initial-safety, both editable */}
+                <div className="sv-hunt-controls">
+                  <select
+                    className="sv-cat"
+                    aria-label={`Competition category — ${e.team.teamName}`}
+                    title={`Competition category: ${categoryLabel(cat)}${e.team.categoryLocked ? ' · locked (RSO override)' : ''}`}
+                    value={cat}
+                    onChange={(ev) => CategoryService.set(e.team.id, ev.target.value, { force: true })}
+                  >
+                    {!cat && <option value="">— category —</option>}
+                    {CATEGORIES.map((c) => (
+                      <option key={c.id} value={c.id}>{categoryShort(c.id)}</option>
+                    ))}
+                  </select>
                   <select
                     className={`sv-safety s-${status}`}
                     aria-label={`Initial flight safety check — ${e.team.teamName}`}
-                    title="IREC initial flight safety check outcome"
+                    title={`IREC initial flight safety: ${INITIAL_SAFETY_LABELS[status]}`}
                     value={status}
                     onChange={(ev) => SalvoService.setInitialSafety(e.team.id, ev.target.value as InitialSafetyStatus)}
                   >
                     {INITIAL_SAFETY_ORDER.map((o) => (
-                      <option key={o} value={o}>
-                        {INITIAL_SAFETY_LABELS[o]}
-                      </option>
+                      <option key={o} value={o}>{INITIAL_SAFETY_SHORT[o]}</option>
                     ))}
                   </select>
-                }
-                actions={
-                  <button className="sv-btn primary" onClick={() => SalvoService.reportForFfsr(e.team.id)}>
-                    REPORT
-                  </button>
-                }
-              />
+                </div>
+                {/* report — gated on a Nominal initial-safety review (Jim, round 3) */}
+                <button
+                  className="sv-btn primary sv-hunt-report"
+                  disabled={!canReport}
+                  title={canReport
+                    ? `Report ${e.team.teamName} in for FFSR`
+                    : 'Initial flight-safety review must be Nominal before this team can enter the FFSR line'}
+                  onClick={() => SalvoService.reportForFfsr(e.team.id)}
+                >
+                  REPORT{canReport ? '' : ' · needs nominal'}
+                </button>
+              </div>
             );
           })}
         </Column>
@@ -947,6 +1321,9 @@ export function SalvoBoard({ state }: { state: EventState }) {
         </Column>
       </div>
     </div>
+    {previewEntry && <TeamPreviewModal entry={previewEntry} state={state} onClose={() => setPreviewId(null)} />}
+    </MatchCtx.Provider>
+    </OpenPreviewCtx.Provider>
   );
 }
 

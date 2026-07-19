@@ -1142,6 +1142,9 @@ export const PaymentService = {
 // ---------------------------------------------------------------------------
 
 export const UserService = {
+  async list(): Promise<User[]> {
+    return listEntity<User>('users');
+  },
   async upsert(partial: Partial<User> & { email: string }): Promise<User> {
     const user: User = {
       id: partial.id ?? `usr-${newId()}`,
@@ -1184,6 +1187,14 @@ export const MembershipService = {
   async listForTeam(teamId: string): Promise<Membership[]> {
     const all = await listEntity<Membership>('memberships');
     return all.filter((m) => m.teamId === teamId);
+  },
+  async listAll(): Promise<Membership[]> {
+    return listEntity<Membership>('memberships');
+  },
+  /** Memberships that apply to an event: an exact match or a platform-global one. */
+  async listForEvent(eventId: string): Promise<Membership[]> {
+    const all = await this.listAll();
+    return all.filter((m) => m.eventId == null || m.eventId === eventId);
   },
 };
 

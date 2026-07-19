@@ -18,7 +18,10 @@ import { SignupPage } from './routes/SignupPage';
 import { ViewAsBar } from './components/ViewAsBar';
 import { JudgePage } from './routes/JudgePage';
 import { ManageConsole } from './routes/manage/ManageConsole';
+import { CertificatePage } from './routes/CertificatePage';
+import { CertificateVerifyPage } from './routes/CertificateVerifyPage';
 import { PageGate } from './routes/PageGate';
+import { AuthGate } from './routes/AuthGate';
 import { ActiveEventProvider } from './eventData/ActiveEventProvider';
 import { AuthProvider } from './lib/auth';
 import { ThemeController } from './lib/theme';
@@ -253,19 +256,25 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/team-portal" element={<TeamPortalPage />} />
         <Route path="/spectator" element={<SpectatorPage />} />
+        {/* Public certificate verification — anyone scanning a certificate QR can reach it. */}
+        <Route path="/certificate/verify" element={<CertificateVerifyPage />} />
         {/* Everything else is behind the access code.
             /overlay is gated too — the OBS source unlocks via ?gate=<hash>. */}
         <Route path="/overlay" element={<PageGate><OverlayPage /></PageGate>} />
         <Route path="/field-voice" element={<PageGate><FieldVoicePage /></PageGate>} />
         <Route path="/controller" element={<PageGate><ControllerPage /></PageGate>} />
         <Route path="/control" element={<PageGate><ControlPage /></PageGate>} />
-        <Route path="/input" element={<PageGate><InputPage /></PageGate>} />
-        <Route path="/salvo" element={<PageGate><SalvoBoardPage /></PageGate>} />
-        <Route path="/freq" element={<PageGate><FreqDeskPage /></PageGate>} />
-        <Route path="/judge" element={<PageGate><JudgePage /></PageGate>} />
-        <Route path="/manage" element={<PageGate><ManageConsole /></PageGate>} />
+        {/* Ops & management surfaces — real per-user login + role check
+            (replaces the shared gate). Machine surfaces above keep PageGate. */}
+        <Route path="/input" element={<AuthGate perm="read"><InputPage /></AuthGate>} />
+        <Route path="/salvo" element={<AuthGate perm="read"><SalvoBoardPage /></AuthGate>} />
+        <Route path="/freq" element={<AuthGate perm="read"><FreqDeskPage /></AuthGate>} />
+        <Route path="/judge" element={<AuthGate perm="scoresheet.write"><JudgePage /></AuthGate>} />
+        <Route path="/manage" element={<AuthGate perm="event.manage"><ManageConsole /></AuthGate>} />
+        {/* Certificate Studio — gated, and deliberately NOT in the landing ROUTES list. */}
+        <Route path="/certificate" element={<PageGate><CertificatePage /></PageGate>} />
         <Route path="/competition-manager" element={<Navigate to="/manage" replace />} />
-        <Route path="/admin/events" element={<PageGate><EventsAdminPage /></PageGate>} />
+        <Route path="/admin/events" element={<AuthGate perm="event.create"><EventsAdminPage /></AuthGate>} />
         <Route path="/dev-preview" element={<PageGate><DevPreviewPage /></PageGate>} />
         <Route path="/companion" element={<PageGate><CompanionPage /></PageGate>} />
       </Routes>

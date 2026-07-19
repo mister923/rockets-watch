@@ -20,7 +20,10 @@ export interface Env {
   CLERK_JWKS_URL?: string;
   /** Flip /api/* authz from log-only to enforced once clients attach tokens. */
   AUTHZ_ENFORCE?: string;
-  /** From address for outbound email (defaults to Resend's shared sender). */
+  /** From address for outbound email — team-code, auth codes, AND certificates
+   *  (`/api/certificates/*`). Set to a verified Resend domain sender in prod
+   *  (e.g. `IREC 2026 <certificates@rockets.watch>`); defaults to Resend's shared
+   *  sender, which only delivers to the account owner's own address. */
   EMAIL_FROM?: string;
   /** OpenAI key for the voice pipeline — `wrangler secret put OPENAI_KEY`. */
   OPENAI_KEY?: string;

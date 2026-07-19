@@ -1,11 +1,14 @@
 /// <reference types="@cloudflare/workers-types" />
 import type { Env } from './types';
-import { handleDbHttp, loadState } from './db';
+import { handleDbHttp, loadState, getUserByEmail, listMembershipsForUser, DEFAULT_EVENT_ID } from './db';
 import { handleAuth, authenticate } from './auth';
+import { authorizeDbWrite } from '../src/eventData/roles';
+import type { Membership } from '../src/eventData/types';
 import { handlePayments } from './payments';
 import { handleWeather } from './weather';
 import { handleFiles } from './files';
 import { handleEmail } from './email';
+import { handleCertificates } from './certificates';
 import { handleVoice } from './voice';
 
 export { CueRelay } from './CueRelay';
@@ -14,6 +17,25 @@ type Json = Record<string, unknown>;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
+}
+
+/** RBAC decision for a /api/db write: authenticate → load memberships → check
+ *  the entity's required permission for the target event. */
+async function authorizeDbWriteRequest(
+  env: Env,
+  principal: { email: string } | null,
+  url: URL,
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  if (!principal) return { ok: false, status: 401, error: 'authentication required' };
+  const user = await getUserByEmail(env, principal.email);
+  if (!user) return { ok: false, status: 401, error: 'unknown user' };
+  const memberships = (await listMembershipsForUser(env, user.id as string)) as unknown as Membership[];
+  const entity = url.pathname.slice('/api/db/'.length).split('/')[0];
+  const eventId = url.searchParams.get('event') ?? DEFAULT_EVENT_ID;
+  if (!authorizeDbWrite(memberships, eventId, entity)) {
+    return { ok: false, status: 403, error: `insufficient role to write ${entity}` };
+  }
+  return { ok: true };
 }
 
 /** Build a cue envelope from an /api/cue request (?cue=JSON, POST body, or params). */
@@ -111,19 +133,24 @@ export default {
     if (path.startsWith('/api/auth/')) return handleAuth(req, env, url);
     if (path.startsWith('/api/payments/')) return handlePayments(req, env, url);
     if (path.startsWith('/api/db/')) {
-      // Authz on writes. Log-only by default; set AUTHZ_ENFORCE=1 (once clients
-      // attach tokens) to require authentication. Full per-permission RBAC via
-      // roles.can() is the remaining hardening step (needs the shared role map).
+      // Per-permission RBAC on writes via the shared roles.authorizeDbWrite.
+      // Enforced when AUTHZ_ENFORCE is set; otherwise log-only. Seed a
+      // superAdmin (scripts/seed-staff.mjs) BEFORE enabling, or nobody can write.
       if (req.method !== 'GET' && req.method !== 'OPTIONS') {
         const principal = await authenticate(env, req);
-        if (env.AUTHZ_ENFORCE && !principal) return json({ ok: false, error: 'authentication required' }, 401);
-        console.log(`[authz:${env.AUTHZ_ENFORCE ? 'enforce' : 'log-only'}] ${req.method} ${path} — ${principal ? principal.email : 'ANONYMOUS'}`);
+        if (env.AUTHZ_ENFORCE) {
+          const decision = await authorizeDbWriteRequest(env, principal, url);
+          if (!decision.ok) return json({ ok: false, error: decision.error }, decision.status);
+        } else {
+          console.log(`[authz:log-only] ${req.method} ${path} — ${principal ? principal.email : 'ANONYMOUS'}`);
+        }
       }
       return handleDbHttp(req, env, url);
     }
     if (path.startsWith('/api/weather/')) return handleWeather(req, url, ctx);
     if (path === '/api/files' || path.startsWith('/api/files/')) return handleFiles(req, env, url);
     if (path === '/api/email' || path.startsWith('/api/email/')) return handleEmail(req, env, url);
+    if (path === '/api/certificates' || path.startsWith('/api/certificates/')) return handleCertificates(req, env, url);
     if (path === '/api/voice-commands' || path.startsWith('/api/voice-commands/')) return handleVoice(req, env, url);
 
     // everything else → the built SPA (static assets)
