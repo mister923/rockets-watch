@@ -120,8 +120,20 @@ export async function loadState(env: Env, eventId?: string): Promise<Record<stri
   return state;
 }
 
-export async function persistState(env: Env, eventId: string | undefined, state: Record<string, unknown>): Promise<void> {
+export async function persistState(env: Env, eventId: string | undefined, state: Record<string, unknown>, allowWipe = false): Promise<void> {
   const id = await resolveEventId(env, eventId ?? (state.eventId as string | undefined));
+
+  // Guard: refuse to replace a POPULATED event's scoped data with an empty
+  // snapshot (an empty/garbage PUT would otherwise DELETE every team/pad/flight).
+  // Legitimate clears pass ?wipe=1. This is the safety net for the class of
+  // accident that once wiped irec-2026.
+  const incomingTeams = Array.isArray(state.teams) ? (state.teams as unknown[]).length : 0;
+  if (incomingTeams === 0 && !allowWipe) {
+    const existing = await docs(env, 'teams', id);
+    if (existing.length > 0) {
+      throw new Error(`refusing to overwrite populated event "${id}" (${existing.length} teams) with an empty state — pass ?wipe=1 to force`);
+    }
+  }
   const cur = (await eventRow(env, id)) ?? { id, slug: id, status: 'live', createdAt: new Date().toISOString() };
   const m = (state.meta ?? {}) as Row;
   const nextEvent: Row = {
@@ -238,7 +250,11 @@ export async function handleDbHttp(req: Request, env: Env, url: URL): Promise<Re
   if (entity === 'state') {
     if (req.method === 'GET') return json((await loadState(env, eventId)) ?? { empty: true });
     if (req.method === 'PUT') {
-      await persistState(env, eventId, (await req.json()) as Record<string, unknown>);
+      try {
+        await persistState(env, eventId, (await req.json()) as Record<string, unknown>, url.searchParams.get('wipe') === '1');
+      } catch (e) {
+        return json({ ok: false, error: String((e as Error)?.message ?? e) }, 409);
+      }
       return json({ ok: true });
     }
     return json({ ok: false, error: 'method' }, 405);

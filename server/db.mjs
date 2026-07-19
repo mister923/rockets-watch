@@ -211,9 +211,15 @@ export function loadState(eventId) {
 }
 
 /** Persist a full snapshot for one event atomically (replace-all per entity table, event-scoped). */
-export function persistState(eventId, state) {
+export function persistState(eventId, state, allowWipe = false) {
   open()
   const id = resolveEventId(eventId ?? state?.eventId)
+  // Guard: refuse to replace a populated event's scoped data with an empty
+  // snapshot (mirror of worker/db.ts). Legitimate clears pass ?wipe=1.
+  const incomingTeams = Array.isArray(state?.teams) ? state.teams.length : 0
+  if (incomingTeams === 0 && !allowWipe && docs('teams', id).length > 0) {
+    throw new Error(`refusing to overwrite populated event "${id}" with an empty state — pass ?wipe=1 to force`)
+  }
   const txn = db.transaction((s) => {
     // Upsert the event registry row, merging state-owned singletons without
     // clobbering registry-owned fields (slug/status/config) it may already hold.
@@ -358,7 +364,11 @@ export async function handleDbHttp(req, res, url) {
       if (req.method === 'GET') return send(res, 200, loadState(eventId) ?? { empty: true }), true
       if (req.method === 'PUT') {
         const body = JSON.parse((await readBody(req)) || '{}')
-        persistState(eventId, body)
+        try {
+          persistState(eventId, body, url.searchParams.get('wipe') === '1')
+        } catch (e) {
+          return send(res, 409, { ok: false, error: String(e?.message ?? e) }), true
+        }
         return send(res, 200, { ok: true, version: body.version ?? 1 }), true
       }
       return send(res, 405, { ok: false, error: 'method' }), true
