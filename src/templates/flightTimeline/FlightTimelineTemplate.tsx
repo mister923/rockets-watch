@@ -75,7 +75,8 @@ function FlightTimelineRender({ data, variant, phase, onPhaseDone }: TemplateRen
           // draw the trajectory path
           const pathEl = q('.ftl__path')[0] as SVGPathElement | undefined;
           if (pathEl) {
-            const len = pathEl.getTotalLength();
+            // the stroke does not scale with the drawing, so its dash has to cover the stretched length
+            const len = pathEl.getTotalLength() * 1.5;
             tl.fromTo(pathEl, { strokeDasharray: len, strokeDashoffset: len }, { strokeDashoffset: 0, duration: 1.5, ease: 'power2.inOut' }, 0.35);
           }
           // a rocket marker rides the path as it draws
@@ -128,7 +129,7 @@ function FlightTimelineRender({ data, variant, phase, onPhaseDone }: TemplateRen
       hold: ({ tl, q }) => {
         // apogee node breathes; emphasises the peak
         tl.repeat(-1).yoyo(true);
-        tl.to(q('.ftl__node--apogee .ftl__node-dot'), { scale: 1.1, filter: 'brightness(1.3)', duration: 0.9, ease: 'sine.inOut' }, 0);
+        tl.fromTo(q('.ftl__node--apogee .ftl__node-dot'), { filter: 'brightness(1)' }, { scale: 1.1, filter: 'brightness(1.3)', duration: 0.9, ease: 'sine.inOut' }, 0);
         tl.to(q('.ftl__glow'), { opacity: 0.85, duration: 1.1, ease: 'sine.inOut' }, 0);
       },
       outro: ({ tl, q }) => {

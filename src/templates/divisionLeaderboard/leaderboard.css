@@ -169,6 +169,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  padding-right: 0.14em;
 }
 .lb__team-num { font-family: var(--font-mono); font-size: 17px; color: var(--team-accent); letter-spacing: 1px; }
 

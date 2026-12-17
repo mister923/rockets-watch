@@ -25,6 +25,7 @@
   letter-spacing: 2px;
   text-transform: uppercase;
   overflow: hidden;
+  flex: 0 0 auto;
   padding-bottom: 6px;
 }
 .lineup__title > span:nth-child(1) {
@@ -32,6 +33,7 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  padding-right: 0.14em;
 }
 .lineup__title > span:nth-child(2) { color: var(--team-accent); text-shadow: 0 0 36px color-mix(in srgb, var(--team-accent) 55%, transparent); }
 .lineup__title-edge {
@@ -56,7 +58,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-height: 280px;
+  min-height: 240px;
   padding: 22px 24px 26px;
   background: linear-gradient(160deg, var(--panel-mid) 0%, var(--panel-dark) 100%);
   border: 1px solid var(--panel-stroke);
@@ -96,6 +98,7 @@
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 0 24px color-mix(in srgb, var(--team-accent) 40%, transparent));
+  padding-right: 0.14em;
 }
 .lineup__pad-team { display: flex; flex-direction: column; gap: 2px; }
 .lineup__pad-num { font-family: var(--font-mono); font-size: 18px; color: var(--team-accent); letter-spacing: 1px; }
@@ -108,6 +111,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  padding-right: 0.14em;
 }
 .lineup__pad-uni { font-family: var(--font-tech); font-size: 16px; letter-spacing: 2px; color: var(--ink-dim); text-transform: uppercase; }
 .lineup__pad-foot { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
@@ -142,7 +146,7 @@
 }
 .lineup__row-pos { font-family: var(--font-display); font-style: italic; font-size: 28px; color: var(--team-accent); width: 36px; }
 .lineup__row-num { font-family: var(--font-mono); font-size: 16px; color: var(--ink-dim); width: 48px; }
-.lineup__row-name { font-family: var(--font-display); font-style: italic; font-size: 24px; text-transform: uppercase; color: #fff; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lineup__row-name { font-family: var(--font-display); font-style: italic; font-size: 24px; text-transform: uppercase; color: #fff; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 0.14em; }
 .lineup__row-uni { font-family: var(--font-tech); font-size: 15px; letter-spacing: 1px; color: var(--ink-faint); text-transform: uppercase; }
 .lineup__row-alt { font-family: var(--font-display); font-style: italic; font-size: 22px; color: var(--team-secondary); }
 

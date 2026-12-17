@@ -67,6 +67,7 @@
 .ctl__field select:focus { outline: none; border-color: var(--gold); }
 .ctl__bind, .ctl__spatial { margin-top: 8px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-raised); }
 .ctl__bind-h { font-size: 12px; letter-spacing: 3px; color: var(--upper); text-transform: uppercase; margin-bottom: 12px; }
+.ctl__sample { margin: 0; padding: 8px 12px; border: 1px solid var(--mid); border-radius: var(--radius); color: var(--text); background: var(--bg-raised); font-size: 13px; }
 .ctl__hint { color: var(--text-muted); font-size: 13px; font-style: italic; margin: 4px 0 0; }
 .ctl__field-note { display: block; font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text-muted); margin-top: 2px; }
 
@@ -117,7 +118,7 @@
   padding: 8px 12px; border-radius: var(--radius); border: 1px solid var(--border-strong); background: var(--bg-raised); color: var(--text-secondary); font-family: inherit; cursor: pointer;
 }
 .ctl__cues { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.cue { padding: 16px 10px; border: none; border-radius: var(--radius); font-family: var(--ui-sans); font-weight: 700; font-size: 18px; letter-spacing: 1px; color: #15130c; cursor: pointer; transition: filter .1s, transform .06s; }
+.cue { padding: 16px 10px; border: none; border-radius: var(--radius); font-family: var(--ui-sans); font-weight: 700; font-size: 18px; letter-spacing: 1px; color: var(--cue-ink); cursor: pointer; transition: filter .1s, transform .06s; }
 .cue:hover { filter: brightness(1.15); }
 .cue:active { transform: scale(0.97); }
 .cue:disabled { opacity: 0.4; cursor: not-allowed; filter: grayscale(0.4); }

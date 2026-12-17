@@ -75,6 +75,7 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  padding-right: 0.14em;
 }
 .rwatch__sweep { -webkit-background-clip: border-box; }
 .rwatch__rocket {

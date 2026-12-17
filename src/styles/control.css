@@ -78,7 +78,7 @@
   font-weight: 700;
   font-size: 24px;
   letter-spacing: 2px;
-  color: #15130c;
+  color: var(--cue-ink);
   cursor: pointer;
   transition: transform 0.06s ease, filter 0.12s ease;
 }

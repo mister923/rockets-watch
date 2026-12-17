@@ -489,3 +489,6 @@ th.cx-num { text-align: right; }
 .cx-chip-x:hover { opacity: 1; color: var(--lower, #d64545); }
 .cx-card.cx-warn { border-color: var(--lower, #d64545); }
 .cx-card.cx-warn h2 { color: var(--lower, #d64545); }
+
+.cx-side-user { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; }
+.cx-side-user > span { overflow-wrap: anywhere; }

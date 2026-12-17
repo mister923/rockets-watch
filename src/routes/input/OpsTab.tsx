@@ -4,6 +4,7 @@ import { searchTeams } from '../../lib/fuzzy';
 import { OpsService } from '../../eventData/opsService';
 import { eligiblePads, padGroupForRocket, recoveryClock } from '../../eventData/padAllocation';
 import { PadService } from '../../eventData/services';
+import { EditGate } from './EditGate';
 
 const GROUP_LABEL = { solid: 'Solid', hybrid: 'Hybrid', multistage: 'Two-stage' };
 
@@ -31,6 +32,7 @@ export function OpsTab({ state }: { state: EventState }) {
           <input className="in-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a team by number, name or university" aria-label="Find a team" />
           <span className="in-muted">{state.assignments.filter((a) => a.opsStepKey).length} of {state.teams.length} teams checked in</span>
         </div>
+        <EditGate perm="flight.write" what="launch operations">
         <div style={{ overflowX: 'auto' }}>
           <table className="in-table">
             <thead>
@@ -132,6 +134,7 @@ export function OpsTab({ state }: { state: EventState }) {
             </tbody>
           </table>
         </div>
+        </EditGate>
       </div>
     </div>
   );

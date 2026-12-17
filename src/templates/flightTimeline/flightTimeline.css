@@ -38,8 +38,10 @@
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.45));
+  padding-right: 0.14em;
 }
 .ftl__title > span:nth-child(2) {
+  padding-right: 0.14em;
   color: var(--team-accent);
   text-shadow: 0 0 32px color-mix(in srgb, var(--team-accent) 50%, transparent);
 }

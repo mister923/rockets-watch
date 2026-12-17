@@ -619,6 +619,11 @@
   animation: sp-rise 0.4s ease both;
 }
 
+.sp-upnext-card .sp-chip {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
 @keyframes sp-rise {
   from {
     opacity: 0;
@@ -870,9 +875,7 @@
 }
 
 .sp-team-row-line .sp-team-name-sm {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .sp-division-tag {
@@ -1061,9 +1064,6 @@
   margin-top: 8px;
 }
 
-.sp-cat-tag {
-  opacity: 0.85;
-}
 
 .sp-brand-strip {
   display: flex;

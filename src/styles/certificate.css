@@ -138,7 +138,6 @@
 .cert-field > span em {
   font-style: normal;
   color: var(--text-muted);
-  opacity: 0.7;
   font-weight: 500;
 }
 .cert-field input,
@@ -199,7 +198,7 @@
 }
 .cert-seg button.active {
   background: var(--gold);
-  color: #fff;
+  color: var(--cue-ink);
 }
 
 /* ---- buttons ---- */
@@ -224,7 +223,7 @@
 .cert-btn.primary {
   background: var(--gold);
   border-color: var(--gold);
-  color: #fff;
+  color: var(--cue-ink);
 }
 .cert-btn-ghost {
   padding: 7px 12px;
@@ -478,7 +477,7 @@
   color: var(--text-muted);
 }
 .cert-btn-ghost.active {
-  color: #fff;
+  color: var(--cue-ink);
   background: var(--gold);
   border-color: var(--gold);
 }

@@ -41,15 +41,15 @@ export function defaultTemplate(): CertificateTemplate {
   return {
     kind: 'participation',
     org: 'Experimental Sounding Rocket Association',
-    eventName: 'Spaceport America Cup — IREC 2026',
+    eventName: 'IREC 2026',
     eventId: 'irec-2026',
     serialPrefix: 'IREC26',
-    location: 'Spaceport America, New Mexico',
+    location: 'Midland, Texas',
     dateText: 'June 20, 2026',
     heading: 'Certificate of Participation',
     presentedTo: 'This certificate is proudly presented to',
     bodyText: PARTICIPATION_BODY,
-    footerText: 'Intercollegiate Rocket Engineering Competition',
+    footerText: 'International Rocket Engineering Competition',
     accentColor: '#b8862f',
     logos: [],
     signatures: [

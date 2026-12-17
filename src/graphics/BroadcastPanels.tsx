@@ -66,12 +66,12 @@ export function BroadcastPanels({ team }: { team: TeamData }) {
   );
 }
 
-/** Long team names shrink to stay inside the safe area. */
+/** Long team names shrink, and past the smallest readable size they wrap, to stay clear of the rocket. */
 function fitTeamName(name: string): CSSProperties {
   const base = 112;
-  const safeChars = 13;
+  const safeChars = 11;
   const size = name.length > safeChars ? Math.max(56, (base * safeChars) / name.length) : base;
-  return { fontSize: `${size}px` };
+  return { fontSize: `${size}px`, whiteSpace: size === 56 ? 'normal' : 'nowrap' };
 }
 
 function fitAltValue(value: string): CSSProperties {

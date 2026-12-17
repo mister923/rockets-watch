@@ -109,7 +109,7 @@ export function CertificatePage() {
   const [historyBusy, setHistoryBusy] = useState(false);
   const [emailSubject, setEmailSubject] = useState('Your IREC 2026 Certificate of Participation');
   const [emailIntro, setEmailIntro] = useState(
-    'Thank you for being part of the Spaceport America Cup — IREC 2026. It was a pleasure to have you with us.',
+    'Thank you for being part of IREC 2026. It was a pleasure to have you with us.',
   );
 
   const batchId = useRef(`batch-${Date.now().toString(36)}`).current;
@@ -450,21 +450,19 @@ export function CertificatePage() {
                 </span>
                 <textarea rows={3} value={template.bodyText} onChange={(e) => set('bodyText', e.target.value)} />
               </label>
+              <label className="cert-field">
+                <span>Footer</span>
+                <input value={template.footerText} onChange={(e) => set('footerText', e.target.value)} />
+              </label>
               <div className="cert-row2">
                 <label className="cert-field">
-                  <span>Footer</span>
-                  <input value={template.footerText} onChange={(e) => set('footerText', e.target.value)} />
+                  <span>Accent</span>
+                  <input type="color" value={template.accentColor} onChange={(e) => set('accentColor', e.target.value)} />
                 </label>
-                <div className="cert-row2">
-                  <label className="cert-field">
-                    <span>Accent</span>
-                    <input type="color" value={template.accentColor} onChange={(e) => set('accentColor', e.target.value)} />
-                  </label>
-                  <label className="cert-field">
-                    <span>Serial prefix</span>
-                    <input value={template.serialPrefix} onChange={(e) => set('serialPrefix', e.target.value)} />
-                  </label>
-                </div>
+                <label className="cert-field">
+                  <span>Serial prefix</span>
+                  <input value={template.serialPrefix} onChange={(e) => set('serialPrefix', e.target.value)} />
+                </label>
               </div>
               <div className="cert-field">
                 <span>Logos &amp; images</span>

@@ -365,6 +365,19 @@ export const QueueService = {
 // Launches / flights / results
 // ---------------------------------------------------------------------------
 
+/**
+ * Altitudes are stored as a number (ranking, scoring) and as text (boards,
+ * graphics). Screens enter one or the other, so whichever is given sets both.
+ */
+function withBothAltitudes(patch: Partial<Flight>): Partial<Flight> {
+  const out = { ...patch };
+  for (const [ft, text] of [['actualAltitudeFt', 'actualAltitude'], ['officialAltitudeFt', 'officialAltitude']] as const) {
+    if (ft in patch && !(text in patch)) out[text] = patch[ft] == null ? undefined : `${Math.round(patch[ft]).toLocaleString('en-US')} FT`;
+    else if (text in patch && !(ft in patch)) out[ft] = Number(patch[text]?.replace(/[^\d.]/g, '')) || undefined;
+  }
+  return out;
+}
+
 export const LaunchService = {
   /** Record a launch from a pad — creates a flight and frees the pad. */
   launchFromPad(padId: string): Flight | null {
@@ -433,7 +446,7 @@ export const LaunchService = {
   update(id: string, patch: Partial<Flight>): void {
     store().update((s) => {
       const f = s.flights.find((x) => x.id === id);
-      if (f) Object.assign(f, patch, { updatedAt: nowISO() });
+      if (f) Object.assign(f, withBothAltitudes(patch), { updatedAt: nowISO() });
     });
   },
 

@@ -389,7 +389,7 @@
 .identity-block--lg .identity-block__name { font-size: 64px; }
 .identity-block--md .identity-block__name { font-size: 44px; }
 .identity-block--sm .identity-block__name { font-size: 30px; }
-.identity-block__name { background: linear-gradient(180deg, #fff 30%, #c7d3e6 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 0 rgba(0,0,0,0.4)); }
+.identity-block__name { background: linear-gradient(180deg, #fff 30%, #c7d3e6 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 0 rgba(0,0,0,0.4)); padding-right: 0.14em; }
 .identity-block__school {
   margin: 4px 0 0;
   font-family: var(--font-tech);

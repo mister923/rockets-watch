@@ -7,6 +7,7 @@ import { useStage } from '../../graphics/StageContext';
 import { applyTeamVars } from '../../graphics/format';
 import { RocketStage3D } from '../../graphics3d/RocketStage3D';
 import { buildRocketModel } from '../../graphics3d/RocketModel';
+import { spreadLabels } from '../../graphics3d/labels';
 import { resolveRocketGfx, sampleRocketGfx, type RocketGfxData } from '../_rocketGfx';
 import './exploded.css';
 
@@ -59,15 +60,17 @@ function ExplodedRender({ data, phase, onPhaseDone }: TemplateRenderProps<Rocket
         p.object.position.y = b * (1 + (SPREAD - 1) * prog.t);
       }
       built.group.rotation.y = prog.spin;
-      for (let i = 0; i < annoList.length; i++) {
+      const at = annoList.map((a) => {
+        const obj = idToObj.get(a.id);
+        return obj ? stage.project(obj.getWorldPosition(tmp)) : null;
+      });
+      const tops = spreadLabels(at.map((p) => p?.y ?? -1000), 40);
+      at.forEach((p, i) => {
         const el = annoRefs.current[i];
-        const obj = idToObj.get(annoList[i].id);
-        if (!el || !obj) continue;
-        obj.getWorldPosition(tmp);
-        const pr = stage.project(tmp);
-        el.style.left = `${pr.x + 60}px`;
-        el.style.top = `${pr.y}px`;
-      }
+        if (!el || !p) return;
+        el.style.left = `${p.x + 60}px`;
+        el.style.top = `${tops[i]}px`;
+      });
     };
 
     const tl = gsap.timeline();
@@ -102,7 +105,7 @@ function ExplodedRender({ data, phase, onPhaseDone }: TemplateRenderProps<Rocket
       <canvas ref={canvasRef} className="exp__canvas" width={1920} height={1080} />
       <div className="exp__title">
         <span className="exp__sub">{data.teamName} · ANATOMY</span>
-        <h1>{data.extract.rocket.name}</h1>
+        <h1>{data.rocketName ?? data.extract.rocket.name}</h1>
       </div>
       <div className="exp__annos">
         {annoList.map((a, i) => (

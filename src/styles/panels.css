@@ -62,8 +62,8 @@
   position: absolute;
   left: 96px;
   bottom: 252px;
-  max-width: 940px;
-  padding: 30px 110px 30px 40px;
+  max-width: 800px; /* clear of the rocket in the middle of the frame */
+  padding: 30px 84px 30px 40px;
   opacity: 0;
   background: linear-gradient(
     100deg,
@@ -145,6 +145,7 @@
   color: transparent;
   filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.45))
     drop-shadow(0 0 26px color-mix(in srgb, var(--glow-color) 38%, transparent));
+  padding-right: 0.14em;
 }
 
 .team-underline {
@@ -170,7 +171,6 @@
   text-transform: uppercase;
   color: var(--team-secondary);
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
-  white-space: nowrap;
 }
 
 /* ---------- altitude stat block (right side) ---------- */
@@ -276,6 +276,7 @@
   color: transparent;
   filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.5))
     drop-shadow(0 0 30px color-mix(in srgb, var(--glow-color) 45%, transparent));
+  padding-right: 0.14em;
 }
 
 .alt-label {

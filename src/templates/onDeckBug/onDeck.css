@@ -26,7 +26,7 @@
 .odk__body {
   position: relative;
   min-width: 360px;
-  max-width: 460px;
+  max-width: 680px;
   padding: 16px 24px 18px;
   overflow: hidden;
   background: linear-gradient(105deg, var(--panel-dark) 0%, var(--panel-mid) 78%, color-mix(in srgb, var(--panel-mid) 55%, transparent) 100%);
@@ -84,6 +84,7 @@
   z-index: 2;
 }
 .odk__num {
+  padding-right: 0.14em;
   font-family: var(--font-display);
   font-style: italic;
   font-size: 54px;
@@ -100,11 +101,11 @@
   line-height: 0.9;
   letter-spacing: 0.5px;
   text-transform: uppercase;
-  white-space: nowrap;
   background: linear-gradient(180deg, #fff 30%, #c7d3e6 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  padding-right: 0.14em;
 }
 .odk__uni {
   font-family: var(--font-tech);

@@ -29,6 +29,7 @@
   background-clip: text;
   color: transparent;
   white-space: nowrap;
+  padding-right: 0.14em;
 }
 .cut__title .cut__sub {
   font-family: var(--font-tech);

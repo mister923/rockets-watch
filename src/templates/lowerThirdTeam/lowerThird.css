@@ -61,6 +61,7 @@
 }
 
 .lt__main {
+  max-width: 1120px; /* long team names take a second line instead of running off screen */
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -85,13 +86,14 @@
   line-height: 0.96;
   letter-spacing: 1px;
   text-transform: uppercase;
-  white-space: nowrap;
+  text-wrap: balance;
 }
 .lt__team > span:first-child {
   background: linear-gradient(180deg, #fff 28%, #c7d3e6 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  padding-right: 0.14em;
 }
 .lt__rocket {
   font-family: var(--font-tech);

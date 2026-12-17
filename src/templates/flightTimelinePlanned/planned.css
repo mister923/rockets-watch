@@ -69,6 +69,7 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  padding-right: 0.14em;
 }
 .ftp__title span {
   -webkit-text-fill-color: var(--team-accent);
@@ -156,7 +157,7 @@
 .ftp__node-label b {
   font-family: var(--font-display);
   font-style: italic;
-  font-size: 14px;
+  font-size: 18px;
   letter-spacing: 0.5px;
   text-transform: uppercase;
   color: #fff;
@@ -165,10 +166,14 @@
 .ftp__node-label i {
   font-style: normal;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 15px;
   letter-spacing: 0.5px;
   color: var(--ink-dim);
 }
+
+.ftp__node--first .ftp__node-label { bottom: 0; left: calc(100% + 12px); align-items: flex-start; }
+.ftp__node--last .ftp__node-label { right: -8px; align-items: flex-end; }
+.ftp__node--lift .ftp__node-label { bottom: calc(100% + 58px); }
 
 /* apogee node — bigger, gold-emphasised, label sits below to clear the peak */
 .ftp__node--apogee .ftp__node-dot {

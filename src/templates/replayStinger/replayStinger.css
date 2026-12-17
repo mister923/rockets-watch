@@ -104,6 +104,7 @@
   color: transparent;
   filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.5))
     drop-shadow(0 0 42px color-mix(in srgb, var(--team-accent) 45%, transparent));
+  padding-right: 0.14em;
 }
 
 .rstg__bar {

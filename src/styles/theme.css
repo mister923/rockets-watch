@@ -41,6 +41,7 @@
   --gold-tint-pill: rgba(141, 110, 31, 0.10);
 
   /* status / data tones — green good, amber mid, red bad */
+  --cue-ink: #ffffff;
   --upper: #256743;
   --mid: #805c10;
   --lower: #963b3b;
@@ -86,6 +87,7 @@
   --gold-tint-soft: rgba(212, 175, 55, 0.04);
   --gold-tint-pill: rgba(212, 175, 55, 0.08);
 
+  --cue-ink: #15130c;
   --upper: #4ea876;
   --mid: #c8a14a;
   --lower: #dc7f7f;

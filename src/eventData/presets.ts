@@ -32,7 +32,7 @@ export interface EventPreset {
 
 export const irecPreset: EventPreset = {
   id: 'irec-2026',
-  name: 'IREC 2026 (ESRA / Spaceport America Cup)',
+  name: 'IREC 2026 (ESRA)',
   description:
     'Entry + 3 progress reports, Project Technical Report, admin documents (school letter, insurance, ITAR), the Appendix-B rubrics, the standard fee schedule, and the 7-step launch-ops pipeline.',
   schemeId: 'irec2026',

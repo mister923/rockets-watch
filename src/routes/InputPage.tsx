@@ -20,6 +20,7 @@ import {
   TeamService,
 } from '../eventData/services';
 import {
+  achievedAltitude,
   divisions,
   mediaById,
   pendingSubmissions,
@@ -35,7 +36,8 @@ import { OpsTab } from './input/OpsTab';
 import { SalvoTab } from './input/SalvoTab';
 import { FreqTab } from './input/FreqTab';
 import { SubmissionDetail } from './input/SubmissionDetail';
-import { useAuth } from '../lib/auth';
+import { useAuth, useCan } from '../lib/auth';
+import { EditGate } from './input/EditGate';
 import { searchTeams } from '../lib/fuzzy';
 import { CATEGORIES } from '../eventData/categories';
 import { nameRecords, statusText, teamCategoryText, whenText } from '../lib/display';
@@ -257,9 +259,11 @@ export function TeamsTab({ state }: { state: EventState }) {
         <span className="in-muted">{shown.length === state.teams.length ? `${state.teams.length} teams` : `${shown.length} of ${state.teams.length} teams`}</span>
       </div>
       {shown.length === 0 && <p className="in-muted">No team matches “{query}”.</p>}
-      {shown.map((team) => (
-        <TeamRow key={team.id} state={state} team={team} divisions={divs} />
-      ))}
+      <EditGate perm="team.edit" what="teams">
+        {shown.map((team) => (
+          <TeamRow key={team.id} state={state} team={team} divisions={divs} />
+        ))}
+      </EditGate>
     </div>
   );
 }
@@ -421,9 +425,11 @@ function RocketsTab({ state }: { state: EventState }) {
         <NewRocketPicker state={state} />
       </div>
       {shown.length === 0 && <p className="in-muted">No rocket matches “{query}”.</p>}
-      {shown.map((rocket) => (
-        <RocketRow key={rocket.id} state={state} rocket={rocket} />
-      ))}
+      <EditGate perm={['team.edit', 'flight.write']} what="rockets">
+        {shown.map((rocket) => (
+          <RocketRow key={rocket.id} state={state} rocket={rocket} />
+        ))}
+      </EditGate>
     </div>
   );
 }
@@ -585,6 +591,7 @@ function PadsTab({ state }: { state: EventState }) {
 }
 
 function PadCard({ state, pad }: { state: EventState; pad: LaunchPad }) {
+  const mayLaunch = useCan('flight.write'); // a launch records a flight
   // Only what this operator has picked but not assigned yet; otherwise the picker
   // shows whoever the pad holds now, including changes made on another screen.
   const [draft, setDraft] = useState<{ teamId: string; rocketId: string } | null>(null);
@@ -657,7 +664,7 @@ function PadCard({ state, pad }: { state: EventState; pad: LaunchPad }) {
             else PadService.setStatus(pad.id, e.target.value as PadStatus);
           }}
         >
-          {PAD_STATUSES.filter((s) => s === pad.status || s !== 'open' || !team).map((s) => (
+          {PAD_STATUSES.filter((s) => s === pad.status || ((s !== 'open' || !team) && (s !== 'launched' || mayLaunch))).map((s) => (
             <option key={s} value={s}>
               {statusText(s)}
             </option>
@@ -670,7 +677,8 @@ function PadCard({ state, pad }: { state: EventState; pad: LaunchPad }) {
       <div className="in-pad-actions">
         <button
           className="in-btn launch"
-          disabled={!pad.currentTeamId || !pad.currentRocketId || pad.status === 'launched'}
+          disabled={!mayLaunch || !pad.currentTeamId || !pad.currentRocketId || pad.status === 'launched'}
+          title={mayLaunch ? undefined : 'Launch Ops or the RSO records a launch'}
           onClick={launch}
         >
           ▲ LAUNCH FROM PAD
@@ -705,6 +713,8 @@ function QueueTab({ state }: { state: EventState }) {
   const [teamId, setTeamId] = useState('');
   const teamRockets = state.rockets.filter((r) => r.teamId === teamId);
   const [rocketId, setRocketId] = useState('');
+  const mayPad = useCan('pad.write');
+  const onPad = state.pads.find((p) => teamId && p.currentTeamId === teamId);
 
   return (
     <div className="in-stack">
@@ -729,8 +739,9 @@ function QueueTab({ state }: { state: EventState }) {
         </select>
         <button
           className="in-btn primary"
-          disabled={!teamId || !rocketId}
+          disabled={!teamId || !rocketId || (!!onPad && !mayPad)}
           onClick={() => {
+            if (onPad && !window.confirm(`${teamLabel(state, teamId)} is on pad ${onPad.label}. Take it off the pad and put it in the queue?`)) return;
             if (teamId && rocketId) {
               QueueService.add(teamId, rocketId);
               setTeamId('');
@@ -740,7 +751,7 @@ function QueueTab({ state }: { state: EventState }) {
         >
           + ADD TO QUEUE
         </button>
-        <span className="in-muted">{queue.length} in queue</span>
+        <span className="in-muted">{onPad && !mayPad ? `On pad ${onPad.label}. A pad manager has to clear the pad first.` : `${queue.length} in queue`}</span>
       </div>
 
       {queue.length === 0 && <p className="in-muted">Queue is empty.</p>}
@@ -819,9 +830,11 @@ function ResultsTab({ state }: { state: EventState }) {
       <div className="in-bar">
         <span className="in-muted">{state.flights.length} flights</span>
       </div>
-      {state.flights.map((flight) => (
-        <FlightRow key={flight.id} state={state} flight={flight} />
-      ))}
+      <EditGate perm="flight.write" what="results">
+        {state.flights.map((flight) => (
+          <FlightRow key={flight.id} state={state} flight={flight} />
+        ))}
+      </EditGate>
       {state.flights.length === 0 && <p className="in-muted">No flights yet — launch from a pad to record one.</p>}
     </div>
   );
@@ -829,8 +842,7 @@ function ResultsTab({ state }: { state: EventState }) {
 
 /** Official result first, then the field reading; teams enter either the text or the number. */
 function flightAltitude(f: Flight): string {
-  const ft = (n?: number) => (n != null ? `${n.toLocaleString()} ft` : undefined);
-  return f.officialAltitude || ft(f.officialAltitudeFt) || f.actualAltitude || ft(f.actualAltitudeFt) || 'no altitude yet';
+  return achievedAltitude(f) ?? 'no altitude yet';
 }
 
 function FlightRow({ state, flight }: { state: EventState; flight: Flight }) {
@@ -1001,6 +1013,7 @@ function RangeTab({ state }: { state: EventState }) {
   const { range, meta } = state;
   return (
     <div className="in-stack">
+      <EditGate perm="flight.write" what="the range status">
       <div className="in-card">
         <h3>Range state</h3>
         <div className="in-grid">
@@ -1021,9 +1034,11 @@ function RangeTab({ state }: { state: EventState }) {
         <Field label="Message" value={range.message} onCommit={(v) => EventService.setRange({ message: v })} />
         <p className="in-muted">Updated {new Date(range.updatedAt).toLocaleString()}</p>
       </div>
+      </EditGate>
 
+      <EditGate perm="event.manage" what="the event details">
       <div className="in-card">
-        <h3>Event meta</h3>
+        <h3>Event details</h3>
         <div className="in-grid">
           <Field label="Name" value={meta.name} onCommit={(v) => EventService.setMeta({ name: v })} />
           <Field label="Edition" value={meta.edition} onCommit={(v) => EventService.setMeta({ edition: v })} />
@@ -1040,6 +1055,7 @@ function RangeTab({ state }: { state: EventState }) {
           />
         </div>
       </div>
+      </EditGate>
     </div>
   );
 }
@@ -1321,8 +1337,8 @@ export function InputPage() {
         {tab === 'freq' && <FreqTab state={state} />}
         {tab === 'teams' && <TeamsTab state={state} />}
         {tab === 'rockets' && <RocketsTab state={state} />}
-        {tab === 'pads' && <PadsTab state={state} />}
-        {tab === 'queue' && <QueueTab state={state} />}
+        {tab === 'pads' && <EditGate perm="pad.write" what="pads"><PadsTab state={state} /></EditGate>}
+        {tab === 'queue' && <EditGate perm={['queue.write', 'pad.write']} what="the queue"><QueueTab state={state} /></EditGate>}
         {tab === 'results' && <ResultsTab state={state} />}
         {tab === 'ops' && <OpsTab state={state} />}
         {tab === 'voice' && <VoiceTab />}

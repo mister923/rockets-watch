@@ -196,9 +196,9 @@ function AltCompareRender({ data, variant, phase, onPhaseDone }: TemplateRenderP
   );
 }
 
-function resolve(binding: GraphicBinding, state: EventState): AltCompareData {
+function resolve(binding: GraphicBinding, state: EventState): AltCompareData | null {
   const metric = binding.metric ?? 'actual';
-  const rows: AltCompareRow[] = leaderboard(state, { division: binding.division, metric }).map((row) => ({
+  const rows: AltCompareRow[] = leaderboard(state, { division: binding.division, metric, ranked: true }).slice(0, 7).map((row) => ({
     teamName: row.team.teamName,
     university: row.team.universityName,
     expectedFt: row.expectedFt,
@@ -207,6 +207,7 @@ function resolve(binding: GraphicBinding, state: EventState): AltCompareData {
     division: row.team.division,
     color: row.team.primaryColor,
   }));
+  if (!rows.length) return null; // nothing flown yet
   return { title: binding.division ? `${binding.division} · ALTITUDE` : undefined, rows };
 }
 

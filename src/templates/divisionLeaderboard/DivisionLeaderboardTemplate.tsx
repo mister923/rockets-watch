@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { registerTemplate } from '../../graphics/registry/graphicRegistry';
 import type { GraphicBinding, TemplateRenderProps } from '../../graphics/registry/graphicTypes';
+import { usePages } from '../../graphics/usePages';
 import { useGraphicTimeline } from '../../graphics/animation/useGraphicTimeline';
 import {
   EASE,
@@ -41,6 +42,7 @@ function DivisionLeaderboardRender({
   onPhaseDone,
 }: TemplateRenderProps<DivisionLeaderboardData>) {
   const root = useRef<HTMLDivElement>(null);
+  const board = usePages(data.rows, 8);
   const byScore = variant === 'score';
   const metricLabel = data.metricLabel ?? (byScore ? 'SCORE' : 'ACHIEVED');
   const lastCol = byScore ? 'SCORE' : 'FLIGHTS';
@@ -123,13 +125,13 @@ function DivisionLeaderboardRender({
       </div>
 
       <div className="lb__rows">
-        {data.rows.map((r, i) => {
+        {board.rows.map((r, i) => {
           const medal = r.rank <= 3 ? MEDAL[r.rank] : '';
           const achFt = parseFeet(r.actualAltitude);
           const highlightFt = byScore ? undefined : achFt;
           return (
             <div
-              key={i}
+              key={`${board.page}-${i}`}
               className={`lb__row ${medal ? `lb__row--${medal}` : ''}`}
               style={{ ['--row-color' as string]: r.color ?? 'var(--team-accent)' }}
             >
@@ -142,7 +144,7 @@ function DivisionLeaderboardRender({
               <span className="lb__exp">{r.expectedAltitude ?? '—'}</span>
               <span className={`lb__ach ${!byScore ? 'is-hot' : ''}`}>
                 {highlightFt ? (
-                  <span className="lb__metric-num" data-ft={highlightFt}>0 FT</span>
+                  <span className="lb__metric-num" data-ft={highlightFt}>{r.actualAltitude}</span>
                 ) : (
                   r.actualAltitude ?? '—'
                 )}
@@ -158,10 +160,10 @@ function DivisionLeaderboardRender({
   );
 }
 
-function resolve(binding: GraphicBinding, state: EventState): DivisionLeaderboardData {
+function resolve(binding: GraphicBinding, state: EventState): DivisionLeaderboardData | null {
   const variantScore = binding.metric === 'score';
   const metric = binding.metric ?? (variantScore ? 'score' : 'actual');
-  const rows: LeaderboardRow[] = leaderboard(state, { division: binding.division, metric }).map((row) => ({
+  const rows: LeaderboardRow[] = leaderboard(state, { division: binding.division, metric, ranked: true }).map((row) => ({
     rank: row.rank,
     teamNumber: row.team.teamNumber,
     teamName: row.team.teamName,
@@ -172,6 +174,7 @@ function resolve(binding: GraphicBinding, state: EventState): DivisionLeaderboar
     score: row.scoreValue != null ? String(Math.round(row.scoreValue)) : row.flight?.score,
     color: row.team.primaryColor,
   }));
+  if (!rows.length) return null; // nobody to rank yet
   return {
     division: binding.division,
     metricLabel: metric === 'score' ? 'SCORE' : 'ALTITUDE',

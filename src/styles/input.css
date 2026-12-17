@@ -1021,3 +1021,7 @@ a.in-doc-tile:hover {
   background: var(--bg-raised);
 }
 .sd-foot-spacer { flex: 1; }
+
+/* ---- read-only for this role (EditGate) ---- */
+.in-viewonly { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); color: var(--text-secondary); font-size: 13px; }
+.in-lock { display: contents; }

@@ -12,6 +12,18 @@ import { partMaterial, skinMaterial } from './lighting';
  * the host scene scales the returned group to fit frame.
  */
 
+/**
+ * Where the motor ends. An inner tube is its mount only when it reaches the tail;
+ * otherwise it is a coupler or an avionics bay, and the motor sits in the last body tube.
+ */
+export function motorAftM(spec: RocketSpec): number {
+  const ends = spec.components.filter((c) => c.type === 'innertube').map((c) => c.startM + c.lengthM);
+  const mount = Math.max(0, ...ends);
+  if (mount > spec.lengthM * 0.9) return mount;
+  const bodies = spec.components.filter((c) => c.type === 'bodytube').map((c) => c.startM + c.lengthM);
+  return bodies.length ? Math.max(...bodies) : spec.lengthM;
+}
+
 export type PartKind = 'skin' | 'fin' | 'internal' | 'motor';
 
 export interface RocketPart {
@@ -210,8 +222,7 @@ export function buildRocketModel(
   if (spec.motor?.diameterMm && spec.motor.lengthMm) {
     const mr = spec.motor.diameterMm / 2000;
     const ml = spec.motor.lengthMm / 1000;
-    const mount = spec.components.find((c) => c.type === 'innertube');
-    const aftAxial = mount ? mount.startM + mount.lengthM : L;
+    const aftAxial = motorAftM(spec);
     const startM = Math.max(0, aftAxial - ml);
     const geo = tubeGeometry(mr, mr, ml);
     geometries.push(geo);
