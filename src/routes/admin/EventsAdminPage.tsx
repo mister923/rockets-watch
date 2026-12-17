@@ -1,3 +1,4 @@
+import { apiBase } from '../../lib/apiBase';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { authHeader } from '../../lib/auth';
@@ -12,15 +13,6 @@ import { listPresets, getPreset, PresetService, DEFAULT_PRESET_ID } from '../../
  */
 
 const STATUSES: EventStatus[] = ['draft', 'registration_open', 'live', 'archived'];
-
-function apiBase(): string {
-  try {
-    const p = new URLSearchParams(window.location.search).get('api');
-    return p && p.startsWith('http') ? p.replace(/\/$/, '') : '';
-  } catch {
-    return '';
-  }
-}
 
 export function EventsAdminPage() {
   const { activeEventId, events, loading, setActiveEvent, createEvent, refresh } = useActiveEvent();

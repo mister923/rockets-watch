@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import type { Env } from './types';
+import { requirePermission } from './auth';
 import { putStoredFile, getStoredFile, toBase64, fromBase64 } from './files';
 
 /**
@@ -292,6 +293,17 @@ export async function handleCertificates(req: Request, env: Env, url = new URL(r
 
   const rest = url.pathname.slice('/api/certificates'.length).replace(/^\//, '');
   const segments = rest ? rest.split('/') : [];
+
+  // Checking a certificate and opening one by its serial are public. Issuing, sending, revoking and listing are not.
+  const isPublic = req.method === 'GET' && segments.length > 0;
+  if (!isPublic) {
+    const body = req.method === 'POST' ? ((await req.clone().json().catch(() => ({}))) as { eventId?: unknown } | null) : null;
+    const serialRow = segments[0] && segments[0] !== 'issue' ? await getRow(env, decodeURIComponent(segments[0])) : null;
+    const eventId = serialRow?.eventId ?? String(body?.eventId || url.searchParams.get('eventId') || 'irec-2026');
+    const access = await requirePermission(env, req, eventId, 'event.manage');
+    if ('response' in access) return access.response;
+    if (!segments.length) url.searchParams.set('eventId', eventId);
+  }
 
   try {
     if (segments.length === 0) {

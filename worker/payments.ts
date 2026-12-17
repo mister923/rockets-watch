@@ -16,6 +16,21 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
 }
 
+/** Only Stripe knows the webhook secret. Without one configured, no webhook is accepted. */
+async function fromStripe(env: Env, header: string | null, body: string): Promise<boolean> {
+  if (!env.STRIPE_WEBHOOK_SECRET || !header) return false;
+  const parts = header.split(',').map((p) => p.trim().split('=') as [string, string]);
+  const time = parts.find(([k]) => k === 't')?.[1];
+  if (!time || Math.abs(Date.now() / 1000 - Number(time)) > 300) return false;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(env.STRIPE_WEBHOOK_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  for (const [k, v] of parts) {
+    if (k !== 'v1' || !/^[0-9a-f]{64}$/.test(v)) continue;
+    if (await crypto.subtle.verify('HMAC', key, Uint8Array.from(v.match(/../g)!, (h) => parseInt(h, 16)), enc.encode(`${time}.${body}`))) return true;
+  }
+  return false;
+}
+
 export async function handlePayments(req: Request, env: Env, url: URL): Promise<Response> {
   if (req.method === 'OPTIONS') return json({ ok: true });
   const route = url.pathname.slice('/api/payments/'.length);
@@ -48,8 +63,9 @@ export async function handlePayments(req: Request, env: Env, url: URL): Promise<
   }
 
   if (route === 'webhook' && req.method === 'POST') {
-    // Signature verification (STRIPE_WEBHOOK_SECRET) should be added before go-live.
-    const evt = (await req.json()) as { type?: string; data?: { object?: { metadata?: Record<string, string> } } };
+    const text = await req.text();
+    if (!(await fromStripe(env, req.headers.get('stripe-signature'), text))) return json({ error: 'invalid signature' }, 400);
+    const evt = JSON.parse(text) as { type?: string; data?: { object?: { metadata?: Record<string, string> } } };
     if (evt.type === 'checkout.session.completed') {
       const md = evt.data?.object?.metadata ?? {};
       if (md.eventId && md.teamId && md.feeKey) {

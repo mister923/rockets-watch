@@ -42,7 +42,6 @@ const BOOTSTRAP = {
   [adminEmail.toLowerCase()]: ['superAdmin'],
   'matt@advancedpropulsion.org': ['superAdmin'],
   'matthewryan923@gmail.com': ['superAdmin'],
-  'jimjarvis51@austin.rr.com': ['superAdmin', 'rso'], // Jim — RSO + admin
 };
 for (const [email, roles] of Object.entries(BOOTSTRAP)) {
   const u = await ensureUser(email, 'Platform Admin');
@@ -59,5 +58,5 @@ const lco = await ensureUser('lco@irec.test', 'Sam Launch');
 await grant(lco.id, 'launchOps', event);
 console.log('  ✓ launchOps: lco@irec.test');
 
-console.log('\nDone. Sign in with any of these emails (dev prints the code to the relay console).');
+console.log('\nDone. On the sign-in page choose "Email me a code" for any of these addresses; the dev server prints the code to its console.');
 console.log('Then you can enable AUTHZ_ENFORCE=1 without a lockout.');

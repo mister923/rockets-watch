@@ -1,7 +1,8 @@
 /// <reference types="@cloudflare/workers-types" />
 import type { Env } from './types';
 import { processVoiceCommand } from './voicePipeline';
-import { loadState } from './db';
+import { loadState, DEFAULT_EVENT_ID } from './db';
+import { requirePermission } from './auth';
 import { putStoredFile } from './files';
 import { transcribeAudio, parseCommand, parseInterview, DEFAULT_TRANSCRIBE_MODEL, DEFAULT_PARSE_MODEL } from './openai';
 
@@ -48,6 +49,9 @@ export async function handleVoice(req: Request, env: Env, url: URL): Promise<Res
       headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization' },
     });
   }
+
+  const access = await requirePermission(env, req, DEFAULT_EVENT_ID, ['pad.write', 'queue.write', 'flight.write', 'graphics.control']);
+  if ('response' in access) return access.response;
 
   // ---- POST: ingest a clip ------------------------------------------------
   if (req.method === 'POST' && url.pathname === '/api/voice-commands') {

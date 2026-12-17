@@ -1,30 +1,15 @@
 /**
- * auth.mjs — mint real bearer tokens for demo identities without email.
- *
- * The dev auth is a stateless HMAC one-time code (server/auth.mjs). We import
- * requestCode() from the server module itself, so the derivation can never
- * drift, then exchange it through the real /api/auth endpoints.
+ * auth.mjs — bearer tokens for demo identities without email, from the dev
+ * server's own session helper over the demo database.
  */
-import { requestCode } from '../../../server/auth.mjs';
-import { BASE } from '../demo.config.mjs';
+import { EVENT_DB_PATH } from '../demo.config.mjs';
+
+process.env.EVENT_DB_PATH = EVENT_DB_PATH;
+const { devSession } = await import('../../../server/auth.mjs');
 
 const tokens = new Map();
 
 export async function tokenFor(email) {
-  if (tokens.has(email)) return tokens.get(email);
-  const req = await fetch(`${BASE}/api/auth/request-code`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
-  });
-  if (!req.ok) throw new Error(`request-code(${email}) → ${req.status}`);
-  const res = await fetch(`${BASE}/api/auth/verify`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, code: requestCode(email) }),
-  });
-  const body = await res.json();
-  if (!res.ok || !body.ok) throw new Error(`verify(${email}) → ${res.status} ${JSON.stringify(body)}`);
-  tokens.set(email, body.token);
-  return body.token;
+  if (!tokens.has(email)) tokens.set(email, devSession(email));
+  return tokens.get(email);
 }

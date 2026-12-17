@@ -1,5 +1,7 @@
 /// <reference types="@cloudflare/workers-types" />
 import type { Env } from './types';
+import { requirePermission } from './auth';
+import { DEFAULT_EVENT_ID } from './db';
 
 type EmailPayload = { to?: string[] | string; subject?: string; html?: string; text?: string };
 type TeamEmailMember = { email?: unknown };
@@ -18,7 +20,7 @@ function corsHeaders(methods = 'GET, POST, OPTIONS'): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': methods,
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Content-Type': 'application/json',
   };
 }
@@ -149,6 +151,9 @@ export async function handleEmail(req: Request, env: Env, url = new URL(req.url)
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: cors });
   }
+  // This sends mail from our own address, so only staff who deal with teams may use it.
+  const access = await requirePermission(env, req, url.searchParams.get('event') ?? DEFAULT_EVENT_ID, ['team.approve', 'event.manage']);
+  if ('response' in access) return access.response;
   if (req.method === 'GET' && (url.pathname === '/api/email/diagnostic' || url.pathname === '/api/email/diagnostics')) {
     return json({
       ok: true,

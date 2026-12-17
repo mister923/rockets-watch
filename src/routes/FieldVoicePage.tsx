@@ -1,3 +1,5 @@
+import { apiBase } from '../lib/apiBase';
+import { authHeader } from '../lib/auth';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import '../styles/fieldVoice.css';
@@ -74,7 +76,7 @@ function readIdentity(): Identity {
     contextTag: q.get('ctx') ?? 'salvo_1',
     token: q.get('token') ?? '',
     // ?api=https://host overrides; default is same origin.
-    apiBase: q.get('api') ?? '',
+    apiBase: apiBase(),
   };
 }
 
@@ -171,7 +173,7 @@ export function FieldVoicePage() {
     async (item: OutboxItem): Promise<{ ok: boolean; summary?: string; decision?: string }> => {
       const id = identity.current;
       const url = `${id.apiBase}/api/voice-commands`;
-      const headers: Record<string, string> = {};
+      const headers: Record<string, string> = authHeader();
       if (id.token) headers.Authorization = `Bearer ${id.token}`;
       const body = buildForm(item);
       if (id.token) body.set('token', id.token);

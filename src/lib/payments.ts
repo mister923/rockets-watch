@@ -4,6 +4,7 @@
  * a config swap, not a rewrite. "manual" is the default (an admin records a
  * payment); "stripe" starts a hosted checkout via the server.
  */
+import { apiBase } from './apiBase';
 
 export type PaymentProviderId = 'manual' | 'stripe';
 
@@ -26,15 +27,6 @@ export interface CheckoutResult {
 export interface PaymentProvider {
   id: PaymentProviderId;
   createCheckout(req: CheckoutRequest): Promise<CheckoutResult>;
-}
-
-function apiBase(): string {
-  try {
-    const p = new URLSearchParams(window.location.search).get('api');
-    return p && p.startsWith('http') ? p.replace(/\/$/, '') : '';
-  } catch {
-    return '';
-  }
 }
 
 /** Manual: no external checkout — an admin marks the payment paid. */

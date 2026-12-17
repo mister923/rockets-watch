@@ -1,14 +1,6 @@
+import { apiBase } from '../lib/apiBase';
+import { authHeader } from '../lib/auth';
 import type { CertificateKind, IssueAuth, IssuedCertificate, VerifyResult } from './types';
-
-/** Optional `?api=https://host` override so a static preview can target a live worker. */
-function apiBase(): string {
-  try {
-    const p = new URLSearchParams(window.location.search).get('api');
-    return p && p.startsWith('http') ? p.replace(/\/$/, '') : '';
-  } catch {
-    return '';
-  }
-}
 
 export function certificatePdfUrl(serial: string): string {
   return `${apiBase()}/api/certificates/${encodeURIComponent(serial)}/pdf`;
@@ -32,7 +24,7 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
 async function postJson<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch(`${apiBase()}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify(body),
   });
   return (await r.json().catch(() => ({ ok: false, error: 'bad response' }))) as T;
@@ -80,7 +72,7 @@ export async function listCertificates(params: { eventId?: string; batchId?: str
   if (params.eventId) qs.set('eventId', params.eventId);
   if (params.batchId) qs.set('batchId', params.batchId);
   if (params.limit) qs.set('limit', String(params.limit));
-  const r = await fetch(`${apiBase()}/api/certificates?${qs.toString()}`);
+  const r = await fetch(`${apiBase()}/api/certificates?${qs.toString()}`, { headers: authHeader() });
   const j = (await r.json().catch(() => ({ certificates: [] }))) as { certificates?: IssuedCertificate[] };
   return j.certificates ?? [];
 }

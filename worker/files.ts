@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 import type { Env } from './types';
+import { authenticate, countAttempt } from './auth';
 
 /**
  * D1-backed file store for uploaded raw .ork designs and team/rocket images.
@@ -94,10 +95,26 @@ export async function putStoredFile(
   ]);
 }
 
+/** Types a browser may show in place. Anything else, such as a web page, could run script as this site, so it only downloads. */
+const SHOWN_TYPES = /^(image\/(png|jpe?g|gif|webp|avif|bmp)|application\/pdf|(audio|video)\/[\w.+-]+)(;|$)/i;
+
+/** Photos stored without a type are recognised by their first bytes. */
+function imageType(b: Uint8Array): string | null {
+  const head = String.fromCharCode(...b.subarray(0, 12));
+  if (head.startsWith('\x89PNG')) return 'image/png';
+  if (head.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+  if (head.startsWith('GIF8')) return 'image/gif';
+  return head.startsWith('RIFF') && head.slice(8) === 'WEBP' ? 'image/webp' : null;
+}
+
 export async function handleFiles(req: Request, env: Env, url: URL): Promise<Response> {
   const cors = { 'Access-Control-Allow-Origin': '*' };
 
   if (req.method === 'POST' && url.pathname === '/api/files') {
+    // Teams attach photos while registering, before they have an account, so uploads stay open but limited.
+    if (!(await authenticate(env, req)) && await countAttempt(env, `upload:${req.headers.get('cf-connecting-ip') ?? ''}`, 60, 60 * 60 * 1000)) {
+      return new Response(JSON.stringify({ ok: false, error: 'Too many uploads. Please try again later, or sign in.' }), { status: 429, headers: { ...cors, 'Content-Type': 'application/json' } });
+    }
     const name = (url.searchParams.get('name') || 'file').replace(/[^A-Za-z0-9._-]/g, '_').slice(-80);
     const kind = (url.searchParams.get('kind') || 'misc').replace(/[^a-z]/g, '') || 'misc';
     const key = `${kind}/${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}-${name}`;
@@ -123,7 +140,13 @@ export async function handleFiles(req: Request, env: Env, url: URL): Promise<Res
     if (!stored) return new Response('not found', { status: 404, headers: cors });
 
     const headers = new Headers(cors);
-    headers.set('Content-Type', stored.contentType);
+    const svg = /^image\/svg\+xml/i.test(stored.contentType);
+    const type = SHOWN_TYPES.test(stored.contentType) || svg ? stored.contentType : imageType(stored.bytes);
+    headers.set('Content-Type', type ?? 'application/octet-stream');
+    if (!type) headers.set('Content-Disposition', 'attachment');
+    // An SVG logo still works as a picture, but opened on its own it can run nothing.
+    if (svg) headers.set('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
+    headers.set('X-Content-Type-Options', 'nosniff');
     headers.set('Content-Length', String(stored.bytes.byteLength));
     headers.set('Cache-Control', 'public, max-age=31536000, immutable');
     return new Response(stored.bytes, { headers });
@@ -132,7 +155,7 @@ export async function handleFiles(req: Request, env: Env, url: URL): Promise<Res
   if (req.method === 'OPTIONS') {
     return new Response(null, {
       status: 204,
-      headers: { ...cors, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' },
+      headers: { ...cors, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization' },
     });
   }
   return new Response(JSON.stringify({ ok: false }), { status: 405, headers: { ...cors, 'Content-Type': 'application/json' } });

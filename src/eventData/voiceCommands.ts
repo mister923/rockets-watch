@@ -5,16 +5,9 @@
  * several actions ("A1 ← 135 and B1 ← 120"); each is applied independently and
  * sequenced by the clip's capture time so a delayed clip can't clobber newer state.
  */
+import { apiBase } from '../lib/apiBase';
+import { authHeader } from '../lib/auth';
 import { TeamSelfService, type TeamLaunchStatus } from './services';
-
-function apiBase(): string {
-  try {
-    const p = new URLSearchParams(window.location.search).get('api');
-    return p && p.startsWith('http') ? p.replace(/\/$/, '') : '';
-  } catch {
-    return '';
-  }
-}
 
 export type VoiceDecision = 'auto_commit' | 'partial' | 'needs_review' | 'rejected';
 
@@ -82,7 +75,7 @@ export async function fetchVoiceCommands(opts: { decision?: VoiceDecision; commi
   if (opts.decision) qs.set('decision', opts.decision);
   if (opts.committed != null) qs.set('committed', opts.committed ? '1' : '0');
   if (opts.limit) qs.set('limit', String(opts.limit));
-  const r = await fetch(`${apiBase()}/api/voice-commands?${qs.toString()}`);
+  const r = await fetch(`${apiBase()}/api/voice-commands?${qs.toString()}`, { headers: authHeader() });
   if (!r.ok) return [];
   const j = (await r.json().catch(() => ({}))) as { commands?: VoiceCommand[] };
   return j.commands ?? [];
@@ -94,7 +87,7 @@ export async function patchVoiceCommand(
 ): Promise<boolean> {
   const r = await fetch(`${apiBase()}/api/voice-commands/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify(patch),
   });
   return r.ok;

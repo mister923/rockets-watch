@@ -22,8 +22,11 @@ import { CertificatePage } from './routes/CertificatePage';
 import { CertificateVerifyPage } from './routes/CertificateVerifyPage';
 import { PageGate } from './routes/PageGate';
 import { AuthGate } from './routes/AuthGate';
-import { ActiveEventProvider } from './eventData/ActiveEventProvider';
-import { AuthProvider } from './lib/auth';
+import { AccountPage } from './routes/AccountPage';
+import { AccountMenu } from './components/AccountMenu';
+import { ActiveEventProvider, useActiveEvent } from './eventData/ActiveEventProvider';
+import { AuthProvider, useAuth } from './lib/auth';
+import { canOpen, PAGES, type PageInfo } from './lib/pageAccess';
 import { ThemeController } from './lib/theme';
 
 import './styles/theme.css';
@@ -35,20 +38,10 @@ import './styles/panels.css';
 import './styles/effects.css';
 import './styles/control.css';
 
-const ROUTES: Array<{ path: string; label: string; group: 'public' | 'protected' }> = [
-  { path: '/spectator', label: 'Spectator Board', group: 'public' },
-  { path: '/team-portal', label: 'Team Portal', group: 'public' },
-  { path: '/manage', label: 'Competition Management', group: 'protected' },
-  { path: '/judge', label: 'Judge Portal', group: 'protected' },
-  { path: '/input', label: 'Launch Ops', group: 'protected' },
-  { path: '/salvo', label: 'Salvo Board', group: 'protected' },
-  { path: '/freq', label: 'Frequency Desk', group: 'protected' },
-  { path: '/controller', label: 'Graphics Controller', group: 'protected' },
-  { path: '/overlay', label: 'OBS Overlay', group: 'protected' },
-  { path: '/field-voice', label: 'Field Voice', group: 'protected' },
-  { path: '/companion', label: 'Companion Deck', group: 'protected' },
-  { path: '/dev-preview', label: 'Template Preview', group: 'protected' },
-  { path: '/control', label: 'Model Control', group: 'protected' },
+const PUBLIC_ROUTES: PageInfo[] = [PAGES.spectator, PAGES.teamPortal];
+const STAFF_ROUTES: PageInfo[] = [
+  PAGES.manage, PAGES.judge, PAGES.input, PAGES.salvo, PAGES.freq, PAGES.controller,
+  PAGES.overlay, PAGES.fieldVoice, PAGES.companion, PAGES.devPreview, PAGES.control,
 ];
 
 function LaunchCanvas() {
@@ -191,8 +184,8 @@ function LaunchCanvas() {
 }
 
 function Index() {
-  const publicRoutes = ROUTES.filter((r) => r.group === 'public');
-  const protectedRoutes = ROUTES.filter((r) => r.group === 'protected');
+  const { user, memberships } = useAuth();
+  const { activeEventId } = useActiveEvent();
 
   return (
     <div className="landing-page">
@@ -205,7 +198,7 @@ function Index() {
           <div className="landing-actions" aria-label="Primary routes">
             <Link className="landing-action primary" to="/signup">Sign up / Register a team</Link>
             <Link className="landing-action" to="/spectator">Spectator Board</Link>
-            <Link className="landing-action" to="/login">Sign in</Link>
+            <AccountMenu className="landing-action" />
           </div>
         </div>
       </section>
@@ -218,7 +211,7 @@ function Index() {
         <div className="landing-route-groups">
           <nav className="landing-route-group" aria-label="Public routes">
             <h3>Public</h3>
-            {publicRoutes.map((route) => (
+            {PUBLIC_ROUTES.map((route) => (
               <Link key={route.path} className="landing-route" to={route.path}>
                 <span>{route.label}</span>
                 <code>{route.path}</code>
@@ -227,10 +220,11 @@ function Index() {
           </nav>
           <nav className="landing-route-group" aria-label="Protected routes">
             <h3>Operations</h3>
-            {protectedRoutes.map((route) => (
+            {STAFF_ROUTES.map((route) => (
               <Link key={route.path} className="landing-route" to={route.path}>
                 <span>{route.label}</span>
-                <code>{route.path}</code>
+                {/* Signed in: say which ones this account can open before they try. */}
+                <code>{user && !canOpen(route, memberships, activeEventId) ? 'needs another role' : route.path}</code>
               </Link>
             ))}
           </nav>
@@ -250,33 +244,31 @@ createRoot(document.getElementById('root')!).render(
       <AuthProvider>
       <ViewAsBar />
       <Routes>
-        {/* Public: landing, spectator dashboard, and team portal. */}
+        {/* Open to everyone */}
         <Route path="/" element={<Index />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
+        <Route path="/account" element={<AccountPage />} />
         <Route path="/team-portal" element={<TeamPortalPage />} />
         <Route path="/spectator" element={<SpectatorPage />} />
-        {/* Public certificate verification — anyone scanning a certificate QR can reach it. */}
+        {/* Anyone scanning a certificate's QR code can check it. */}
         <Route path="/certificate/verify" element={<CertificateVerifyPage />} />
-        {/* Everything else is behind the access code.
-            /overlay is gated too — the OBS source unlocks via ?gate=<hash>. */}
+        {/* OBS loads the overlay unattended with ?gate=<hash>; everything below is for people with an account. */}
         <Route path="/overlay" element={<PageGate><OverlayPage /></PageGate>} />
-        <Route path="/field-voice" element={<PageGate><FieldVoicePage /></PageGate>} />
-        <Route path="/controller" element={<PageGate><ControllerPage /></PageGate>} />
-        <Route path="/control" element={<PageGate><ControlPage /></PageGate>} />
-        {/* Ops & management surfaces — real per-user login + role check
-            (replaces the shared gate). Machine surfaces above keep PageGate. */}
-        <Route path="/input" element={<AuthGate perm="read"><InputPage /></AuthGate>} />
-        <Route path="/salvo" element={<AuthGate perm="read"><SalvoBoardPage /></AuthGate>} />
-        <Route path="/freq" element={<AuthGate perm="read"><FreqDeskPage /></AuthGate>} />
-        <Route path="/judge" element={<AuthGate perm="scoresheet.write"><JudgePage /></AuthGate>} />
-        <Route path="/manage" element={<AuthGate perm="event.manage"><ManageConsole /></AuthGate>} />
-        {/* Certificate Studio — gated, and deliberately NOT in the landing ROUTES list. */}
-        <Route path="/certificate" element={<PageGate><CertificatePage /></PageGate>} />
+        <Route path="/field-voice" element={<AuthGate page={PAGES.fieldVoice}><FieldVoicePage /></AuthGate>} />
+        <Route path="/controller" element={<AuthGate page={PAGES.controller}><ControllerPage /></AuthGate>} />
+        <Route path="/control" element={<AuthGate page={PAGES.control}><ControlPage /></AuthGate>} />
+        <Route path="/companion" element={<AuthGate page={PAGES.companion}><CompanionPage /></AuthGate>} />
+        <Route path="/dev-preview" element={<AuthGate page={PAGES.devPreview}><DevPreviewPage /></AuthGate>} />
+        <Route path="/input" element={<AuthGate page={PAGES.input}><InputPage /></AuthGate>} />
+        <Route path="/salvo" element={<AuthGate page={PAGES.salvo}><SalvoBoardPage /></AuthGate>} />
+        <Route path="/freq" element={<AuthGate page={PAGES.freq}><FreqDeskPage /></AuthGate>} />
+        <Route path="/judge" element={<AuthGate page={PAGES.judge}><JudgePage /></AuthGate>} />
+        <Route path="/manage" element={<AuthGate page={PAGES.manage}><ManageConsole /></AuthGate>} />
         <Route path="/competition-manager" element={<Navigate to="/manage" replace />} />
-        <Route path="/admin/events" element={<AuthGate perm="event.create"><EventsAdminPage /></AuthGate>} />
-        <Route path="/dev-preview" element={<PageGate><DevPreviewPage /></PageGate>} />
-        <Route path="/companion" element={<PageGate><CompanionPage /></PageGate>} />
+        <Route path="/admin/events" element={<AuthGate page={PAGES.events}><EventsAdminPage /></AuthGate>} />
+        {/* Certificate Studio is deliberately not on the landing page. */}
+        <Route path="/certificate" element={<AuthGate page={PAGES.certificate}><CertificatePage /></AuthGate>} />
       </Routes>
       </AuthProvider>
     </ActiveEventProvider>

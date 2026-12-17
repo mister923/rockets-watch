@@ -1,3 +1,4 @@
+import { apiBase } from '../../lib/apiBase';
 import { useEffect, useState } from 'react';
 import type { EventState, Membership, ScoringComponentKey, User } from '../../eventData/types';
 import { UserService, MembershipService, seedDemoJudges } from '../../eventData/services';
@@ -16,15 +17,6 @@ const COMPONENTS: { id: ScoringComponentKey; label: string }[] = [
   { id: 'designImplementation', label: 'Design & Build' },
   { id: 'podium', label: 'Podium' },
 ];
-
-function apiBase(): string {
-  try {
-    const p = new URLSearchParams(window.location.search).get('api');
-    return p && p.startsWith('http') ? p.replace(/\/$/, '') : '';
-  } catch {
-    return '';
-  }
-}
 
 export function JudgeAssign({ state }: { state: EventState }) {
   const [users, setUsers] = useState<User[]>([]);

@@ -1,17 +1,10 @@
+import { apiBase } from './apiBase';
+import { authHeader } from './auth';
 import type { Team } from '../eventData/types';
-
-function apiBase(): string {
-  try {
-    const p = new URLSearchParams(window.location.search).get('api');
-    return p && p.startsWith('http') ? p.replace(/\/$/, '') : '';
-  } catch {
-    return '';
-  }
-}
 
 export async function sendEmail(msg: { to: string[]; subject: string; html?: string; text?: string }): Promise<{ ok: boolean; error?: unknown }> {
   try {
-    const r = await fetch(`${apiBase()}/api/email`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(msg) });
+    const r = await fetch(`${apiBase()}/api/email`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify(msg) });
     const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: unknown };
     return { ok: r.ok && !!j.ok, error: j.error };
   } catch (e) {
@@ -26,7 +19,7 @@ async function sendTeamCodeViaResendEndpoint(
   try {
     const r = await fetch(`${apiBase()}/api/email/team-code/resend`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeader() },
       body: JSON.stringify({ team, portalUrl }),
     });
     const contentType = r.headers.get('content-type') || '';
