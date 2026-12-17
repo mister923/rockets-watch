@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Team } from '../../eventData/types';
 import { TeamSelfService, MediaService } from '../../eventData/services';
 import { putFile } from '../../lib/fileStore';
+import { NOT_KEPT, wasKept } from '../../lib/wasKept';
 
 /**
  * Optional media challenges (judged separately from the 1000-pt competition):
@@ -14,8 +15,13 @@ export function MediaChallengesPanel({ team }: { team: Team }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const saveVideo = () => { TeamSelfService.updateProfile(team.id, { videoSubmissionUrl: video.trim() || undefined }); setMsg('Team Video link saved.'); };
-  const saveLive = () => { TeamSelfService.updateProfile(team.id, { liveVideoUrl: live.trim() || undefined }); setMsg('Live Video link saved.'); };
+  const saveLink = async (key: 'videoSubmissionUrl' | 'liveVideoUrl', value: string | undefined, done: string) => {
+    TeamSelfService.updateProfile(team.id, { [key]: value });
+    setMsg('Saving…');
+    setMsg(await wasKept((s) => (s.teams.find((t) => t.id === team.id)?.[key] ?? undefined) === value) ? done : NOT_KEPT);
+  };
+  const saveVideo = () => void saveLink('videoSubmissionUrl', video.trim() || undefined, 'Team Video link saved.');
+  const saveLive = () => void saveLink('liveVideoUrl', live.trim() || undefined, 'Live Video link saved.');
 
   const onPhoto = async (file: File | null) => {
     if (!file) return;
@@ -25,7 +31,7 @@ export function MediaChallengesPanel({ team }: { team: Team }) {
     const stored = await putFile(file, file.name, 'image');
     if (stored) {
       MediaService.attach('team', team.id, 'other', stored.url, { fileName: file.name, mimeType: file.type, byteSize: file.size });
-      setMsg('Best-photo entry uploaded.');
+      setMsg(await wasKept((s) => s.media.some((m) => m.url === stored.url)) ? 'Best-photo entry uploaded.' : NOT_KEPT);
     }
     setBusy(false);
   };

@@ -1,3 +1,4 @@
+import { wasKept } from '../../lib/wasKept';
 import { useState } from 'react';
 import type { EventState, Team } from '../../eventData/types';
 import { TeamScoreService } from '../../eventData/scoringService';
@@ -67,10 +68,13 @@ export function TeamScorePanel({ team, state }: { team: Team; state: EventState 
           <button
             className="in-btn primary"
             disabled={!inquiry.trim()}
-            onClick={() => {
-              TeamScoreService.openInquiry(team.id, inquiry.trim());
-              setMsg('Inquiry submitted.');
-              setInquiry('');
+            onClick={async () => {
+              const text = inquiry.trim();
+              TeamScoreService.openInquiry(team.id, text);
+              setMsg('Sending…');
+              const kept = await wasKept((s) => (s.teamScores ?? []).find((x) => x.teamId === team.id)?.inquiry?.teamMessage === text);
+              setMsg(kept ? 'Inquiry submitted.' : 'Not sent. Your account cannot open an inquiry here; contact the organizers.');
+              if (kept) setInquiry('');
             }}
           >
             Submit inquiry
