@@ -503,7 +503,7 @@ await test('a captain invites; only the invited address can accept, once', async
 await test('a join code asks; the captain confirms', async () => {
   const token = (await newPassword('joiner@example.com', PASS)).body.token;
   assert.equal((await auth('join-team', { eventId: 'irec-2026', joinCode: 'nope' }, token)).status, 404);
-  assert.equal((await auth('join-team', { eventId: 'irec-2026', joinCode: ' Cedar-Comet ' }, token)).body.status, 'pending');
+  assert.equal((await auth('join-team', { eventId: 'irec-2026', joinCode: ' Sample-Comet ' }, token)).body.status, 'pending');
   const row = (await me(token)).body.memberships.find((x) => x.teamId === 't1');
   assert.equal((await db('PATCH', `memberships/${row.id}`, { status: 'active' }, token)).status, 403);
   assert.equal((await db('PATCH', `memberships/${row.id}`, { status: 'active' }, captainToken)).status, 200);

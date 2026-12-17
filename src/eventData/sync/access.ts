@@ -35,6 +35,42 @@ function isOwnNote(op: Op, writer: Writer, eventId: string): boolean {
 }
 
 /**
+ * What a captain may change about their own team. Division, motor, staging and
+ * altitude are left out: they come from PR3 and decide the team's category and
+ * route, so only staff change them.
+ */
+const OWN_TEAM_FIELDS = new Set(['teamName', 'universityName', 'city', 'state', 'country', 'funFact', 'bio', 'primaryColor', 'secondaryColor', 'accentColor', 'videoSubmissionUrl', 'liveVideoUrl', 'updatedAt']);
+const OWN_ROCKET_FIELDS = new Set(['rocketName', 'recoverySystem', 'avionics', 'payload', 'updatedAt']);
+const OWN_PHOTO_TYPES = ['team_photo', 'rocket_photo', 'logo', 'other'];
+const LINK_FIELDS = ['videoSubmissionUrl', 'liveVideoUrl'];
+
+function isOwnTeamEdit(op: Op, row: Row | undefined, mine: (teamId: unknown) => boolean, rowOf: (e: string, id: string) => Row | undefined): boolean {
+  const key = String(op.p[0]);
+  if (op.e === 'teams' || op.e === 'rockets') {
+    if (!row || op.p.length !== 1 || !mine(op.e === 'teams' ? row.id : row.teamId)) return false;
+    if (!(op.e === 'teams' ? OWN_TEAM_FIELDS : OWN_ROCKET_FIELDS).has(key)) return false;
+    if (op.v === undefined) return key !== 'teamName';
+    if (typeof op.v !== 'string' || op.v.length > 5000 || (key === 'teamName' && !op.v.trim())) return false;
+    return !LINK_FIELDS.includes(key) || /^https?:\/\//i.test(op.v);
+  }
+  if (op.e === 'media') {
+    const v = op.v as Row;
+    if (row || op.p.length !== 0 || !isObject(v) || !OWN_PHOTO_TYPES.includes(String(v.type))) return false;
+    if (typeof v.url !== 'string' || !/^(https?:\/\/[^/]+)?\/api\/files\/[\w./%-]+$/.test(v.url)) return false;
+    // A best-photo entry is judged, not broadcast.
+    if (v.type === 'other' && v.approvedForBroadcast) return false;
+    return v.ownerType === 'team' ? mine(v.ownerId) : v.ownerType === 'rocket' && mine(rowOf('rockets', String(v.ownerId))?.teamId);
+  }
+  if (op.e === 'teamScores') {
+    if (!row || !mine(row.teamId) || key !== 'inquiry') return false;
+    const text = (k: string, v: unknown) => (k === 'status' ? v === 'open' : ['openedAt', 'teamMessage'].includes(k) && typeof v === 'string' && v.length <= 5000);
+    if (op.p.length === 2) return text(String(op.p[1]), op.v);
+    return op.p.length === 1 && row.inquiry === undefined && isObject(op.v) && Object.entries(op.v).every(([k, v]) => text(k, v));
+  }
+  return false;
+}
+
+/**
  * Null when this person may make every one of these changes, else the reason.
  * `rowOf` gives a row as it stands before the batch.
  */
@@ -74,6 +110,7 @@ export function authorizeOps(writer: Writer, eventId: string, ops: Op[], rowOf: 
       if (op.p.length === 1 && op.p[0] === 'updatedAt' && typeof op.v === 'string' && addsNote) continue;
       if (op.p[0] === 'notes') return 'Your role can add notes, but not edit or remove them';
     }
+    if (isOwnTeamEdit(op, row, (teamId) => typeof teamId === 'string' && can(memberships, eventId, 'team.editOwn', { teamId }), rowOf)) continue;
     return denied(op.e);
   }
   return null;
@@ -246,8 +283,15 @@ export async function viewOps(ops: LoggedOp[], scope: Scope, loadRow: (e: string
   return out;
 }
 
-/** Whether an op touches something a redacted copy does not hold, and so must not be computed from one. */
-export function touchesWithheld(op: Op): boolean {
+/** The teams named by a scopeKey. */
+export const teamsOfScope = (key?: string): string[] => (key?.startsWith('team:') ? key.slice(5).split(',') : []);
+
+/**
+ * Whether an op touches something a redacted copy does not hold, and so must not be computed from one.
+ * A team holds its own rows in full; `row` is the row as this reader has it.
+ */
+export function touchesWithheld(op: Op, row?: Row, teamIds: string[] = []): boolean {
+  if (row && op.p.length > 0 && isOwn(op.e, row, teamIds)) return false;
   if (op.e === 'event') return !PUBLIC_EVENT_KEYS.includes(String(op.p[0]));
   if (op.p.length === 0) return op.v === undefined ? false : !!(op.v as Row).redacted;
   if (op.e === 'teams' && op.p[0] === 'notes' && op.p.length > 1) return false; // one note, addressed by id

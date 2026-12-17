@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { apiBase } from '../lib/apiBase';
 import type { EventState } from './types';
-import { touchesWithheld, viewState } from './sync/access';
+import { teamsOfScope, touchesWithheld, viewState } from './sync/access';
 import { COLLECTIONS, EVENT_KEYS, applyOps, clone, deepEqual, diffState, draftOf, historyStep, isClaim, isObject, overwritten, valueAt, type HistoryStep, type Op, type Row } from './sync/ops';
 import type { BatchResult } from './sync/server';
 import { EditLog, copies, entryId, readToken, retireOldCopies, userOf, type Entry } from './sync/storage';
@@ -242,7 +242,7 @@ class EventStore {
       this.emit();
       return;
     }
-    if (this.redacted && !this.practice && ops.some(touchesWithheld)) {
+    if (this.redacted && !this.practice && ops.some((op) => touchesWithheld(op, this.ownRow(op), teamsOfScope(this.scope)))) {
       this.refuse(!this.token ? 'Sign in to make that change.'
         : this.mustLoad ? 'Your sign-in is still loading, so that change was not made. Try again in a moment.'
         : 'This account cannot make that change. If it should, sign in again.');
@@ -377,6 +377,10 @@ class EventStore {
     this.failures = 0;
     this.retryAt = 0;
     this.emit();
+  }
+
+  private ownRow(op: Op): Row | undefined {
+    return op.e === 'event' ? undefined : ((this.state as unknown as Record<string, Row[] | undefined>)[op.e] ?? []).find((row) => row.id === op.id);
   }
 
   private setBase(data: Row): void {

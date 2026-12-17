@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { applyOps, deepEqual, diffState, draftOf, historyStep, invalidOp, overwritten } from '../src/eventData/sync/ops.ts';
 import { packLog, readLog } from '../src/eventData/sync/server.ts';
-import { scopeFor, viewState } from '../src/eventData/sync/access.ts';
+import { authorizeOps, scopeFor, scopeKey, teamsOfScope, touchesWithheld, viewState } from '../src/eventData/sync/access.ts';
 import { SECRET, startWorker } from './test-event-harness.mjs';
 
 const json = (x) => JSON.parse(JSON.stringify(x));
@@ -32,6 +32,34 @@ const fixture = () => ({
   submissions: [{ id: 's0', eventId: EV, status: 'pending', submittedAt: '2026-01-01', fields: { email: 'sub@example.com' } }],
   audit: [{ id: 'au0', eventId: EV, at: '2026-01-01', actor: 'system', action: 'seed' }],
 });
+{
+  const s = { ...fixture(), teamScores: [{ id: 'ts0', eventId: EV, teamId: 't0' }, { id: 'ts1', eventId: EV, teamId: 't1' }] };
+  const captain = [{ userId: 'c', role: 'teamCaptain', eventId: EV, teamId: 't0', status: 'active' }];
+  const rowOf = (e, id) => (s[e] ?? []).find((r) => r.id === id);
+  const asks = (memberships, ...ops) => authorizeOps({ memberships, userId: 'c' }, EV, ops, rowOf);
+  const set = (e, id, p, v) => ({ e, id, p: [].concat(p), v });
+  const photo = (v) => ({ e: 'media', id: 'new', p: [], v: { id: 'new', eventId: EV, ownerType: 'team', ownerId: 't0', type: 'team_photo', url: '/api/files/image/a.png', approvedForBroadcast: true, ...v } });
+  const yes = [set('teams', 't0', 'teamName', 'New'), set('teams', 't0', 'bio', 'Hi'), set('teams', 't0', 'updatedAt', 'T'), { e: 'teams', id: 't0', p: ['liveVideoUrl'] }, set('teams', 't0', 'videoSubmissionUrl', 'https://youtu.be/x'),
+    set('rockets', 'r0', 'payload', 'Cubesat'), photo({}), photo({ ownerType: 'rocket', ownerId: 'r0', type: 'rocket_photo' }), set('teamScores', 'ts0', 'inquiry', { status: 'open', openedAt: 'T', teamMessage: 'Why?' })];
+  for (const op of yes) {
+    assert.equal(asks(captain, op), null, JSON.stringify(op));
+    assert.ok(asks([{ ...captain[0], status: 'pending' }], op), 'a captain who is not confirmed yet');
+    assert.ok(asks([{ ...captain[0], role: 'teamMember' }], op), 'a member');
+    assert.ok(asks([{ ...captain[0], teamId: 't1' }], op), 'another team');
+  }
+  const no = [set('teams', 't1', 'teamName', 'X'), set('teams', 't0', 'teamName', ' '), ...['category', 'division', 'motorSubtype', 'approvedForBroadcast', 'joinCode', 'teamNumber', 'active', 'notes'].map((k) => set('teams', 't0', k, 'x')),
+    ...['teamId', 'motorType', 'staging', 'expectedAltitude', 'radios'].map((k) => set('rockets', 'r0', k, 'x')), set('rockets', 'r1', 'payload', 'x'), { e: 'teams', id: 't0', p: [] }, set('teams', 't0', 'videoSubmissionUrl', 'javascript:alert(1)'),
+    photo({ ownerId: 't1' }), photo({ ownerType: 'rocket', ownerId: 'r1' }), photo({ url: 'https://elsewhere.example/a.png' }), photo({ type: 'other' }), { ...photo({}), id: 'm0' },
+    set('teamScores', 'ts1', 'inquiry', { status: 'open' }), set('teamScores', 'ts0', 'inquiry', { status: 'resolved' }), set('teamScores', 'ts0', 'inquiry', { status: 'open', response: 'ok' }), set('teamScores', 'ts0', 'published', true),
+    set('pads', 'p0', 'status', 'launched'), set('assignments', 'a0', 'status', 'launched'), set('flights', 'f0', 'status', 'recovered')];
+  for (const op of no) assert.ok(asks(captain, op), JSON.stringify(op));
+  const own = teamsOfScope(scopeKey(scopeFor(captain, EV)));
+  assert.deepEqual(own, ['t0']);
+  const link = (id) => set('teams', id, 'videoSubmissionUrl', 'https://youtu.be/x');
+  assert.equal(touchesWithheld(link('t0'), rowOf('teams', 't0'), own), false);
+  assert.equal(touchesWithheld(link('t1'), rowOf('teams', 't1'), own), true);
+  pass('a captain edits their own team, rocket text, photos and score question, and nothing else');
+}
 const VALUES = ['x', 'y', 7, 0, false, null, '', { a: 1 }, { a: { b: [1, 2] } }, [1, 2], [{ id: 'q1', k: 1 }], [{ id: 'q1', k: 2 }, { id: 'q2' }]];
 const LISTS = ['teams', 'rockets', 'pads', 'assignments'];
 let made = 0;
@@ -219,7 +247,8 @@ async function checkFollowers() {
   await no('queue', op('event', EV, ['range', 'windKt'], 3)); await ok('rso', op('event', EV, ['range', 'windKt'], 3));
   await no('rso', op('event', EV, ['lowerThirds', 'onAir'], true)); await ok('livestream', op('event', EV, ['lowerThirds', 'onAir'], true));
   await no('rso', op('event', EV, ['meta', 'name'], 'x')); await ok('admin', op('event', EV, ['meta', 'name'], 'New name'));
-  await no('captain', op('teams', 't1', ['city'], 'x'));
+  await no('captain', op('teams', 't2', ['city'], 'x'));
+  await no('captain', op('teams', 't1', ['division'], 'x'));
   assert.equal((await patch(null, op('pads', 'p0', ['status'], 'closed'))).status, 401);
   assert.equal((await patch('admin', op('teams', 'foreign', ['teamName'], 'x'))).status, 422);
   assert.equal((await patch('admin', op('teams', 'foreign', [], { id: 'foreign', teamName: 'x' }))).status, 422);

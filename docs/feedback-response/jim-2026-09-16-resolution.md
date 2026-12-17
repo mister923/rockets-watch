@@ -35,3 +35,4 @@ IDs match `jim-2026-09-16-requirements.md`. Every row marked "browser" is checke
 - Graphics cues need the Livestream role. A Stream Deck or Companion uses a button key made on `/companion`.
 - Signing up no longer grants Viewer, because viewers can read team contacts.
 - Signed-out visitors no longer receive contacts, notes, join codes or submissions.
+- A captain can edit their team's details, rocket descriptions and photos. Division, motor, staging, altitude, pad and launch status stay with staff, because they decide where a team is on the board.

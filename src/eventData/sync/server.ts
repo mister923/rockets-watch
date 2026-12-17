@@ -62,6 +62,9 @@ export function touchedRows(batches: Batch[]): Map<string, Set<string>> {
       const ids = out.get(op.e) ?? new Set<string>();
       ids.add(op.id);
       out.set(op.e, ids);
+      // Whose rocket a new photo shows decides who may add it.
+      const owner = op.e === 'media' && isObject(op.v) && op.v.ownerType === 'rocket' ? op.v.ownerId : undefined;
+      if (typeof owner === 'string') out.set('rockets', (out.get('rockets') ?? new Set<string>()).add(owner));
     }
   }
   return out;

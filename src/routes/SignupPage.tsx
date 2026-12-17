@@ -107,7 +107,7 @@ function JoinStep() {
   }
   return (
     <form className="acct-form" onSubmit={(e) => void submit(e)}>
-      <Field label="Team join code" name="join-code" autoComplete="off" autoCapitalize="none" spellCheck={false} autoFocus value={code} onChange={(e) => { setCode(e.target.value); setProblem(null); }} error={problem} hint="Two words, like cedar-comet. If your captain sent you an invite link, open that instead." />
+      <Field label="Team join code" name="join-code" autoComplete="off" autoCapitalize="none" spellCheck={false} autoFocus value={code} onChange={(e) => { setCode(e.target.value); setProblem(null); }} error={problem} hint="Two words, like sample-comet. If your captain sent you an invite link, open that instead." />
       <button type="submit" className="gate-btn" disabled={busy}>{busy ? 'One moment…' : 'Ask to join'}</button>
     </form>
   );

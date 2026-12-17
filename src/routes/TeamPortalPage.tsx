@@ -3,7 +3,6 @@ import { useSearchParams } from 'react-router-dom';
 import { useEventState } from '../eventData/useEventState';
 import { MediaService, PortalService, TeamSelfService, type TeamLaunchStatus } from '../eventData/services';
 import { extractOrk, toRocketFields } from '../ork';
-import { padsByGroup } from '../eventData/pads';
 import { CATEGORIES, categoryLabel } from '../eventData/categories';
 import type { PortalOrkUpload } from '../eventData/types';
 import { OrkPaintEditor } from '../graphics3d/OrkPaintEditor';
@@ -30,7 +29,6 @@ import type {
   Team,
   Rocket,
   LaunchPad,
-  PadGroup,
 } from '../eventData/types';
 import '../styles/teamPortal.css';
 
@@ -1073,7 +1071,7 @@ function JoinTeamPanel({ eventId, joinTeam, onJoined }: { eventId: string; joinT
       <p className="portal-help">Enter the join code your captain shared. Registering a brand-new team instead? Use the “Submit / claim a team” tab above.</p>
       <label className="portal-field">
         <span>Team join code</span>
-        <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. cedar-comet" />
+        <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. sample-comet" />
       </label>
       <div className="portal-bar">
         <button className="portal-btn primary" disabled={busy || !code.trim()} onClick={async () => { setBusy(true); const res = await joinTeam(eventId, code.trim()); setBusy(false); if (!res.ok) setMsg(res.error ?? 'That code did not match a team.'); else { setMsg(`Request sent to ${res.teamName ?? 'your team'} — your captain will confirm you.`); onJoined(); } }}>
@@ -1095,12 +1093,7 @@ const STATUS_STEPS: { key: TeamLaunchStatus; label: string; hint: string }[] = [
   { key: 'recovered', label: 'Recovered', hint: 'Rocket recovered safely' },
 ];
 
-const PAD_GROUP_LABEL: Record<PadGroup, string> = { solid: 'Solids', hybrid: 'Hybrids', multistage: 'Multi-stage' };
-
 function ManageStatus({ team, pads, state }: { team: Team; pads: LaunchPad[]; state: ReturnType<typeof useEventState> }) {
-  const [padId, setPadId] = useState<string>('');
-  const [msg, setMsg] = useState<string | null>(null);
-
   const assignment = state.assignments.find((a) => a.teamId === team.id);
   const currentPad = pads.find((p) => p.currentTeamId === team.id);
   const flight = state.flights.find((f) => f.teamId === team.id);
@@ -1115,23 +1108,11 @@ function ManageStatus({ team, pads, state }: { team: Team; pads: LaunchPad[]; st
     return null;
   }, [assignment, currentPad, flight]);
 
-  const apply = async (status: TeamLaunchStatus) => {
-    const r = TeamSelfService.setLaunchStatus(team.id, status, status === 'at_pad' ? padId || currentPad?.id : undefined);
-    if (!r.ok) { setMsg(r.error ?? 'Could not update.'); return; }
-    setMsg('Saving…');
-    setMsg(await wasKept((s) => {
-      const now = s.assignments.find((a) => a.teamId === team.id);
-      return !!now && now.updatedAt !== assignment?.updatedAt;
-    }) ? `Status updated — ${STATUS_STEPS.find((s) => s.key === status)?.label}.` : NOT_KEPT);
-  };
-
-  const grouped = padsByGroup(pads);
-
   return (
     <>
       <section className="portal-card">
         <h2>Where are we at?</h2>
-        <p className="portal-help">Tap your current status. This is what announcers and the broadcast graphics show.</p>
+        <p className="portal-help">Range staff update this as you move through the day. Tell them if it looks wrong.</p>
 
         <div className="portal-statusline">
           {STATUS_STEPS.map((s, i) => (
@@ -1141,20 +1122,6 @@ function ManageStatus({ team, pads, state }: { team: Team; pads: LaunchPad[]; st
             </div>
           ))}
         </div>
-
-        <div className="portal-statusbtns">
-          {STATUS_STEPS.map((s) => (
-            <button
-              key={s.key}
-              className={`portal-btn ${current === s.key ? 'primary' : ''}`}
-              onClick={() => apply(s.key)}
-              title={s.hint}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-        {msg && <p className="portal-savemsg">{msg}</p>}
       </section>
 
       <section className="portal-card">
@@ -1163,50 +1130,9 @@ function ManageStatus({ team, pads, state }: { team: Team; pads: LaunchPad[]; st
           {currentPad ? (
             <>You're assigned to <strong>{currentPad.displayName}</strong>.</>
           ) : (
-            'Pick your pad, then set your status to “At pad”.'
+            'The Pad Manager has not given you a pad yet.'
           )}
         </p>
-        <div className="portal-padpick">
-          {(['solid', 'hybrid', 'multistage'] as PadGroup[]).map((g) => {
-            const banks = grouped[g];
-            if (!banks || Object.keys(banks).length === 0) return null;
-            return (
-              <div key={g} className="portal-padgroup">
-                <h3>{PAD_GROUP_LABEL[g]}</h3>
-                {Object.entries(banks).map(([bank, list]) => (
-                  <div key={bank} className="portal-padbank">
-                    {bank !== '—' && <span className="portal-padbank-label">Bank {bank}</span>}
-                    <div className="portal-padgrid">
-                      {list.map((p) => {
-                        const takenByOther = !!p.currentTeamId && p.currentTeamId !== team.id;
-                        const mine = p.currentTeamId === team.id;
-                        const sel = padId === p.id;
-                        return (
-                          <button
-                            key={p.id}
-                            className={`portal-pad ${mine ? 'mine' : ''} ${sel ? 'sel' : ''} ${takenByOther ? 'taken' : ''}`}
-                            disabled={takenByOther}
-                            onClick={() => setPadId(p.id)}
-                            title={takenByOther ? 'Taken' : p.displayName}
-                          >
-                            {p.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-        </div>
-        <button
-          className="portal-btn primary"
-          disabled={!padId && !currentPad}
-          onClick={() => apply('at_pad')}
-        >
-          {padId ? `Assign me to ${pads.find((p) => p.id === padId)?.label} & set “At pad”` : 'Confirm pad & set “At pad”'}
-        </button>
       </section>
     </>
   );
@@ -1267,7 +1193,7 @@ function ManageTeamInfo({ team }: { team: Team }) {
           </label>
           <label className="portal-field">
             <span>Division</span>
-            <input value={String(v('division') ?? '')} onChange={(e) => set('division', e.target.value)} />
+            <input value={String(v('division') ?? '')} readOnly disabled />
           </label>
         </div>
         <label className="portal-field">
@@ -1339,7 +1265,7 @@ function ManageRocketInfo({ team, rocket }: { team: Team; rocket: Rocket | null 
   return (
     <section className="portal-card">
       <h2>Rocket info</h2>
-      <p className="portal-help">Geometry &amp; flight sim come from your .ork. These descriptive fields are yours to edit.</p>
+      <p className="portal-help">Geometry &amp; flight sim come from your .ork. Motor, staging and altitude come from your PR3: ask the registration desk to correct them. The rest is yours to edit.</p>
       <div className="portal-grid">
         <label className="portal-field">
           <span>Rocket name</span>
@@ -1347,15 +1273,15 @@ function ManageRocketInfo({ team, rocket }: { team: Team; rocket: Rocket | null 
         </label>
         <label className="portal-field">
           <span>Expected altitude</span>
-          <input value={String(v('expectedAltitude') ?? '')} onChange={(e) => set('expectedAltitude', e.target.value)} />
+          <input value={String(v('expectedAltitude') ?? '')} readOnly disabled />
         </label>
         <label className="portal-field">
           <span>Motor class</span>
-          <input value={String(v('motorClass') ?? '')} onChange={(e) => set('motorClass', e.target.value)} />
+          <input value={String(v('motorClass') ?? '')} readOnly disabled />
         </label>
         <label className="portal-field">
           <span>Motor type</span>
-          <input value={String(v('motorType') ?? '')} onChange={(e) => set('motorType', e.target.value)} />
+          <input value={String(v('motorType') ?? '')} readOnly disabled />
         </label>
         <label className="portal-field">
           <span>Recovery system</span>
@@ -1371,7 +1297,7 @@ function ManageRocketInfo({ team, rocket }: { team: Team; rocket: Rocket | null 
         </label>
         <label className="portal-field">
           <span>Staging</span>
-          <input value={String(v('staging') ?? '')} onChange={(e) => set('staging', e.target.value)} />
+          <input value={String(v('staging') ?? '')} readOnly disabled />
         </label>
       </div>
       <div className="portal-navrow">

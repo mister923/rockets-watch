@@ -251,6 +251,36 @@ flow('fees: record a payment', async () => {
   return label(team);
 });
 
+flow('portal: a captain edits their own team', async () => {
+  const page = await visit('captain', '/team-portal', { theme: 'light' });
+  if (await page.locator('.portal-mode button', { hasText: /manage/i }).count()) await page.locator('.portal-mode button', { hasText: /manage/i }).click();
+  const me = await (await fetch(`${BASE}/api/auth/me`, { headers: { Authorization: `Bearer ${tokens.captain}` } })).json();
+  const { teamId } = me.memberships[0];
+  const open = async (name) => {
+    if (await page.getByRole('button', { name: '← Home' }).count()) await page.getByRole('button', { name: '← Home' }).first().click();
+    await page.getByRole('button', { name, exact: true }).first().click();
+  };
+  const mark = `Flow ${Date.now() % 100000}`;
+  await open('Team & waivers');
+  await page.getByLabel(/Fun fact/i).fill(mark);
+  assert.ok(await page.getByLabel('Division').isDisabled(), 'the division is read-only');
+  await page.getByRole('button', { name: 'Save team info' }).click();
+  await stored('fun fact', (s) => s.teams.find((t) => t.id === teamId).funFact === mark);
+  await page.getByText('Saved ✓').waitFor();
+  await page.locator('.portal-uploads input[type=file]').first().setInputFiles({ name: 'team.png', mimeType: 'image/png', buffer: PNG });
+  await stored('team photo', (s) => s.media.some((m) => m.ownerId === teamId && m.fileName === 'team.png'));
+  await page.getByText('your photo is now live').waitFor();
+  await open('Rocket & flight');
+  await page.getByLabel('Payload').fill(mark);
+  assert.ok(await page.getByLabel('Motor type').isDisabled(), 'the motor type is read-only');
+  await page.getByRole('button', { name: 'Save rocket info' }).click();
+  await stored('payload', (s) => s.rockets.find((r) => r.teamId === teamId).payload === mark);
+  await page.getByText('Saved ✓').waitFor();
+  await open('Launch-day status');
+  await page.getByText('Range staff update this').waitFor();
+  return mark;
+});
+
 flow('checkpoints: a captain submits, registration passes it', async () => {
   const s0 = await db();
   const me = await (await fetch(`${BASE}/api/auth/me`, { headers: { Authorization: `Bearer ${tokens.captain}` } })).json();
