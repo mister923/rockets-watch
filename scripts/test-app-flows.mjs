@@ -320,13 +320,13 @@ flow('judging: assign, score, recompute, publish', async () => {
 });
 
 flow('sessions and awards', async () => {
-  const page = await visit('eventAdmin', '/manage?section=sessions', { ready: '.in-card', theme: 'light' });
+  let page = await visit('eventAdmin', '/manage?section=sessions', { ready: '.in-card', theme: 'light' });
   const name = `Flow podium ${Date.now() % 100000}`;
   await page.getByPlaceholder('Session name').fill(name);
   await page.locator('.in-card select').first().selectOption('podium');
   await page.getByPlaceholder('Session name').locator('xpath=..').getByRole('button').first().click();
   await stored('session', (s) => s.sessions?.some((x) => x.name === name));
-  await page.goto(`${BASE}/manage?section=awards`);
+  page = await visit('eventAdmin', '/manage?section=awards', { ready: '.in-card', theme: 'light' });
   await page.getByRole('button', { name: '+ Team Sportsmanship' }).or(page.getByRole('button', { name: /^\+ / })).first().click();
   const award = await stored('award', (s) => s.awards?.find((a) => !a.winnerTeamId));
   const row = page.locator('.in-bar').filter({ has: page.getByLabel(`Remove ${award.name}`) }).last();
