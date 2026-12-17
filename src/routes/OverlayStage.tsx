@@ -128,7 +128,8 @@ export function OverlayStage({
       }
     });
     report();
-    return unsub;
+    const stopReporting = b.onConnect(report);
+    return () => { unsub(); stopReporting(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

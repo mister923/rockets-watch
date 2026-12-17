@@ -9,6 +9,8 @@ export interface CueBus {
   send(msg: CueMessage): void;
   subscribe(listener: CueListener): () => void;
   wsStatus(): WsStatus;
+  /** Runs each time the relay connects, now if it already is. A message sent before then is lost. */
+  onConnect(listener: () => void): () => void;
   dispose(): void;
 }
 
@@ -28,6 +30,7 @@ class CompositeCueBus implements CueBus {
   private bc: BroadcastChannelCueBus;
   private ws: WebSocketCueBus | null = null;
   private listeners = new Set<CueListener>();
+  private connectListeners = new Set<() => void>();
   private seenIds: string[] = [];
 
   constructor() {
@@ -40,7 +43,7 @@ class CompositeCueBus implements CueBus {
         wsParam && wsParam.startsWith('ws')
           ? wsParam
           : `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/cues`;
-      this.ws = new WebSocketCueBus(url, (msg, id) => this.receive(msg, id));
+      this.ws = new WebSocketCueBus(url, (msg, id) => this.receive(msg, id), () => { for (const l of this.connectListeners) l(); });
     }
   }
 
@@ -67,6 +70,12 @@ class CompositeCueBus implements CueBus {
     return () => this.listeners.delete(listener);
   }
 
+  onConnect(listener: () => void): () => void {
+    this.connectListeners.add(listener);
+    if (this.ws?.status === 'connected') listener();
+    return () => this.connectListeners.delete(listener);
+  }
+
   wsStatus(): WsStatus {
     return this.ws ? this.ws.status : 'disabled';
   }
@@ -75,6 +84,7 @@ class CompositeCueBus implements CueBus {
     this.bc.dispose();
     this.ws?.dispose();
     this.listeners.clear();
+    this.connectListeners.clear();
   }
 }
 

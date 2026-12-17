@@ -253,7 +253,9 @@ export function ControllerPage() {
         }
       }
     });
+    // Ask the overlay what is on air: now for this browser, and whenever the relay connects for OBS.
     b.send({ type: 'PING' });
+    const stopAsking = b.onConnect(() => b.send({ type: 'PING' }));
 
     // announce the template catalog so the Companion module can populate its
     // dropdowns over /api/catalog (re-announced so a late-joining relay catches it)
@@ -282,6 +284,7 @@ export function ControllerPage() {
     const t = setInterval(() => setWs(b.wsStatus()), 1000);
     return () => {
       unsub();
+      stopAsking();
       clearInterval(t);
       clearTimeout(announceSoon);
       clearInterval(announceTimer);

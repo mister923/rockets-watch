@@ -25,6 +25,7 @@ export class WebSocketCueBus {
   constructor(
     private url: string,
     private onMessage: (msg: CueMessage, id: string) => void,
+    private onOpen: () => void = () => {},
   ) {
     this.connect();
   }
@@ -44,6 +45,7 @@ export class WebSocketCueBus {
     this.socket.onopen = () => {
       this.status = 'connected';
       this.retryDelay = 1000;
+      this.onOpen();
     };
 
     this.socket.onmessage = (ev: MessageEvent) => {
