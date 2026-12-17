@@ -211,3 +211,6 @@ ul.sv-finding { padding-left: 24px; }
   .sv-form > * { grid-column: span 12; }
   .sv-modal-cols { grid-template-columns: 1fr; }
 }
+
+/* This page's header is shorter than the others, so the theme switch sits higher. */
+body:has(.sv-top) .theme-switch { top: 5px; }
