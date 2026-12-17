@@ -29,6 +29,8 @@ const root = resolve(here, '..');
 
 const XLSX = process.argv[2];
 const TARGET = (process.argv[3] || process.env.INGEST_URL || 'http://localhost:8787').replace(/\/$/, '');
+// Rows are read, merged and written back, so reading them needs a staff session.
+const authHeaders = process.env.SEED_AUTH_TOKEN ? { Authorization: `Bearer ${process.env.SEED_AUTH_TOKEN}` } : {};
 const MAX_FILE_BYTES = 16 * 1024 * 1024; // mirrors worker/files.ts
 const NOW = new Date().toISOString();
 
@@ -178,7 +180,7 @@ async function uploadFile(buf, name, kind, contentType) {
   const safe = name.replace(/[^A-Za-z0-9._-]/g, '_');
   const res = await fetch(`${TARGET}/api/files?name=${encodeURIComponent(safe)}&kind=${kind}`, {
     method: 'POST',
-    headers: { 'Content-Type': contentType },
+    headers: { 'Content-Type': contentType, ...authHeaders },
     body: buf,
   });
   if (!res.ok) throw new Error(`upload ${kind} HTTP ${res.status}`);
@@ -235,15 +237,16 @@ async function processPhoto(buf) {
 
 // --- DB REST -----------------------------------------------------------------
 async function getState() {
-  const res = await fetch(`${TARGET}/api/db/state`);
+  const res = await fetch(`${TARGET}/api/db/state`, { headers: authHeaders });
   if (!res.ok) throw new Error('GET /api/db/state HTTP ' + res.status);
   const j = await res.json();
+  if (j.redacted) throw new Error('Set SEED_AUTH_TOKEN to a staff session token: without it private team details are withheld');
   return j.empty ? { teams: [], rockets: [], media: [] } : j;
 }
 async function upsert(entity, obj) {
   const res = await fetch(`${TARGET}/api/db/${entity}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify(obj),
   });
   if (!res.ok) throw new Error(`POST /api/db/${entity} HTTP ${res.status}`);

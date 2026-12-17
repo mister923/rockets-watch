@@ -36,7 +36,6 @@ const { makeSampleEventState, cotsSlots, cotsSpecialAt } = await import('/tmp/sa
 
 const state = makeSampleEventState();
 state.eventId = EVENT;
-state.version = Math.floor(Date.now() / 1000); // always beats any prior browser session
 state.meta = { ...state.meta, name: 'IREC 2026', edition: 'Launch Day · Salvo Demo' };
 state.range = { ...state.range, status: 'range_open', message: 'Range green — salvo 4 accepted' };
 state.assignments = [];
@@ -546,10 +545,12 @@ state.flights = F;
 
 console.log(`Seeding ${target}/api/db/state?event=${EVENT}`);
 console.log(`  teams=${state.teams.length} assignments=${A.length} flights=${F.length} radios=${state.rockets.reduce((n, r) => n + (r.radios?.length ?? 0), 0)}`);
+const authHeaders = process.env.SEED_AUTH_TOKEN ? { Authorization: `Bearer ${process.env.SEED_AUTH_TOKEN}` } : {};
+const { version = 1 } = await (await fetch(`${target}/api/db/state?event=${EVENT}`)).json();
 const res = await fetch(`${target}/api/db/state?event=${EVENT}`, {
   method: 'PUT',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(state),
+  headers: { 'Content-Type': 'application/json', 'If-Match': String(version), ...authHeaders },
+  body: JSON.stringify({ ...state, version: version + 1 }),
 });
 console.log(`→ ${res.status} ${await res.text()}`);
 process.exit(res.ok ? 0 : 1);

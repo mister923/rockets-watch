@@ -29,8 +29,9 @@ async function req(method, path, body) {
   return res.json().catch(() => ({}));
 }
 
-const teams = await fetch(`${target}/api/db/teams?event=${eventId}`).then((r) => r.json());
-const existing = await fetch(`${target}/api/db/teams?event=${eventId}`).then((r) => r.json());
+const teams = await fetch(`${target}/api/db/teams?event=${eventId}`, { headers: authHeaders }).then((r) => r.json());
+if (teams.some((t) => t.redacted)) throw new Error('Set SEED_AUTH_TOKEN to a staff session token: without it contact details are withheld');
+const existing = await fetch(`${target}/api/db/teams?event=${eventId}`, { headers: authHeaders }).then((r) => r.json());
 const taken = new Set(existing.flatMap((t) => [t.joinCode, t.validationCode]).filter(Boolean));
 const mkCode = () => {
   for (let i = 0; i < 500; i++) {
