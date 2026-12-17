@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Event } from './types';
 import { DEFAULT_EVENT_ID, resolveActiveEventId, nowISO, newId } from './EventStore';
+import { readToken } from './sync/storage';
 
 /**
  * Owns the currently-active event for multi-event support. The active event is
@@ -39,7 +40,8 @@ export function ActiveEventProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch(`${apiBase()}/api/db/events`);
+      const token = readToken();
+      const res = await fetch(`${apiBase()}/api/db/events`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
       if (!res.ok) return;
       const rows = (await res.json()) as Event[];
       if (Array.isArray(rows)) setEvents(rows);

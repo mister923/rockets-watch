@@ -66,23 +66,29 @@ for meta/range/version. The DB file is `server/data/event.db` (override with
 REST API (served by both the Vite relay and `npm run cue-server`):
 
 ```
-GET  /api/db/state                 full EventState (the client hydrates from this)
-PUT  /api/db/state                 persist a full snapshot (atomic, replace-all)
+GET  /api/db/state                 full EventState (redacted unless signed in as staff)
+PATCH /api/db/state                apply field-level changes: { ops } or { batches: [{ id, ops }] }
+GET  /api/db/changes?since=V       changes since version V, or { reset: true }
+PUT  /api/db/state                 replace the snapshot, for scripts (needs If-Match: <version>)
 GET  /api/db/:entity[/:id]         list / fetch (teams, rockets, pads, flights, …)
 POST /api/db/:entity               upsert a row
 PATCH /api/db/:entity/:id          shallow-merge a row
 DELETE /api/db/:entity/:id         delete a row
 ```
 
-`EventStore` fetches `/api/db/state` on boot (seeding the DB from the bundled
-roster the first time it's empty), then PUTs every change back. On startup the
+`EventStore` downloads the state once, then sends each edit as field-level
+changes and asks for other people's every 3 seconds. Edits the server has not
+confirmed wait in localStorage and survive a closed tab or a lost connection.
+The rules (diffing, permissions, redaction, change log) are in
+`src/eventData/sync/`, shared by the client, the Worker and the relay; tests:
+`npm run test:sync` and `scripts/test-event-browser.mjs`. On startup the
 relay also primes the in-memory `/api/state` cache from SQLite, so the overlay
 and the Companion module work immediately after a cold restart. Tests:
 `npm run test:db` (round-trip, REST handlers, durability across a fresh process).
 
 The first-run seed (`src/eventData/sampleData.ts`) is the **IREC 2026 published
-team list** — 144 teams. Bump `STORAGE_KEY` in `EventStore.ts` when changing the
-seed so a stale localStorage cache doesn't shadow it.
+team list** — 144 teams. Only the Vite dev server uses it, to fill an empty
+database; a deployed event is never filled with sample teams.
 
 ## The graphics template system
 
