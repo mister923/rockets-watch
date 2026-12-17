@@ -319,7 +319,7 @@ flow('judging: assign, score, recompute, publish', async () => {
   const done = await stored('team score', (s) => s.teamScores?.find((t) => t.teamId === team.id && t.computed));
   await score.getByRole('button', { name: 'Publish all' }).click();
   await stored('published', (s) => s.teamScores.find((t) => t.teamId === team.id).status === 'published' || s.teamScores.find((t) => t.teamId === team.id).publishedAt);
-  return `${label(team)} ${total}/${max ?? '?'} → ${JSON.stringify(done.computed.total ?? done.computed.grandTotal ?? '')}`;
+  return `${label(team)} ${total}/${max ?? '?'} → ${JSON.stringify(done.computed.finalScore)}`;
 });
 
 flow('sessions and awards', async () => {
