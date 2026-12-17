@@ -11,6 +11,7 @@
     "cue-server": "node server/cue-server.mjs",
     "typecheck": "tsc -b --noEmit",
     "test:db": "node server/db.test.mjs",
+    "test:sync": "node scripts/test-event-sync.mjs && node scripts/test-event-revisions.mjs",
     "test:voice": "node server/voicePipeline.test.mjs",
     "eval:voice": "node server/voicePrompt.eval.mjs",
     "test:ork": "node src/ork/extract.test.mjs",
