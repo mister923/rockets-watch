@@ -62,7 +62,7 @@ async function change(page, id) {
   return next;
 }
 const outbox = (page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('rw-outbox:')).length);
-const alertText = (page) => page.locator('p[role=alert]').first().textContent({ timeout: 100 }).catch(() => '');
+const alertText = async (page) => (await page.locator('p[role=alert]').allTextContents())[0] ?? '';
 async function test(what, run) {
   try { await run(); console.log(`PASS ${what}`); } catch (error) { failed++; console.log(`FAIL ${what}\n     ${String(error.message).split('\n').slice(0, 6).join('\n     ')}`); }
 }
@@ -166,7 +166,7 @@ await test('a viewer can add a note', async () => {
 });
 await test('a viewer who tries to change a pad or a team is refused, told so, and not blocked', async () => {
   const { page } = await operator('viewer', '/salvo?ws=0', { as: 'rso' });
-  const pad = (await api('state')).pads.find((p) => !p.currentTeamId && p.status === 'open');
+  const pad = (await api('state')).pads.find((p) => !p.currentTeamId && p.status === 'open' && !p.outOfService);
   await page.locator(`button[title^="${pad.label} "], button[title^="${pad.label} —"]`).first().click();
   await until('the refusal', async () => /Not saved: Your role cannot change pads \(Pad .+\)\. That change was undone\./.test(await alertText(page)));
   const before = await category(page, T12).inputValue();
@@ -174,7 +174,7 @@ await test('a viewer who tries to change a pad or a team is refused, told so, an
   await until('the old value back', async () => (await category(page, T12).inputValue()) === before);
   assert.match(await alertText(page), /Your role cannot change team details/);
   assert.equal(await outbox(page), 0);
-  assert.equal((await api(`pads/${pad.id}`)).status, 'open');
+  assert.ok(!(await api(`pads/${pad.id}`)).outOfService);
 });
 await test('two tabs of one browser share an outbox without losing anything', async () => {
   const second = await open(a.context);
@@ -184,6 +184,42 @@ await test('two tabs of one browser share an outbox without losing anything', as
   await until('both edits', async () => (await team(T1)).category === x && (await team(T2)).category === y, 40_000);
   await until('an empty outbox', async () => (await outbox(second)) === 0);
   await second.close();
+});
+await test('an unsent edit survives a full localStorage', async () => {
+  const { context, page } = await operator('rso');
+  await context.route('**/api/db/**', (route) => route.abort());
+  await page.evaluate(() => { for (let size = 1 << 20, i = 0; size > 0; i++) { try { localStorage.setItem(`filler${i}`, 'x'.repeat(size)); } catch { size >>= 1; } } });
+  const x = await change(page, T4);
+  await page.waitForTimeout(500);
+  assert.equal(await outbox(page), 0, 'localStorage had no room');
+  await page.close();
+  await context.unroute('**/api/db/**');
+  await open(context);
+  await until('the edit on the server', async () => (await team(T4)).category === x);
+});
+await test('unsent edits wait for the person who made them', async () => {
+  const { context, page } = await operator('rso');
+  await context.route('**/api/db/**', (route) => route.abort());
+  const x = await change(page, T5);
+  await page.evaluate((t) => localStorage.setItem('rw-auth-token', t), tokens.superAdmin);
+  await page.reload({ waitUntil: 'commit' });
+  await context.unroute('**/api/db/**');
+  await until('the notice', async () => /1 change made by another account on this device/.test(await alertText(page)));
+  assert.notEqual((await team(T5)).category, x);
+  await page.evaluate((t) => localStorage.setItem('rw-auth-token', t), tokens.rso);
+  await until('the edit on the server', async () => (await team(T5)).category === x);
+  await until('no notice', async () => (await alertText(page)) === '');
+});
+await test('an expired sign-in keeps edits until the next sign-in', async () => {
+  const { page } = await operator('rso');
+  await page.evaluate((t) => localStorage.setItem('rw-auth-token', `${t}x`), tokens.rso);
+  await page.waitForTimeout(3500);
+  const pad = (await api('state')).pads.find((p) => !p.currentTeamId && p.status === 'open' && !p.outOfService);
+  await page.locator(`button[title^="${pad.label} "], button[title^="${pad.label} —"]`).first().click();
+  await until('the explanation', async () => /Your sign-in has expired/.test(await alertText(page)));
+  assert.ok(!(await api(`pads/${pad.id}`)).outOfService);
+  await page.evaluate((t) => localStorage.setItem('rw-auth-token', t), tokens.rso);
+  await until('the edit on the server', async () => (await api(`pads/${pad.id}`)).outOfService === true);
 });
 await test('signing in and out changes what is held, without a reload', async () => {
   const { page } = await operator(null, '/spectator');
