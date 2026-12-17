@@ -24,13 +24,14 @@ export function AccountPage() {
           </div>
           <button className="acct-btn" onClick={signOut}>Sign out</button>
         </header>
+        {!hasPassword && <FirstPassword />}
         <div className="acct-columns">
           <div>
             <Roles />
             <NameForm key={user.displayName} name={user.displayName ?? ''} email={user.email} />
           </div>
           <div>
-            {hasPassword ? <PasswordForm /> : <FirstPassword />}
+            {hasPassword && <PasswordForm />}
             <Everywhere />
           </div>
         </div>

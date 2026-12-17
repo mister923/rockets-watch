@@ -34,7 +34,7 @@
   background: var(--bg-raised);
   border: 1px solid var(--border);
   border-top: 2px solid var(--gold);
-  box-shadow: var(--shadow-pop);
+  box-shadow: 0 10px 32px rgba(20, 16, 4, 0.14);
 }
 .acct-card, .acct-form, .acct-panel { display: flex; flex-direction: column; gap: 14px; }
 :is(.acct-card, .acct-panel, .acct-wide) :is(p, h1, h2, ul, dl, dd) { margin: 0; }
@@ -83,6 +83,8 @@
 }
 .acct-box select { background: var(--bg); }
 .acct-box input.acct-code { font-family: var(--mono); font-size: 22px; letter-spacing: 0.3em; }
+/* Edge adds its own eye next to ours. */
+.acct-box input::-ms-reveal { display: none; }
 .acct-show {
   min-width: 60px;
   border: 0;
@@ -211,7 +213,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--bg-raised);
-  box-shadow: var(--shadow-pop);
+  box-shadow: 0 10px 32px rgba(20, 16, 4, 0.14);
   color: var(--text);
   text-shadow: none;
 }
