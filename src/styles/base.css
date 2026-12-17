@@ -74,6 +74,7 @@ body {
   padding: 72px max(24px, calc((100vw - 1180px) / 2)) 56px;
   isolation: isolate;
   border-bottom: 2px solid var(--gold);
+  background-color: #05070b; /* under the drawn sky */
 }
 
 .landing-canvas {
@@ -192,6 +193,7 @@ body {
   border-color: #d4af37;
   background: #d4af37;
   color: #111111;
+  text-shadow: none;
 }
 .landing-hero .landing-action.primary:hover {
   background: #e6c65a;
