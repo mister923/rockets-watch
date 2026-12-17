@@ -9,10 +9,8 @@ import { handleWeatherHttp } from './server/weatherHttp.mjs';
 // @ts-expect-error — plain .mjs helper, shared with the standalone server
 import { observe as observeState, handleInfoHttp } from './server/stateCache.mjs';
 // @ts-expect-error — plain .mjs helper, shared with the standalone server
-import { handleDbHttp, loadState, getUserByEmail, listMembershipsForUser, DEFAULT_EVENT_ID } from './server/db.mjs';
-import { handleAuthHttp, authenticate } from './server/auth.mjs';
-import { authorizeDbWrite } from './src/eventData/roles';
-import type { Membership } from './src/eventData/types';
+import { handleDbHttp, loadState } from './server/db.mjs';
+import { handleAuthHttp } from './server/auth.mjs';
 import { handlePaymentsHttp } from './server/payments.mjs';
 // @ts-expect-error — plain .mjs helper, shared with the standalone server
 import { handleFilesHttp } from './server/filesHttp.mjs';
@@ -94,33 +92,7 @@ function cueRelay(): Plugin {
       return;
     }
     if (url.pathname.startsWith('/api/db/')) {
-      const method = (req.method ?? 'GET').toUpperCase();
-      // Dev-side mirror of the Worker RBAC. Enabled with AUTHZ_ENFORCE=1; seed a
-      // superAdmin (scripts/seed-staff.mjs) BEFORE enabling or writes 403.
-      if (method !== 'GET' && method !== 'OPTIONS' && process.env.AUTHZ_ENFORCE) {
-        const principal = authenticate(req);
-        const entity = url.pathname.slice('/api/db/'.length).split('/')[0];
-        const eventId = url.searchParams.get('event') ?? DEFAULT_EVENT_ID;
-        let allowed = false;
-        let status = 401;
-        let error = 'authentication required';
-        if (principal) {
-          const dbUser = getUserByEmail(principal.email);
-          if (dbUser) {
-            const mems = listMembershipsForUser(dbUser.id) as Membership[];
-            allowed = authorizeDbWrite(mems, eventId, entity);
-            if (!allowed) { status = 403; error = `insufficient role to write ${entity}`; }
-          } else {
-            error = 'unknown user';
-          }
-        }
-        if (!allowed) {
-          res.statusCode = status;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ ok: false, error }));
-          return;
-        }
-      }
+      // Permissions (AUTHZ_ENFORCE=1) and redaction are decided in server/db.mjs, as the Worker does.
       void handleDbHttp(req, res, url);
       return;
     }

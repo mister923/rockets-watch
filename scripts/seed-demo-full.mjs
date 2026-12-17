@@ -30,6 +30,8 @@ const root = resolve(here, '..');
 
 const target = (process.argv[2] || 'http://localhost:5202').replace(/\/$/, '');
 const eventId = process.argv[3] || 'irec-2026';
+// Rows are read, merged and written back, so reading them needs a staff session.
+const authHeaders = process.env.SEED_AUTH_TOKEN ? { Authorization: `Bearer ${process.env.SEED_AUTH_TOKEN}` } : {};
 
 // ---------------------------------------------------------------------------
 // Deterministic PRNG — every random draw in the BUILD phase comes from here.
@@ -63,14 +65,14 @@ function shuffle(arr) {
 // HTTP helpers
 // ---------------------------------------------------------------------------
 async function getJson(path) {
-  const res = await fetch(`${target}${path}`);
+  const res = await fetch(`${target}${path}`, { headers: authHeaders });
   if (!res.ok) throw new Error(`GET ${path} → ${res.status}`);
   return res.json();
 }
 async function post(entity, row) {
   const res = await fetch(`${target}/api/db/${entity}?event=${eventId}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify(row),
   });
   if (!res.ok) throw new Error(`POST ${entity}/${row.id} → ${res.status} ${await res.text()}`);
@@ -78,7 +80,7 @@ async function post(entity, row) {
 async function patch(entity, id, body) {
   const res = await fetch(`${target}/api/db/${entity}/${id}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`PATCH ${entity}/${id} → ${res.status} ${await res.text()}`);
@@ -87,7 +89,7 @@ async function uploadFile(buf, name, kind, contentType) {
   const safe = name.replace(/[^A-Za-z0-9._-]/g, '_');
   const res = await fetch(`${target}/api/files?name=${encodeURIComponent(safe)}&kind=${kind}`, {
     method: 'POST',
-    headers: { 'Content-Type': contentType },
+    headers: { 'Content-Type': contentType, ...authHeaders },
     body: buf,
   });
   if (!res.ok) throw new Error(`upload ${name} → ${res.status}`);
@@ -152,6 +154,10 @@ async function renderPdf(html) {
 // ---------------------------------------------------------------------------
 console.log(`Seeding full demo layer → ${target} (event ${eventId})\n`);
 const state = await getJson(`/api/db/state?event=${eventId}`);
+if (state.redacted) {
+  console.error('✗ Set SEED_AUTH_TOKEN to a staff session token: without it private details are withheld.');
+  process.exit(1);
+}
 if (state.empty || !(state.teams ?? []).length) {
   console.error('✗ No roster found — run scripts/cf-seed.mjs first.');
   process.exit(1);

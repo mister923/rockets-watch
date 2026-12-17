@@ -1,9 +1,12 @@
 /// <reference types="@cloudflare/workers-types" />
 import type { Env } from './types';
-import { handleDbHttp, loadState, getUserByEmail, listMembershipsForUser, DEFAULT_EVENT_ID, getEntity, upsertMembership } from './db';
+import { handleDbHttp, loadState, listMembershipsForUser, DEFAULT_EVENT_ID, getEntity, upsertMembership, type DbAccess } from './db';
 import { handleAuth, authenticate } from './auth';
 import { handleAccounts } from './accountAccess';
 import { authorizeDbWrite, can } from '../src/eventData/roles';
+import { authorizeOps } from '../src/eventData/sync/access';
+import { diffState, type Row } from '../src/eventData/sync/ops';
+import { REDACTED_ERROR, isRedacted } from '../src/eventData/sync/server';
 import type { Membership } from '../src/eventData/types';
 import { handlePayments } from './payments';
 import { handleWeather } from './weather';
@@ -20,41 +23,41 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
 }
 
-/** RBAC decision for a /api/db write: authenticate → load memberships → check
- *  the entity's required permission for the target event. */
+/** Who is asking, resolved at most once per request and only when the answer depends on it. */
+function accessOf(env: Env, req: Request): () => Promise<DbAccess & { signedIn: boolean }> {
+  let found: Promise<DbAccess & { signedIn: boolean }> | undefined;
+  return () => (found ??= (async () => {
+    const principal = await authenticate(env, req);
+    const memberships = principal ? ((await listMembershipsForUser(env, principal.userId)) as unknown as Membership[]) : [];
+    return { enforce: !!env.AUTHZ_ENFORCE, memberships, userId: principal?.userId, signedIn: !!principal };
+  })());
+}
+
+/**
+ * RBAC decision for a /api/db write. PATCH /state is decided change by change in
+ * patchState, with the same authorizeOps that judges an older client's snapshot here.
+ */
 async function authorizeDbWriteRequest(
   env: Env,
-  principal: { email: string } | null,
+  { memberships, userId, signedIn }: DbAccess & { signedIn: boolean },
   url: URL,
   req: Request,
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  if (!principal) return { ok: false, status: 401, error: 'authentication required' };
-  const user = await getUserByEmail(env, principal.email);
-  if (!user) return { ok: false, status: 401, error: 'unknown user' };
-  const memberships = (await listMembershipsForUser(env, user.id as string)) as unknown as Membership[];
-  const entity = url.pathname.slice('/api/db/'.length).split('/')[0];
-  const id = url.pathname.slice('/api/db/'.length).split('/')[1];
+  if (!signedIn) return { ok: false, status: 401, error: 'authentication required' };
+  const [entity, id] = url.pathname.slice('/api/db/'.length).split('/');
   const eventId = entity === 'events' && id ? id : url.searchParams.get('event') ?? DEFAULT_EVENT_ID;
+  if (entity === 'state' && req.method === 'PATCH') return { ok: true };
   if (!authorizeDbWrite(memberships, eventId, entity)) {
     return { ok: false, status: 403, error: `insufficient role to write ${entity}` };
   }
   if (entity === 'state' && req.method === 'PUT' && !can(memberships, eventId, 'event.manage')) {
-    const incoming = await req.clone().json<Json>();
-    const current = await loadState(env, eventId) ?? {};
+    const incoming = await req.clone().json<Row>();
+    if (isRedacted(incoming)) return { ok: false, status: 428, error: REDACTED_ERROR };
+    const current = (await loadState(env, eventId)) ?? { eventId };
     if (req.headers.get('If-Match') !== String(current.version ?? 1)) return { ok: false, status: 409, error: 'Event changed; refresh and reapply your action' };
-    for (const key of new Set([...Object.keys(incoming), ...Object.keys(current)])) {
-      if (['eventId', 'version', 'audit'].includes(key)) continue;
-      if (JSON.stringify(incoming[key] ?? null) === JSON.stringify(current[key] ?? null)) continue;
-      if (key === 'assignments' && can(memberships, eventId, 'graphics.control')) {
-        const stripMedia = (rows: unknown) => Array.isArray(rows) ? rows.map(({ liveVideoStatus: _video, updatedAt: _at, ...rest }) => rest) : rows;
-        if (JSON.stringify(stripMedia(incoming[key])) === JSON.stringify(stripMedia(current[key]))) continue;
-      }
-      const allowed = key === 'salvoPlan' ? can(memberships, eventId, 'queue.write') || can(memberships, eventId, 'pad.write')
-        : key === 'range' ? can(memberships, eventId, 'flight.write')
-        : key === 'lowerThirds' ? can(memberships, eventId, 'lowerThirds.write')
-        : authorizeDbWrite(memberships, eventId, key);
-      if (!allowed) return { ok: false, status: 403, error: `insufficient role to change ${key}` };
-    }
+    const rows = (e: string, rowId: string) => ((current[e] as Row[] | undefined) ?? []).find((row) => row.id === rowId);
+    const denied = authorizeOps({ memberships, userId }, eventId, diffState(current, incoming), rows);
+    if (denied) return { ok: false, status: 403, error: denied };
   }
   return { ok: true };
 }
@@ -124,7 +127,7 @@ export default {
     if (req.method === 'OPTIONS' && path.startsWith('/api/')) {
       return new Response(null, {
         status: 204,
-        headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' },
+        headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, If-Match' },
       });
     }
 
@@ -156,28 +159,29 @@ export default {
     if (path.startsWith('/api/db/')) {
       const accountResponse = await handleAccounts(req, env, url);
       if (accountResponse) return accountResponse;
+      const access = accessOf(env, req);
       // Per-permission RBAC on writes via the shared roles.authorizeDbWrite.
       // Enforced when AUTHZ_ENFORCE is set; otherwise log-only. Seed a
       // superAdmin (scripts/seed-staff.mjs) BEFORE enabling, or nobody can write.
       if (req.method !== 'GET' && req.method !== 'OPTIONS') {
-        const principal = await authenticate(env, req);
-        if (env.AUTHZ_ENFORCE) {
-          const decision = await authorizeDbWriteRequest(env, principal, url, req);
+        const who = await access();
+        if (who.enforce) {
+          const decision = await authorizeDbWriteRequest(env, who, url, req);
           if (!decision.ok) return json({ ok: false, error: decision.error }, decision.status);
         } else {
-          console.log(`[authz:log-only] ${req.method} ${path} — ${principal ? principal.email : 'ANONYMOUS'}`);
+          console.log(`[authz:log-only] ${req.method} ${path} — ${who.userId ?? 'ANONYMOUS'}`);
         }
       }
       if (path === '/api/db/events' && req.method === 'POST') {
         const input = await req.clone().json<Json>();
         if (typeof input.id !== 'string' || !input.id) return json({ error: 'Event id required' }, 400);
         if (await getEntity(env, 'events', input.id)) return json({ error: 'Event already exists; choose a different slug' }, 409);
-        const principal = await authenticate(env, req);
-        const result = await handleDbHttp(req, env, url);
-        if (result.ok && principal) await upsertMembership(env, { id: `event-admin-${crypto.randomUUID()}`, userId: principal.userId, role: 'eventAdmin', eventId: input.id, status: 'active', createdAt: new Date().toISOString() });
+        const { userId } = await access();
+        const result = await handleDbHttp(req, env, url, access);
+        if (result.ok && userId) await upsertMembership(env, { id: `event-admin-${crypto.randomUUID()}`, userId, role: 'eventAdmin', eventId: input.id, status: 'active', createdAt: new Date().toISOString() });
         return result;
       }
-      return handleDbHttp(req, env, url);
+      return handleDbHttp(req, env, url, access);
     }
     if (path.startsWith('/api/weather/')) return handleWeather(req, url, ctx);
     if (path === '/api/files' || path.startsWith('/api/files/')) return handleFiles(req, env, url);

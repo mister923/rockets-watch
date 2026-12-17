@@ -14,7 +14,9 @@
  *
  * Endpoints (mounted by the Vite relay plugin and the standalone cue-server):
  *   GET  /api/db/state[?event=slug]    → full EventState for that event
- *   PUT  /api/db/state[?event=slug]    → persist a full snapshot (atomic)
+ *   PATCH /api/db/state[?event=slug]   → apply field-level changes ({ ops } or { batches })
+ *   PUT  /api/db/state[?event=slug]    → persist a full snapshot (needs If-Match)
+ *   GET  /api/db/changes?event=&since= → changes since a version, or { reset: true }
  *   GET  /api/db/events                → list the event registry (unscoped)
  *   GET  /api/db/:entity[?event=slug]  → list rows for that event
  *   GET  /api/db/:entity/:id           → one row
@@ -22,12 +24,22 @@
  *   PATCH /api/db/:entity/:id          → shallow-merge a row
  *   DELETE /api/db/:entity/:id         → delete a row
  *
+ * Readers who are not signed in as staff get a redacted view. The rules are in
+ * src/eventData/sync and shared with worker/db.ts.
+ *
  * The DB file defaults to server/data/event.db (override with EVENT_DB_PATH).
  */
 import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { authorizeDbWrite, can } from '../src/eventData/roles.ts'
+import { authorizeOps, hasPublicRows, rowsToLoad, scopeFor, scopeKey, viewEvent, viewOps, viewRow, viewState } from '../src/eventData/sync/access.ts'
+import { COLLECTIONS as SCOPED, canonicalOrder, diffState } from '../src/eventData/sync/ops.ts'
+import {
+  KEEP_BATCH_DAYS, KEEP_VERSIONS, MAX_LOG_VERSIONS, PRUNE_EVERY, REDACTED_ERROR,
+  applyBatches, eventView, fillTeams, isRedacted, packLog, planSnapshot, readBatches, readLog, rowKey, snapshotLog, touchedRows,
+} from '../src/eventData/sync/server.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const DB_PATH = process.env.EVENT_DB_PATH || resolve(here, 'data', 'event.db')
@@ -71,16 +83,6 @@ const TABLES = {
   // Global team invitations — NOT in SCOPED (untouched by the destructive state PUT).
   invites: { cols: ['eventId', 'teamId', 'email', 'role', 'status', 'token'], bools: [] },
 }
-/** The event-scoped entity tables (everything except the registry + accounts). */
-const SCOPED = [
-  'teams', 'rockets', 'pads', 'assignments', 'flights', 'media', 'submissions', 'audit',
-  'fees', 'payments', 'checkpoints', 'checkpointSubmissions',
-  'rubrics', 'scoreSheets', 'judgeAssignments', 'ledgerEntries', 'teamScores',
-  'sessions', 'sessionSlots', 'awards', 'opsPipelines',
-]
-/** Rows written directly by peers (portal/judge) survive a stale controller snapshot. */
-const PRESERVE = ['submissions', 'audit', 'checkpointSubmissions', 'scoreSheets', 'judgeAssignments', 'ledgerEntries', 'payments']
-
 let db = null
 
 function open() {
@@ -93,6 +95,8 @@ function open() {
     db.exec(`CREATE TABLE IF NOT EXISTS ${name} (id TEXT PRIMARY KEY${extra ? ', ' + extra : ''}, doc TEXT NOT NULL)`)
   }
   db.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+  db.exec('CREATE TABLE IF NOT EXISTS event_changes (eventId TEXT NOT NULL, version INTEGER NOT NULL, part INTEGER NOT NULL DEFAULT 0, parts INTEGER NOT NULL DEFAULT 1, prev INTEGER NOT NULL, ops TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (eventId, version, part))')
+  db.exec('CREATE TABLE IF NOT EXISTS event_batches (id TEXT PRIMARY KEY, eventId TEXT NOT NULL, version INTEGER NOT NULL, at TEXT NOT NULL)')
   ensureColumns()
   migrateToMultiEvent()
   for (const name of SCOPED) db.exec(`CREATE INDEX IF NOT EXISTS idx_${name}_event ON ${name} (eventId)`)
@@ -154,7 +158,12 @@ function rowFor(name, obj) {
 function insertStmt(name) {
   const { cols, bools } = TABLES[name]
   const all = ['id', ...cols, ...bools, 'doc']
-  return open().prepare(`INSERT OR REPLACE INTO ${name} (${all.map((c) => `"${c}"`).join(', ')}) VALUES (${all.map((c) => '@' + c).join(', ')})`)
+  const values = `(${all.map((c) => `"${c}"`).join(', ')}) VALUES (${all.map((c) => '@' + c).join(', ')})`
+  const scoped = SCOPED.includes(name)
+  // Updating in place keeps a row's position in its list; the WHERE stops one event taking another's row.
+  return open().prepare(scoped || name === 'events'
+    ? `INSERT INTO ${name} ${values} ON CONFLICT(id) DO UPDATE SET ${all.slice(1).map((c) => `"${c}"=excluded."${c}"`).join(', ')}${scoped ? ` WHERE ${name}.eventId IS excluded.eventId` : ''}`
+    : `INSERT OR REPLACE INTO ${name} ${values}`)
 }
 
 function kvGet(key, fallback) {
@@ -168,7 +177,7 @@ function kvSet(key, value) {
 /** Docs for an entity, optionally filtered to one event (scoped tables only). */
 const docs = (name, eventId) =>
   eventId != null && SCOPED.includes(name)
-    ? open().prepare(`SELECT doc FROM ${name} WHERE eventId=?`).all(eventId).map((r) => JSON.parse(r.doc))
+    ? canonicalOrder(name, open().prepare(`SELECT doc FROM ${name} WHERE eventId=?`).all(eventId).map((r) => JSON.parse(r.doc)))
     : open().prepare(`SELECT doc FROM ${name}`).all().map((r) => JSON.parse(r.doc))
 
 const eventRow = (eventId) => {
@@ -180,13 +189,6 @@ const eventRow = (eventId) => {
 function resolveEventId(explicit) {
   if (explicit) return explicit
   return kvGet('activeEventId', DEFAULT_EVENT_ID)
-}
-
-function mergeRowsById(incoming = [], existing = []) {
-  const rows = new Map()
-  for (const item of existing) if (item?.id) rows.set(item.id, item)
-  for (const item of incoming) if (item?.id) rows.set(item.id, item)
-  return Array.from(rows.values())
 }
 
 /** Assemble the full EventState for one event, or null if never seeded. */
@@ -210,46 +212,103 @@ export function loadState(eventId) {
   return state
 }
 
-/** Persist a full snapshot for one event atomically (replace-all per entity table, event-scoped). */
-export function persistState(eventId, state, allowWipe = false) {
-  open()
-  const id = resolveEventId(eventId ?? state?.eventId)
-  // Guard: refuse to replace a populated event's scoped data with an empty
-  // snapshot (mirror of worker/db.ts). Legitimate clears pass ?wipe=1.
-  const incomingTeams = Array.isArray(state?.teams) ? state.teams.length : 0
-  if (incomingTeams === 0 && !allowWipe && docs('teams', id).length > 0) {
-    throw new Error(`refusing to overwrite populated event "${id}" with an empty state — pass ?wipe=1 to force`)
-  }
-  const txn = db.transaction((s) => {
-    // Upsert the event registry row, merging state-owned singletons without
-    // clobbering registry-owned fields (slug/status/config) it may already hold.
-    const cur = eventRow(id) ?? { id, slug: id, status: 'live', createdAt: new Date().toISOString() }
-    const m = s.meta ?? {}
-    const next = {
-      ...cur,
-      id,
-      name: m.name ?? cur.name ?? 'Untitled Event',
-      edition: m.edition ?? cur.edition,
-      location: m.location ?? cur.location,
-      eventRecordFt: m.eventRecordFt ?? cur.eventRecordFt,
-      eventRecordHolder: m.eventRecordHolder ?? cur.eventRecordHolder,
-      range: s.range ?? cur.range ?? defaultRange(),
-      lowerThirds: s.lowerThirds ?? cur.lowerThirds ?? defaultLowerThirds(),
-      salvoPlan: s.salvoPlan ?? cur.salvoPlan,
-      version: s.version ?? cur.version ?? 1,
-      updatedAt: new Date().toISOString(),
-    }
-    insertStmt('events').run(rowFor('events', next))
+const remove = (name, id, eventId) => db.prepare(`DELETE FROM ${name} WHERE id=? AND eventId=?`).run(id, eventId)
 
-    const preserved = Object.fromEntries(PRESERVE.map((n) => [n, docs(n, id)]))
-    for (const name of SCOPED) {
-      db.prepare(`DELETE FROM ${name} WHERE eventId=?`).run(id)
-      const stmt = insertStmt(name)
-      const items = PRESERVE.includes(name) ? mergeRowsById(s[name] ?? [], preserved[name] ?? []) : s[name] ?? []
-      for (const item of items) stmt.run(rowFor(name, { ...item, eventId: id }))
+/**
+ * The one way to change an event: run `plan` and its writes in a transaction,
+ * bump the version and log what changed. Mirrors commitChange in worker/db.ts,
+ * where the same guarantee needs a version guard and retries.
+ */
+function commitChange(eventId, plan) {
+  open()
+  return db.transaction(() => {
+    const at = new Date().toISOString()
+    const event = eventRow(eventId) ?? { id: eventId, slug: eventId, status: 'live', name: 'Untitled Event', createdAt: at }
+    event.range ??= defaultRange()
+    event.lowerThirds ??= defaultLowerThirds()
+    const version = Number(event.version ?? 1)
+    const { value, write } = plan(event, version)
+    if (!write) return { value, version }
+    const next = write.version ?? version + 1
+    insertStmt('events').run(rowFor('events', { ...(write.event ?? event), id: eventId, version: next, updatedAt: at }))
+    write.run()
+    db.prepare('DELETE FROM event_changes WHERE eventId=? AND version>=?').run(eventId, next)
+    const log = db.prepare('INSERT INTO event_changes(eventId,version,part,parts,prev,ops,at) VALUES(?,?,?,?,?,?,?)')
+    for (const r of packLog(next, version, write.log)) log.run(eventId, r.version, r.part, r.parts, r.prev, r.ops, at)
+    if (Math.floor(next / PRUNE_EVERY) !== Math.floor(version / PRUNE_EVERY)) {
+      db.prepare('DELETE FROM event_changes WHERE eventId=? AND version<?').run(eventId, next - KEEP_VERSIONS)
+      db.prepare('DELETE FROM event_batches WHERE at<?').run(new Date(Date.now() - KEEP_BATCH_DAYS * 86_400_000).toISOString())
     }
+    return { value, version: next, prev: version }
+  }).immediate()
+}
+
+/** Apply field-level changes. Each batch is accepted or refused on its own. */
+export function patchState(eventId, body, writer = null) {
+  const read = readBatches(body)
+  if (typeof read === 'string') return { status: 422, body: { ok: false, error: read } }
+  const { batches, single } = read
+  const { value: results, version, prev } = commitChange(eventId, (event, version) => {
+    const rows = new Map()
+    for (const [e, ids] of touchedRows(batches)) for (const id of ids) { const row = getEntity(e, id); if (row) rows.set(rowKey(e, id), row) }
+    const known = db.prepare('SELECT 1 FROM event_batches WHERE id=?')
+    const seen = new Set(batches.flatMap((b) => (b.id && known.get(b.id) ? [b.id] : [])))
+    const out = applyBatches({ eventId, event, rows, batches, seen, writer })
+    const changed = out.log.length > 0
+    const remember = db.prepare('INSERT INTO event_batches(id,eventId,version,at) VALUES(?,?,?,?)')
+    for (const id of out.accepted) remember.run(id, eventId, changed ? version + 1 : version, new Date().toISOString())
+    if (!changed) return { value: out.results }
+    return { value: out.results, write: { event: out.event, log: out.log, run: () => {
+      for (const { e, id, row } of out.changed) if (row) insertStmt(e).run(rowFor(e, row)); else remove(e, id, eventId)
+    } } }
   })
-  txn(state)
+  for (const r of results) if (r.error) r.error = fillTeams(r.error, (id) => getEntity('teams', id))
+  if (single && !results[0].ok) return { status: results[0].status ?? 422, body: { ok: false, error: results[0].error, version } }
+  return { status: 200, body: { ok: results.every((r) => r.ok), version, prev, ...(single ? {} : { results }) } }
+}
+
+/** Changes since a version, as this reader may see them. */
+export async function changesSince(eventId, since, memberships = []) {
+  const version = Number(eventRow(eventId)?.version ?? 1)
+  if (since === version) return { version, ops: [] }
+  if (!Number.isSafeInteger(since) || since > version) return { version, reset: true }
+  const rows = db.prepare('SELECT version,prev,part,parts,ops FROM event_changes WHERE eventId=? AND version>? AND version<=? ORDER BY version,part LIMIT ?').all(eventId, since, version, MAX_LOG_VERSIONS + 1)
+  const ops = rows.length > MAX_LOG_VERSIONS ? null : readLog(rows, since, version)
+  if (!ops) return { version, reset: true }
+  const scope = scopeFor(memberships, eventId)
+  if (!rowsToLoad(ops, scope)) return { version, reset: true }
+  const visible = await viewOps(ops, scope, (e, id) => {
+    if (e === 'event') { const event = eventRow(id); return event ? eventView(event) : undefined }
+    const row = getEntity(e, id)
+    return row?.eventId === eventId ? row : undefined
+  })
+  return { version, scope: scopeKey(scope), ops: visible }
+}
+
+/** Replace an event with a whole snapshot. Writes only the rows that differ. Returns the new version. */
+export function persistState(eventId, state, allowWipe = false, expectedVersion) {
+  const id = resolveEventId(eventId ?? state?.eventId)
+  const wanted = Number(state?.version)
+  if (expectedVersion !== undefined && (!Number.isSafeInteger(wanted) || wanted <= expectedVersion)) throw new Error('New revision must exceed base revision')
+  return commitChange(id, (event, current) => {
+    if (expectedVersion !== undefined && current !== expectedVersion) throw new Error(`event_revision_match: the event is at version ${current}, not ${expectedVersion}`)
+    const stored = Object.fromEntries(SCOPED.map((name) => [name, docs(name, id)]))
+    // Refuse to replace a populated event with an empty snapshot. Deliberate clears pass ?wipe=1.
+    if (!allowWipe && stored.teams.length > 0 && !(Array.isArray(state?.teams) && state.teams.length > 0)) {
+      throw new Error(`refusing to overwrite populated event "${id}" (${stored.teams.length} teams) with an empty state — pass ?wipe=1 to force`)
+    }
+    const plan = planSnapshot(id, event, stored, state)
+    for (const u of plan.upserts) if (u.isNew && getEntity(u.e, u.row.id)) throw new Error(`Cross-event or invalid ${u.e} row`)
+    return { value: undefined, write: {
+      event: plan.event,
+      version: Number.isSafeInteger(wanted) && (wanted > current || event.version === undefined) ? wanted : current + 1,
+      log: snapshotLog(id, plan),
+      run: () => {
+        for (const d of plan.deletes) remove(d.e, d.id, id)
+        for (const u of plan.upserts) insertStmt(u.e).run(rowFor(u.e, u.row))
+      },
+    } }
+  }).version
 }
 
 // ---- accounts (used by the auth seam) -------------------------------------
@@ -302,32 +361,17 @@ export function upsertMembership(row) {
 
 // ---- generic per-entity REST ----------------------------------------------
 
-function upsertEntity(name, obj, eventId) {
-  if (!obj.id) obj.id = `${name.slice(0, 3)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
-  if (SCOPED.includes(name) && obj.eventId == null) obj.eventId = eventId
-  insertStmt(name).run(rowFor(name, obj))
-  return obj
-}
 function getEntity(name, id) {
   const r = open().prepare(`SELECT doc FROM ${name} WHERE id=?`).get(id)
   return r ? JSON.parse(r.doc) : null
 }
-function patchEntity(name, id, patch) {
-  const cur = getEntity(name, id)
-  if (!cur) return null
-  const next = { ...cur, ...patch, id }
-  insertStmt(name).run(rowFor(name, next))
-  return next
-}
-function deleteEntity(name, id) {
-  const info = open().prepare(`DELETE FROM ${name} WHERE id=?`).run(id)
-  return info.changes > 0
-}
+const newRowId = (name) => `${name.slice(0, 3)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 
 // ---- HTTP -----------------------------------------------------------------
 
 function readBody(req) {
   return new Promise((res) => {
+    req.setEncoding?.('utf8')
     let d = ''
     req.on('data', (c) => (d += c))
     req.on('end', () => res(d))
@@ -337,12 +381,38 @@ function readBody(req) {
 function send(res, status, obj) {
   res.statusCode = status
   res.setHeader('Content-Type', 'application/json')
+  res.setHeader('Cache-Control', 'no-store')
   res.end(JSON.stringify(obj))
 }
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, If-Match')
+}
+
+/** Who is asking. Imported late because auth.mjs reads its accounts from this module. */
+async function whoIs(req) {
+  if (!req.headers?.authorization) return { memberships: [] }
+  const { authenticate } = await import('./auth.mjs')
+  const principal = authenticate(req)
+  const user = principal && getUserByEmail(principal.email)
+  if (!user || user.id !== principal.userId || user.active === false) return { memberships: [] }
+  return { userId: user.id, memberships: listMembershipsForUser(user.id) }
+}
+
+/** RBAC for a write. Mirrors authorizeDbWriteRequest in worker/index.ts. */
+function refuseWrite(req, entity, id, eventId, who, body) {
+  if (!who.userId) return [401, 'authentication required']
+  const target = entity === 'events' && id ? id : eventId
+  if (entity === 'state' && req.method === 'PATCH') return null
+  if (!authorizeDbWrite(who.memberships, target, entity)) return [403, `insufficient role to write ${entity}`]
+  if (entity === 'state' && req.method === 'PUT' && !isRedacted(body) && !can(who.memberships, target, 'event.manage')) {
+    const current = loadState(target) ?? { eventId: target }
+    if (req.headers['if-match'] !== String(current.version ?? 1)) return [409, 'Event changed; refresh and reapply your action']
+    const denied = authorizeOps(who, target, diffState(current, body), (e, rowId) => (current[e] ?? []).find((row) => row.id === rowId))
+    if (denied) return [403, denied]
+  }
+  return null
 }
 
 /** Returns true if it handled an /api/db/* request. */
@@ -354,41 +424,123 @@ export async function handleDbHttp(req, res, url) {
     res.end()
     return true
   }
+  const reply = (status, body) => { send(res, status, body); return true }
 
   try {
-    const rest = url.pathname.slice('/api/db/'.length)
-    const [entity, id] = rest.split('/')
+    const [entity, id] = url.pathname.slice('/api/db/'.length).split('/')
     const eventId = resolveEventId(url.searchParams.get('event'))
+    const write = req.method !== 'GET'
+    let body = {}
+    if (write && req.method !== 'DELETE') {
+      try { body = JSON.parse((await readBody(req)) || '{}') } catch { return reply(400, { ok: false, error: 'Invalid JSON' }) }
+    }
+    const who = await whoIs(req)
+    // Off by default in development. Seed a superAdmin (scripts/seed-staff.mjs) before setting AUTHZ_ENFORCE=1.
+    const enforce = !!process.env.AUTHZ_ENFORCE
+    if (write && enforce) {
+      const refusal = refuseWrite(req, entity, id, eventId, who, body)
+      if (refusal) return reply(refusal[0], { ok: false, error: refusal[1] })
+    }
+    const scope = scopeFor(who.memberships, eventId)
+
+    if (entity === 'changes') {
+      if (write) return reply(405, { ok: false, error: 'method' })
+      return reply(200, await changesSince(eventId, Number(url.searchParams.get('since') ?? NaN), who.memberships))
+    }
 
     if (entity === 'state') {
-      if (req.method === 'GET') return send(res, 200, loadState(eventId) ?? { empty: true }), true
-      if (req.method === 'PUT') {
-        const body = JSON.parse((await readBody(req)) || '{}')
-        try {
-          persistState(eventId, body, url.searchParams.get('wipe') === '1')
-        } catch (e) {
-          return send(res, 409, { ok: false, error: String(e?.message ?? e) }), true
-        }
-        return send(res, 200, { ok: true, version: body.version ?? 1 }), true
+      if (!write) {
+        const state = loadState(eventId)
+        return reply(200, state ? viewState(state, scope) : { empty: true })
       }
-      return send(res, 405, { ok: false, error: 'method' }), true
+      if (req.method === 'PATCH') {
+        const result = patchState(eventId, body, enforce ? who : null)
+        return reply(result.status, result.body)
+      }
+      if (req.method === 'PUT') {
+        const base = req.headers?.['if-match']
+        if (!/^\d+$/.test(base ?? '')) return reply(428, { error: 'Refresh this page: a base event revision is required' })
+        if (isRedacted(body)) return reply(428, { ok: false, error: REDACTED_ERROR })
+        try {
+          return reply(200, { ok: true, version: persistState(eventId, body, url.searchParams.get('wipe') === '1', Number(base)) })
+        } catch (e) {
+          return reply(409, { ok: false, error: String(e?.message ?? e) })
+        }
+      }
+      return reply(405, { ok: false, error: 'method' })
     }
 
-    if (!Object.keys(TABLES).includes(entity)) return send(res, 404, { ok: false, error: 'unknown entity' }), true
+    if (!Object.keys(TABLES).includes(entity)) return reply(404, { ok: false, error: 'unknown entity' })
+    const scoped = SCOPED.includes(entity)
 
-    if (req.method === 'GET') return send(res, 200, id ? (getEntity(entity, id) ?? { error: 'not found' }) : docs(entity, entity === 'events' ? null : eventId)), true
-    if (req.method === 'POST') {
-      const body = JSON.parse((await readBody(req)) || '{}')
-      return send(res, 200, { ok: true, row: upsertEntity(entity, body, eventId) }), true
+    if (!write) {
+      const view = (row) => (scoped ? viewRow(entity, row, scope) : entity === 'events' ? viewEvent(row, scope) : row)
+      if (scoped && scope.kind === 'public' && !hasPublicRows(entity)) return reply(401, { error: 'Sign in required' })
+      if (id) {
+        const row = getEntity(entity, id)
+        const visible = row && (!scoped || row.eventId === eventId) ? view(row) : null
+        return reply(visible ? 200 : 404, visible ?? { error: 'not found' })
+      }
+      return reply(200, docs(entity, scoped ? eventId : null).map(view).filter((row) => row !== null))
     }
-    if (req.method === 'PATCH' && id) {
-      const body = JSON.parse((await readBody(req)) || '{}')
-      const row = patchEntity(entity, id, body)
-      return send(res, row ? 200 : 404, row ? { ok: true, row } : { ok: false, error: 'not found' }), true
+
+    if (entity === 'events' && (id || (body.id && eventRow(body.id)))) {
+      const target = id ?? String(body.id)
+      const current = eventRow(target)
+      if (!current) return reply(404, { ok: false, error: 'not found' })
+      if (req.method === 'DELETE') {
+        db.prepare('DELETE FROM events WHERE id=?').run(target)
+        db.prepare('DELETE FROM event_changes WHERE eventId=?').run(target)
+        return reply(200, { ok: true })
+      }
+      const { value, version } = commitChange(target, (event) => {
+        const next = { ...event, ...body, id: target }
+        return { value: next, write: { event: next, log: [{ e: 'event', id: target, ref: 1 }], run: () => {} } }
+      })
+      return reply(200, { ok: true, row: { ...value, version } })
     }
-    if (req.method === 'DELETE' && id) return send(res, 200, { ok: deleteEntity(entity, id) }), true
-    return send(res, 405, { ok: false, error: 'method' }), true
+
+    if (!scoped) {
+      if (req.method === 'POST') {
+        if (!body.id) body.id = newRowId(entity)
+        insertStmt(entity).run(rowFor(entity, body))
+        return reply(200, { ok: true, row: body })
+      }
+      if (req.method === 'PATCH' && id) {
+        const cur = getEntity(entity, id)
+        if (!cur) return reply(404, { ok: false, error: 'not found' })
+        const next = { ...cur, ...body, id }
+        insertStmt(entity).run(rowFor(entity, next))
+        return reply(200, { ok: true, row: next })
+      }
+      if (req.method === 'DELETE' && id) return reply(200, { ok: db.prepare(`DELETE FROM ${entity} WHERE id=?`).run(id).changes > 0 })
+      return reply(405, { ok: false, error: 'method' })
+    }
+
+    if ((req.method === 'POST' && !id) || (req.method === 'PATCH' && id)) {
+      if (body.redacted) return reply(422, { ok: false, error: REDACTED_ERROR })
+      if (body.eventId != null && body.eventId !== eventId) return reply(403, { error: 'Event mismatch' })
+      const rowId = id ?? (body.id ? String(body.id) : newRowId(entity))
+      const { value } = commitChange(eventId, () => {
+        const current = getEntity(entity, rowId)
+        if (current && current.eventId !== eventId) return { value: id ? [404, { error: 'Not found in this event' }] : [403, { error: 'Event mismatch' }] }
+        if (id && !current) return { value: [404, { ok: false, error: 'not found' }] }
+        const row = { ...(id ? current : {}), ...body, id: rowId, eventId }
+        return { value: [200, { ok: true, row }], write: { log: [{ e: entity, id: rowId, ref: 1 }], run: () => insertStmt(entity).run(rowFor(entity, row)) } }
+      })
+      return reply(...value)
+    }
+    if (req.method === 'DELETE' && id) {
+      const { value } = commitChange(eventId, () => {
+        const current = getEntity(entity, id)
+        if (current && current.eventId !== eventId) return { value: [404, { error: 'Not found in this event' }] }
+        if (!current) return { value: [200, { ok: false }] }
+        return { value: [200, { ok: true }], write: { log: [{ e: entity, id, p: [] }], run: () => remove(entity, id, eventId) } }
+      })
+      return reply(...value)
+    }
+    return reply(405, { ok: false, error: 'method' })
   } catch (err) {
-    return send(res, 500, { ok: false, error: String(err?.message ?? err) }), true
+    return reply(500, { ok: false, error: String(err?.message ?? err) })
   }
 }

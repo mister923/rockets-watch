@@ -1,26 +1,41 @@
+/// <reference types="vite/client" />
 import type { EventState } from './types';
-import { makeSampleEventState } from './sampleData';
+import { touchesWithheld, viewState } from './sync/access';
+import { COLLECTIONS, EVENT_KEYS, applyOps, clone, deepEqual, diffState, draftOf, historyStep, isClaim, isObject, overwritten, valueAt, type HistoryStep, type Op, type Row } from './sync/ops';
+import type { BatchResult } from './sync/server';
+import { EditLog, copies, entryId, readToken, retireOldCopies, userOf, type Entry } from './sync/storage';
 
 /**
- * Local-first reactive store for the whole competition state.
+ * Reactive store for the whole competition state.
  *
- * - Canonical state lives in memory, persisted to localStorage on every change.
- * - Operators poll durable, authorized state every three seconds.
- * - Snapshot writes carry the last confirmed server revision. Production D1
- *   rejects a stale base atomically, so simultaneous edits cannot silently win.
+ * state = the last state the server confirmed + this operator's unconfirmed
+ * edits. An edit is sent as field-level changes, so people working on different
+ * things never overwrite each other. Until the server confirms it, it stays in
+ * this browser's outbox, which survives a closed page or a lost connection.
  *
- * The /overlay never imports this — it only renders self-contained payloads the
- * controller sends. That keeps event data, graphics control and render state
- * cleanly separated.
+ * The /overlay never imports this: it only renders self-contained payloads the
+ * controller sends.
  */
 
-// Bump when the seed roster changes so a fresh seed isn't shadowed by an older
-// persisted snapshot. v6 = multi-event (per-event storage key + eventId scoping).
-const STORAGE_PREFIX = 'rocket-event-state-v6';
 const ACTIVE_EVENT_KEY = 'rocket-active-event';
 export const DEFAULT_EVENT_ID = 'irec-2026';
 
+const TICK_MS = 1000;
+const POLL_MS = 3000;
+/** Long enough to gather a burst of edits into one request. */
+const SEND_DELAY_MS = 60;
+const MAX_UNDO = 30;
+const MAX_SEND_CHARS = 800_000;
+/** Browsers allow 64 KB in flight for a closing page. An ordinary send uses at most half, leaving room for the last one. */
+const KEEPALIVE_BYTES = 30_000;
+const COPY_EVERY_MS = 60_000;
+/** How long a local mirror of a row written elsewhere waits for the server to report that row. */
+const MIRROR_MS = 60_000;
+/** Practice edits kept as a log before they are folded into the saved copy. */
+const FOLD_AFTER = 200;
+
 export type StoreListener = (state: EventState) => void;
+export type SaveStatus = 'loading' | 'saved' | 'saving' | 'offline' | 'rejected';
 
 function uid(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -39,21 +54,7 @@ export function resolveActiveEventId(): string {
   return DEFAULT_EVENT_ID;
 }
 
-const storageKeyFor = (eventId: string): string => `${STORAGE_PREFIX}:${eventId}`;
-
-function loadPersisted(eventId: string): EventState | null {
-  try {
-    const raw = localStorage.getItem(storageKeyFor(eventId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as EventState;
-    if (parsed && typeof parsed === 'object' && Array.isArray(parsed.teams)) return parsed;
-  } catch {
-    /* corrupt / unavailable storage → fall back to samples */
-  }
-  return null;
-}
-
-/** Relay base for the SQLite REST API — same origin by default, override with ?api=. */
+/** Relay base for the REST API — same origin by default, override with ?api=. */
 function apiBase(): string {
   try {
     const p = new URLSearchParams(window.location.search).get('api');
@@ -82,122 +83,72 @@ function emptyEventState(eventId: string): EventState {
   };
 }
 
+const SYNCED_KEYS = new Set(['eventId', 'version', ...COLLECTIONS, ...EVENT_KEYS]);
+const changes = (n: number) => (n === 1 ? '1 change' : `${n} changes`);
+const byteLength = (text: string) => new Blob([text]).size;
+const byAge = (a: Entry, b: Entry) => (a.id < b.id ? -1 : 1);
+
+interface UndoItem extends HistoryStep { entries: string[] }
+
 class EventStore {
   readonly practice = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('practice');
-  private state: EventState;
-  private listeners = new Set<StoreListener>();
+  /** False until real event data has loaded. Edits are not accepted before that. */
+  ready = false;
+  lastSavedAt?: string;
+
   private readonly eventId: string;
-  private saveTimer: ReturnType<typeof setTimeout> | null = null;
-  private serverTimer: ReturnType<typeof setTimeout> | null = null;
-  /** True once hydrate() has read the durable store — gates all server writes. */
-  private hydrated = false;
-  private undoStack: EventState[] = [];
-  private redoStack: EventState[] = [];
-  private historyPending = false;
-  saveError: string | null = null;
-  private writing = false;
-  private dirty = false;
+  private listeners = new Set<StoreListener>();
+  /** What the server last confirmed, and whether parts of it were withheld from this reader. */
+  private base: EventState;
+  private redacted = false;
+  private scope?: string;
+  private state: EventState;
+  /** Keys of the state that live only in this page (voiceClock). */
+  private local: Row = {};
+  private pending: Entry[] = [];
+  /** Changes the server already has but has not reported back yet: until `version` when known, else until it reports those rows. */
+  private mirrors: { ops: Op[]; until: number; version?: number }[] = [];
+  private log: EditLog;
+
+  private action: { entry: Entry; before: EventState; history?: UndoItem } | null = null;
+  private undoStack: UndoItem[] = [];
+  private redoStack: UndoItem[] = [];
+
+  private token: string | null = readToken();
+  private user: string | null = userOf(this.token);
+  /** A token the server no longer accepts. */
+  private expiredToken: string | null = null;
+  private mustLoad = true;
+  private loading = false;
   private polling = false;
-  private serverVersion = 1;
+  private pollAgain = false;
+  private sending = false;
+  private oneByOne = false;
+  private copied = false;
+  private sendTimer: ReturnType<typeof setTimeout> | null = null;
+  private copyTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastPoll = 0;
+  private failures = 0;
+  private retryAt = 0;
+  private refusal: { message: string; at: number } | null = null;
+  private notice: string | null = null;
 
   constructor(eventId: string = resolveActiveEventId()) {
     this.eventId = eventId;
-    const seed = loadPersisted(this.practice ? `${eventId}:practice` : eventId) ?? (eventId === DEFAULT_EVENT_ID ? makeSampleEventState() : emptyEventState(eventId));
-    this.state = { ...seed, eventId };
-
-    // Only durable, authorized writes may change another operator's data.
-    // The cue relay is for broadcast graphics, not authentication of event state.
-    if (!this.practice) setInterval(() => void this.refreshRemote(), 3000);
-
-    // hydrate from the durable SQLite store (the system of record); localStorage
-    // is now just an offline cache for instant first paint.
-    void this.hydrate();
-  }
-
-  private stateUrl(): string {
-    return `${apiBase()}/api/db/state?event=${encodeURIComponent(this.eventId)}`;
-  }
-
-  /** Pull the durable snapshot from the relay DB; seed it if empty. */
-  private async hydrate(): Promise<void> {
-    if (this.practice && loadPersisted(`${this.eventId}:practice`)) { this.hydrated = true; return; }
-    try {
-      const res = await fetch(this.stateUrl());
-      if (!res.ok) return;
-      const data = (await res.json()) as EventState & { empty?: boolean };
-      // We now have a definitive answer from the system of record — from here on
-      // it's safe to persist. Until this point, our state is only the offline
-      // cache or a synthetic fallback (empty / sample); PUTting that would
-      // clobber a freshly-seeded server before we ever read it.
-      this.hydrated = true;
-      if (data && !data.empty && typeof data.version === 'number') {
-        // The durable DB is the system of record. A higher localStorage version
-        // can be stale if another browser has since accepted portal data.
-        this.state = { ...data, eventId: this.eventId };
-        this.serverVersion = data.version;
-        this.dirty = false;
-        this.undoStack = [];
-        this.redoStack = [];
-        this.persist();
-        this.emit();
-      } else {
-        this.state = { ...this.state, version: Math.max(2, this.state.version) };
-        this.persistToServer(); // empty DB — seed it from our state
-      }
-    } catch {
-      /* relay offline → localStorage-only for this session */
-    }
-  }
-
-  /** Debounced full-snapshot PUT to the durable store. */
-  private persistToServer(): void {
-    if (this.practice) return;
-    // Never write back before we've read the durable store — otherwise a fresh
-    // tab's fallback state races hydrate() and wipes seeded data.
-    if (!this.hydrated) return;
-    this.dirty = true;
-    if (this.serverTimer) clearTimeout(this.serverTimer);
-    this.serverTimer = setTimeout(() => {
-      this.serverTimer = null;
-      if (this.writing) { this.persistToServer(); return; }
-      this.writing = true;
-      const sentVersion = this.state.version;
-      try {
-        // Attach the auth bearer so the write passes server-side enforcement
-        // (AUTHZ_ENFORCE). Read localStorage directly to avoid an import cycle
-        // with lib/auth (which pulls in eventData/*).
-        const headers: Record<string, string> = { 'Content-Type': 'application/json', 'If-Match': String(this.serverVersion) };
-        try {
-          const tok = localStorage.getItem('rw-auth-token');
-          if (tok) headers.Authorization = `Bearer ${tok}`;
-        } catch {
-          /* no storage */
-        }
-        void fetch(this.stateUrl(), {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify(this.state),
-        }).then((res) => {
-          this.writing = false;
-          if (res.ok) this.serverVersion = sentVersion;
-          if (res.ok && this.state.version === sentVersion) this.dirty = false;
-          this.saveError = res.ok ? null : `Changes were not saved (${res.status}). Check your connection and event permissions.`;
-          this.emit();
-          if ([401, 403, 409, 428].includes(res.status)) {
-            try { localStorage.setItem(`${storageKeyFor(this.eventId)}:unsaved`, JSON.stringify(this.state)); } catch { /* best effort */ }
-            if (this.serverTimer) clearTimeout(this.serverTimer);
-            this.saveError = res.status === 409 ? 'Another operator changed this event. Latest data restored; please reapply your last action. An unsaved copy is retained in this browser.' : `Changes rejected (${res.status}). Latest data restored; check your event role or refresh the page.`;
-            void this.hydrate();
-          } else if (res.ok && this.dirty) this.persistToServer();
-        }).catch(() => {
-          this.writing = false;
-          this.saveError = 'Changes are local only. The server could not be reached.';
-          this.emit();
-        });
-      } catch {
-        /* offline — localStorage + bus still hold the state */
-      }
-    }, 400);
+    this.base = this.state = emptyEventState(eventId);
+    this.log = this.openLog();
+    void retireOldCopies().catch(() => { /* no IndexedDB: the old keys stay */ });
+    void this.boot();
+    setInterval(() => this.tick(), TICK_MS);
+    window.addEventListener('online', () => { this.retryAt = 0; this.tick(); });
+    window.addEventListener('pageshow', () => { this.lastPoll = 0; this.tick(); });
+    window.addEventListener('storage', () => this.tick());
+    window.addEventListener('rw-auth-changed', () => this.tick());
+    window.addEventListener('pagehide', () => this.sendBeforeClosing());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') void this.send();
+      else { this.lastPoll = 0; this.tick(); }
+    });
   }
 
   // ---- reads -------------------------------------------------------------
@@ -211,46 +162,77 @@ class EventStore {
     return () => this.listeners.delete(listener);
   }
 
+  get status(): SaveStatus {
+    if (!this.ready) return 'loading';
+    if (this.refusal) return 'rejected';
+    if (this.failures > 0 || this.expiredToken) return 'offline';
+    return this.pendingCount > 0 ? 'saving' : 'saved';
+  }
+
+  /** Local edits the server has not confirmed. */
+  get pendingCount(): number {
+    return this.practice ? 0 : this.pending.length;
+  }
+
+  /** What to tell the operator when something did not save, in plain language. */
+  get saveError(): string | null {
+    if (this.refusal) return this.refusal.message;
+    const waiting = this.pendingCount;
+    if (this.expiredToken) return `Your sign-in has expired. Sign in again to save ${waiting > 0 ? changes(waiting) : 'changes'}.`;
+    if (this.failures > 0 && !this.ready) return 'The server cannot be reached, so the event has not loaded. Trying again.';
+    if (this.failures > 0 && waiting > 0) {
+      return `${this.notice ? `${this.notice} ` : ''}${changes(waiting)} kept on this device, to be sent when the server can be reached.`;
+    }
+    return this.notice;
+  }
+
+  dismissSaveError(): void {
+    if (!this.refusal) return;
+    this.refusal = null;
+    this.emit();
+  }
+
+  get canUndo(): boolean { return this.undoStack.length > 0 && !this.action; }
+  get canRedo(): boolean { return this.redoStack.length > 0 && !this.action; }
+
   // ---- writes ------------------------------------------------------------
 
   /**
-   * Apply a mutation. The mutator receives a deep-ish working copy it may edit
-   * freely (or return a new state). Bumps the version, persists, notifies and
-   * broadcasts. Keep mutations small and synchronous.
+   * Apply a mutation. The mutator receives a working copy it may edit freely (or
+   * return a new state). All updates in one synchronous action are one undo step,
+   * and the server accepts or refuses them together.
+   *
+   * persistServer: false mirrors a row the caller has already written through
+   * the entity API; it is not sent again.
    */
   update(mutator: (draft: EventState) => EventState | void, opts: { persistServer?: boolean } = {}): void {
-    const draft: EventState = structuredClone(this.state);
-    const result = mutator(draft) ?? draft;
-    if (JSON.stringify(result) === JSON.stringify(this.state)) return;
-    if (!this.historyPending) {
-      this.undoStack.push(structuredClone(this.state));
-      if (this.undoStack.length > 30) this.undoStack.shift();
-      this.redoStack = [];
-      this.historyPending = true;
-      queueMicrotask(() => { this.historyPending = false; this.emit(); });
+    const mirror = opts.persistServer === false;
+    if (!this.ready) {
+      if (!mirror) this.refuse('The event is still loading, so that change was not made. Try again in a moment.');
+      return;
     }
-    result.version = this.state.version + 1;
-    this.state = result;
-    this.persist();
-    this.emit();
-    this.broadcast();
-    if (opts.persistServer !== false) this.persistToServer();
+    const draft = draftOf(this.state);
+    const result = (mutator(draft) ?? draft) as EventState;
+    const ops = diffState(this.state, result, { preservedDeletes: mirror });
+    let localChanged = false;
+    for (const key of Object.keys(result)) {
+      const value = (result as unknown as Row)[key];
+      if (SYNCED_KEYS.has(key) || deepEqual(value, (this.state as unknown as Row)[key])) continue;
+      this.local = { ...this.local, [key]: clone(value) };
+      localChanged = true;
+    }
+    if (localChanged) this.state = { ...this.state, ...this.local };
+    if (ops.length > 0) this.commit(ops, mirror);
+    else if (localChanged) this.emit();
   }
 
   /** Replace the whole state (import / reset). */
   replace(next: EventState): void {
-    this.state = { ...next, version: this.state.version + 1 };
-    this.persist();
-    this.emit();
-    this.broadcast();
-    this.persistToServer();
+    this.update(() => next);
   }
 
-  get canUndo(): boolean { return this.undoStack.length > 0 && !this.historyPending; }
-  get canRedo(): boolean { return this.redoStack.length > 0 && !this.historyPending; }
-
-  undo(): void { this.restoreHistory(this.undoStack, this.redoStack, 'undo'); }
-  redo(): void { this.restoreHistory(this.redoStack, this.undoStack, 'redo'); }
+  undo(): void { this.travel(this.undoStack, this.redoStack, 'undo'); }
+  redo(): void { this.travel(this.redoStack, this.undoStack, 'redo'); }
 
   resetPractice(): void {
     if (!this.practice) throw new Error('Reset is available only in a practice copy');
@@ -261,51 +243,419 @@ class EventStore {
     });
   }
 
-  private restoreHistory(from: EventState[], to: EventState[], action: string): void {
-    if (this.historyPending) return;
-    const next = from.pop();
-    if (!next) return;
-    to.push(structuredClone(this.state));
-    next.audit = [{ id: uid(), at: nowISO(), actor: 'operator', action: `history.${action}` }, ...this.state.audit].slice(0, 500);
-    this.replace(next);
+  private commit(ops: Op[], mirror: boolean, history?: UndoItem): void {
+    for (const op of ops) if (op.p.length === 0 && isObject(op.v)) op.v.eventId ??= this.eventId;
+    if (mirror && !this.practice) {
+      this.mirrors.push({ ops, until: Date.now() + MIRROR_MS });
+      this.state = applyOps(this.state, ops);
+      this.emit();
+      return;
+    }
+    if (this.redacted && !this.practice && ops.some(touchesWithheld)) {
+      this.refuse(!this.token ? 'Sign in to make that change.'
+        : this.mustLoad ? 'Your sign-in is still loading, so that change was not made. Try again in a moment.'
+        : 'This account cannot make that change. If it should, sign in again.');
+      return;
+    }
+    if (!this.action) {
+      const entry: Entry = { id: entryId(), user: this.user, at: nowISO(), ops: [] };
+      this.action = { entry, before: this.state, history };
+      this.pending = [...this.pending, entry];
+      queueMicrotask(() => this.finishAction());
+    }
+    const { entry } = this.action;
+    entry.ops = [...entry.ops, ...ops];
+    this.state = applyOps(this.state, ops);
+    if (this.practice) this.state = { ...this.state, version: this.state.version + 1 };
+    const kept = this.log.write(entry);
+    if (kept !== true) void kept.then((ok) => { if (!ok) this.refuse('This browser has no room to keep changes. Leave the page open until everything is saved.'); });
+    this.emit();
+    this.sendSoon();
+  }
+
+  private finishAction(): void {
+    if (!this.action) return;
+    const { entry, before, history } = this.action;
+    this.action = null;
+    if (history) history.entries.push(entry.id);
+    else {
+      const step = historyStep(before, applyOps(before, entry.ops));
+      if (step.undo.length > 0) {
+        this.undoStack.push({ ...step, entries: [entry.id] });
+        if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
+        this.redoStack = [];
+      }
+    }
+    if (this.practice && this.pending.length >= FOLD_AFTER) void this.foldPractice();
+    this.emit();
+  }
+
+  /** Undo or redo this operator's last action, leaving everything other people did. */
+  private travel(from: UndoItem[], to: UndoItem[], direction: 'undo' | 'redo'): void {
+    if (this.action || !this.ready) return;
+    const item = from.pop();
+    if (!item) return;
+    const [applied, ops] = direction === 'undo' ? [item.redo, item.undo] : [item.undo, item.redo];
+    if (overwritten(this.state, applied)) {
+      this.refuse(`Cannot ${direction} that change: the same item has been changed again since, so it was left as it is.`);
+      return;
+    }
+    to.push(item);
+    const id = uid();
+    const audit: Op = { e: 'audit', id, p: [], v: { id, at: nowISO(), actor: 'operator', action: `history.${direction}` } };
+    this.commit([...ops.map((op) => (isClaim(op) ? { ...op, was: valueAt(this.state, op) ?? null } : op)), audit], false, item);
+  }
+
+  // ---- talking to the server ---------------------------------------------
+
+  private request(path: 'state' | 'changes', query = '', init: RequestInit = {}): Promise<Response> {
+    const headers: Record<string, string> = { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers as Record<string, string> | undefined) };
+    if (this.token) headers.Authorization = `Bearer ${this.token}`;
+    return fetch(`${apiBase()}/api/db/${path}?event=${encodeURIComponent(this.eventId)}${query}`, { cache: 'no-store', ...init, headers });
+  }
+
+  private openLog(): EditLog {
+    const log = new EditLog(this.practice ? `rw-practice:v1:${this.eventId}:${this.user ?? ''}:` : `rw-outbox:v1:${this.eventId}:`);
+    const entries = log.read();
+    this.pending = entries.filter((e) => this.isOwn(e));
+    this.noteOthers(entries);
+    return log;
+  }
+
+  private isOwn(entry: Entry): boolean {
+    return this.practice || entry.user === null || entry.user === this.user;
+  }
+
+  /** Another person's unsent edits wait in storage until they sign in again. */
+  private noteOthers(entries: Entry[]): void {
+    const others = entries.filter((e) => !this.isOwn(e)).length;
+    this.notice = others > 0 ? `${changes(others)} made by another account on this device will be sent when that person signs in again.` : null;
+  }
+
+  private async boot(): Promise<void> {
+    const overflow = await this.log.readOverflow().catch(() => []);
+    const known = new Set(this.pending.map((e) => e.id));
+    const extra = overflow.filter((e) => this.isOwn(e) && !known.has(e.id));
+    if (extra.length > 0) this.pending = [...this.pending, ...extra].sort(byAge);
+    this.tick();
+  }
+
+  private tick(): void {
+    const token = readToken();
+    if (token !== this.token) this.changeUser(token);
+    const now = Date.now();
+    const fresh = this.mirrors.filter((m) => m.until > now);
+    if (fresh.length !== this.mirrors.length) { this.mirrors = fresh; this.rebuild(); }
+    if (now < this.retryAt) return;
+    if (this.mustLoad) { void (this.practice ? this.loadPractice() : this.load()); return; }
+    if (this.practice) return;
+    if (!this.sendTimer) void this.send();
+    if (now - this.lastPoll >= POLL_MS) void this.poll();
+  }
+
+  private changeUser(token: string | null): void {
+    const user = userOf(token);
+    const same = user === this.user;
+    this.token = token;
+    this.user = user;
+    this.expiredToken = null;
+    this.mustLoad = true;
+    this.retryAt = 0;
+    if (same) return;
+    this.undoStack = [];
+    this.redoStack = [];
+    this.mirrors = [];
+    this.log = this.openLog();
+    if (this.practice) this.ready = false;
+    else {
+      // Do not leave private details on screen or on disk for whoever comes next.
+      void copies.remove(`live/${this.eventId}`).catch(() => {});
+      if (this.ready) this.setBase(viewState(this.base as unknown as Row, { kind: 'public' }));
+    }
+    this.rebuild();
+  }
+
+  private failed(): void {
+    this.failures++;
+    this.retryAt = Date.now() + Math.min(30_000, 1000 * 2 ** (this.failures - 1)) * (0.75 + Math.random() / 2);
+    this.emit();
+  }
+
+  private reached(): void {
+    if (this.failures === 0) return;
+    this.failures = 0;
+    this.retryAt = 0;
+    this.emit();
+  }
+
+  private setBase(data: Row): void {
+    const { redacted, scope, ...state } = data;
+    this.base = { ...emptyEventState(this.eventId), ...state, eventId: this.eventId } as EventState;
+    this.redacted = !!redacted;
+    this.scope = scope as string | undefined;
+  }
+
+  /** Download the whole event. */
+  private async load(): Promise<void> {
+    if (this.loading) return;
+    this.loading = true;
+    const token = this.token;
+    try {
+      const res = await this.request('state');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as Row;
+      if (token !== this.token) return;
+      if (data.empty && import.meta.env.DEV && this.eventId === DEFAULT_EVENT_ID && (await this.seedSample())) return;
+      this.setBase(data.empty ? {} : data);
+      this.noteOthers(this.log.read());
+      this.mustLoad = false;
+      this.ready = true;
+      this.failures = 0;
+      this.retryAt = 0;
+      this.lastPoll = Date.now();
+      this.rebuild();
+      this.copySoon();
+      void this.send();
+    } catch {
+      if (token !== this.token) return;
+      if (!this.ready) await this.showSavedCopy();
+      this.failed();
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  /** Development only: fill an empty local database with the sample roster. The next tick loads it. */
+  private async seedSample(): Promise<boolean> {
+    const { makeSampleEventState } = await import('./sampleData');
+    const sample = { ...makeSampleEventState(), eventId: this.eventId, version: 2 };
+    return (await this.request('state', '', { method: 'PUT', headers: { 'If-Match': '1' }, body: JSON.stringify(sample) })).ok;
+  }
+
+  /** With no server, show the copy this person last saw, and say that it is one. */
+  private async showSavedCopy(): Promise<void> {
+    const copy = await copies.get(`live/${this.eventId}`).catch(() => undefined);
+    if (!copy || copy.user !== this.user) return;
+    this.setBase({ ...copy.state, redacted: copy.scope !== 'staff', scope: copy.scope });
+    this.ready = true;
+    this.notice = `Offline: showing the copy saved on this device at ${new Date(copy.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`;
+    this.rebuild();
+  }
+
+  /** Fetch what changed since the confirmed version. */
+  private async poll(): Promise<void> {
+    if (!this.ready) return;
+    if (this.polling) { this.pollAgain = true; return; }
+    this.polling = true;
+    this.pollAgain = false;
+    this.lastPoll = Date.now();
+    const token = this.token;
+    try {
+      const res = await this.request('changes', `&since=${this.base.version}`, { signal: AbortSignal.timeout(20_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { version: number; ops?: Op[]; scope?: string; reset?: boolean };
+      if (token !== this.token) return;
+      this.reached();
+      if (data.reset || (data.scope !== undefined && data.scope !== this.scope)) { this.mustLoad = true; void this.load(); return; }
+      if (data.version <= this.base.version) return;
+      const ops = data.ops ?? [];
+      this.base = { ...applyOps(this.base, ops), version: data.version };
+      const reported = new Set(ops.map((op) => `${op.e}/${op.id}`));
+      this.mirrors = this.mirrors.filter((m) => (m.version ? m.version > data.version : !m.ops.some((op) => reported.has(`${op.e}/${op.id}`))));
+      this.rebuild();
+      this.copySoon();
+    } catch {
+      if (token === this.token) this.failed();
+    } finally {
+      this.polling = false;
+      if (this.pollAgain && this.failures === 0) void this.poll();
+    }
+  }
+
+  private sendSoon(): void {
+    if (this.practice || this.sendTimer) return;
+    this.sendTimer = setTimeout(() => { this.sendTimer = null; void this.send(); }, SEND_DELAY_MS);
+  }
+
+  /** The oldest unconfirmed edits that fit in one request. Order matters: later edits build on earlier ones. */
+  private nextBatch(limit: number): { entries: Entry[]; body: string } {
+    const entries: Entry[] = [];
+    const parts: string[] = [];
+    let size = 0;
+    for (const entry of this.pending) {
+      const part = JSON.stringify({ id: entry.id, ops: entry.ops });
+      if (entries.length > 0 && (size + part.length > limit || entries.length >= (this.oneByOne ? 1 : 200))) break;
+      entries.push(entry);
+      parts.push(part);
+      size += part.length;
+    }
+    return { entries, body: `{"batches":[${parts.join(',')}]}` };
+  }
+
+  private async send(): Promise<void> {
+    if (this.practice || this.sending || this.action || this.pending.length === 0 || !this.ready || this.expiredToken || Date.now() < this.retryAt) return;
+    this.sending = true;
+    const token = this.token;
+    const { entries, body } = this.nextBatch(MAX_SEND_CHARS);
+    const refuseAll = (error: string) => this.settle(entries, this.base.version, entries.map((e) => ({ id: e.id, ok: false, error })));
+    try {
+      const size = byteLength(body);
+      // keepalive lets a small request finish even if the page closes right after the edit.
+      const res = await this.request('state', '', { method: 'PATCH', body, keepalive: size < KEEPALIVE_BYTES && this.failures === 0, signal: AbortSignal.timeout(30_000 + size / 20) });
+      const data = (await res.json().catch(() => null)) as { version?: number; prev?: number; results?: BatchResult[]; error?: string } | null;
+      if (res.ok && data?.results) {
+        this.reached();
+        this.settle(entries, data.version ?? this.base.version, data.results, data.prev);
+        return;
+      }
+      if (token !== this.token) return;
+      if (res.status === 401) {
+        this.reached();
+        if (token) { this.expiredToken = token; this.emit(); } else refuseAll('Sign in to make changes');
+      } else if ([400, 403, 413, 422].includes(res.status)) {
+        this.reached();
+        if (entries.length > 1) this.oneByOne = true; // send them singly to find the one that is refused
+        else refuseAll(data?.error ?? `The server refused it (${res.status})`);
+      } else throw new Error(`HTTP ${res.status}`);
+    } catch {
+      if (token === this.token) this.failed();
+    } finally {
+      this.sending = false;
+      if (this.pending.length > 0 && this.failures === 0 && !this.expiredToken) this.sendSoon();
+    }
+  }
+
+  /** Take the server's answer: confirmed edits join the base, refused ones are undone and reported. */
+  private settle(entries: Entry[], version: number, results: BatchResult[], prev?: number): void {
+    const byId = new Map(results.map((r) => [r.id, r]));
+    const answered = entries.filter((e) => byId.has(e.id));
+    for (const entry of answered) this.log.remove(entry.id);
+    const ids = new Set(answered.map((e) => e.id));
+    this.pending = this.pending.filter((e) => !ids.has(e.id));
+    const confirmed = answered.filter((e) => byId.get(e.id)!.ok);
+    const refused = answered.filter((e) => !byId.get(e.id)!.ok);
+
+    let fetchRest = false;
+    if (version > this.base.version) {
+      const ops = confirmed.filter((e) => !byId.get(e.id)!.duplicate).flatMap((e) => e.ops);
+      // `prev` is the version our changes went on top of. Unless that is ours, somebody else's come first: fetch them in order.
+      fetchRest = prev !== this.base.version;
+      if (fetchRest) this.mirrors.push({ ops, version, until: Date.now() + MIRROR_MS });
+      else this.base = { ...applyOps(this.base, ops), version };
+    }
+    if (confirmed.length > 0) {
+      this.lastSavedAt = nowISO();
+      // Leave an earlier refusal up long enough to be read.
+      if (this.refusal && Date.now() - this.refusal.at > 10_000) this.refusal = null;
+      this.copySoon();
+    }
+    if (refused.length > 0) {
+      const gone = new Set(refused.map((e) => e.id));
+      const stands = (item: UndoItem) => !item.entries.some((id) => gone.has(id));
+      this.undoStack = this.undoStack.filter(stands);
+      this.redoStack = this.redoStack.filter(stands);
+      const reasons = [...new Set(refused.map((e) => byId.get(e.id)!.error ?? 'The server refused it'))];
+      this.refusal = { message: `Not saved: ${reasons.join('. ')}. ${refused.length === 1 ? 'That change was' : `${changes(refused.length)} were`} undone.`, at: Date.now() };
+    }
+    if (this.pending.length === 0) this.oneByOne = false;
+    this.rebuild();
+    if (fetchRest) void this.poll();
+  }
+
+  /** The page may be gone in a moment. Whatever does not get through is still in the outbox. */
+  private sendBeforeClosing(): void {
+    if (this.practice || this.pending.length === 0 || this.expiredToken) return;
+    // Includes edits already on their way: the server ignores repeats, and this keeps the order right.
+    const { body } = this.nextBatch(KEEPALIVE_BYTES);
+    if (byteLength(body) <= KEEPALIVE_BYTES) void this.request('state', '', { method: 'PATCH', body, keepalive: true }).catch(() => {});
+  }
+
+  // ---- practice ----------------------------------------------------------
+
+  private practiceKey(): string { return `practice/${this.eventId}/${this.user ?? ''}`; }
+
+  private async loadPractice(): Promise<void> {
+    if (this.loading) return;
+    this.loading = true;
+    const token = this.token;
+    try {
+      let state = (await copies.get(this.practiceKey()).catch(() => undefined))?.state;
+      if (!state) {
+        const res = await this.request('state').catch(() => null);
+        if (res?.ok) state = (await res.json()) as Row;
+        else state = (await copies.get(`live/${this.eventId}`).catch(() => undefined))?.state;
+        if (!state) throw new Error('nothing to practise on');
+        if (state.empty) state = {};
+        if (token !== this.token) return;
+        await copies.put(this.practiceKey(), { state, user: this.user, savedAt: nowISO() }).catch(() => {
+          this.refuse('This browser cannot store a practice copy, so it will be lost when the page closes.');
+        });
+      }
+      if (token !== this.token) return;
+      this.setBase(state);
+      this.mustLoad = false;
+      this.ready = true;
+      this.failures = 0;
+      this.rebuild();
+    } catch {
+      this.failed();
+    } finally {
+      this.loading = false;
+    }
+    if (this.ready && this.pending.length >= FOLD_AFTER / 4) void this.foldPractice();
+  }
+
+  /** Move logged practice edits into the saved copy. Stopping halfway only repeats them next time, which changes nothing. */
+  private async foldPractice(): Promise<void> {
+    if (this.loading) return;
+    this.loading = true;
+    try {
+      const entries = [...this.log.read(), ...(await this.log.readOverflow())].sort(byAge);
+      let folded = false;
+      await copies.change(this.practiceKey(), (copy) => {
+        if (!copy) return undefined;
+        folded = true;
+        return { ...copy, state: applyOps(copy.state, entries.flatMap((e) => e.ops)), savedAt: nowISO() };
+      });
+      if (!folded) return;
+      for (const entry of entries) this.log.remove(entry.id);
+      const done = new Set(entries.map((e) => e.id));
+      this.base = applyOps(this.base, this.pending.filter((e) => done.has(e.id)).flatMap((e) => e.ops));
+      this.pending = this.pending.filter((e) => !done.has(e.id));
+    } catch {
+      /* the log still holds everything */
+    } finally {
+      this.loading = false;
+    }
   }
 
   // ---- internals ---------------------------------------------------------
+
+  private refuse(message: string): void {
+    this.refusal = { message, at: Date.now() };
+    this.emit();
+  }
+
+  private rebuild(): void {
+    const version = this.practice ? Math.max(this.base.version, this.state.version) : this.base.version;
+    const ops = [...this.mirrors.flatMap((m) => m.ops), ...this.pending.flatMap((e) => e.ops)];
+    this.state = { ...applyOps(this.base, ops), ...this.local, version };
+    this.emit();
+  }
 
   private emit(): void {
     this.state = { ...this.state };
     for (const l of this.listeners) l(this.state);
   }
 
-  private broadcast(): void {
-    // Operational changes propagate after persistence via refreshRemote().
-  }
-
-  private async refreshRemote(): Promise<void> {
-    if (!this.hydrated || this.writing || this.dirty || this.polling) return;
-    this.polling = true;
-    try {
-      const res = await fetch(this.stateUrl(), { cache: 'no-store' });
-      if (!res.ok) return;
-      const data = await res.json() as EventState;
-      if (this.writing || this.dirty || data.eventId !== this.eventId || !(data.version > this.state.version)) return;
-      this.state = data; this.undoStack = []; this.redoStack = [];
-      this.serverVersion = data.version;
-      this.persist(); this.emit();
-    } catch { /* Next poll retries without changing the last confirmed state. */ }
-    finally { this.polling = false; }
-  }
-
-  private persist(): void {
-    // debounce writes — rapid edits (dragging a slider) shouldn't thrash storage
-    if (this.saveTimer) clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => {
-      try {
-        localStorage.setItem(storageKeyFor(this.practice ? `${this.eventId}:practice` : this.eventId), JSON.stringify(this.state));
-      } catch {
-        /* quota / private mode — in-memory state still works for the session */
-      }
-    }, 120);
+  /** Keep a copy for the next time the server cannot be reached. */
+  private copySoon(): void {
+    if (this.copyTimer || this.practice) return;
+    this.copyTimer = setTimeout(() => {
+      this.copyTimer = null;
+      this.copied = true;
+      void copies.put(`live/${this.eventId}`, { state: this.base as unknown as Row, user: this.user, scope: this.scope, savedAt: nowISO() }).catch(() => { /* private mode */ });
+    }, this.copied ? COPY_EVERY_MS : 3000);
   }
 }
 

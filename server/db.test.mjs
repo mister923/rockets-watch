@@ -17,7 +17,8 @@ for (const f of [DB, `${DB}-wal`, `${DB}-shm`]) {
 	}
 }
 
-const { loadState, persistState, handleDbHttp, DEFAULT_EVENT_ID } = await import('./db.mjs')
+// Permissions are covered by scripts/test-event-sync.mjs; here a staff member reads and writes everything.
+const { upsertUser, upsertMembership, loadState, persistState, handleDbHttp, DEFAULT_EVENT_ID } = await import('./db.mjs')
 const E = DEFAULT_EVENT_ID
 
 let pass = 0
@@ -85,10 +86,16 @@ ok(loadState('event-b').teams.length === 1, 'event B untouched by event A re-per
 ok(loadState('irec-2026').submissions.some((x) => x.id === 'sub-1') && !loadState('irec-2026').submissions.some((x) => x.id === 'sub-b1'), "event A preserve-merge doesn't pull event B rows")
 persistState(E, sample)
 
+const { signToken } = await import('./auth.mjs')
+const staff = { id: 'staff', email: 'staff@example.com', active: true }
+upsertUser(staff)
+upsertMembership({ id: 'm-staff', userId: 'staff', role: 'eventAdmin', eventId: E, status: 'active' })
+
 // REST handlers (mock req/res)
 const mock = (method, pathname, body) => {
 	const req = {
 		method,
+		headers: { authorization: `Bearer ${signToken(staff)}`, 'if-match': String(loadState().version) },
 		on(ev, cb) {
 			if (ev === 'data' && body != null) cb(typeof body === 'string' ? body : JSON.stringify(body))
 			if (ev === 'end') cb()
@@ -115,15 +122,17 @@ ok((await call('GET', '/api/db/events')).body.some((e) => e.id === 'irec-2026'),
 ok((await call('GET', '/api/db/events')).body.some((e) => e.id === 'event-b'), 'registry includes event B')
 ok((await call('GET', '/api/db/teams')).body.every((t) => t.eventId === 'irec-2026'), 'GET /api/db/teams is event-scoped to the active event')
 ok((await call('GET', '/api/db/state')).body.teams.length === 2, 'GET /api/db/state returns full state')
-ok((await call('PUT', '/api/db/state', { ...sample, version: 7 })).body.version === 7, 'PUT /api/db/state persists snapshot')
-ok(loadState().version === 7, 'PUT persisted (version 7)')
+ok((await call('PUT', '/api/db/state', { ...sample, version: 99 })).body.version === 99, 'PUT /api/db/state persists snapshot')
+ok(loadState().version === 99, 'PUT persisted (version 99)')
+ok((await call('PATCH', '/api/db/state', { ops: [{ e: 'teams', id: 'team-2', p: ['teamName'], v: 'PATCHED' }] })).body.version === 100, 'PATCH /api/db/state applies a field change')
+ok((await call('GET', '/api/db/changes?since=99')).body.ops[0].v === 'PATCHED', 'GET /api/db/changes reports it')
 
 // durability across a fresh process
 const out = execFileSync('node', ['-e', `import(${JSON.stringify(new URL('./db.mjs', import.meta.url).href)}).then(m=>{const s=m.loadState();console.log(s.teams.length+'|'+s.version)})`], {
 	env: { ...process.env, EVENT_DB_PATH: DB },
 	encoding: 'utf8',
 }).trim()
-ok(out === '2|7', `durable across a fresh process (read back: ${out})`)
+ok(out === '2|100', `durable across a fresh process (read back: ${out})`)
 
 console.log(`\n${pass} passed, ${fail} failed\n`)
 process.exit(fail === 0 ? 0 : 1)
