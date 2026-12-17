@@ -568,18 +568,11 @@ export const PortalService = {
       status: 'pending',
       submittedAt: nowISO(),
     };
-    const auditEntry = { id: newId(), at: nowISO(), actor: 'team', action: 'portal.submit', detail: sub.fields.teamName ?? sub.id };
+    // The row itself records who sent it and when; teams may not write the audit log.
     const saved = await postEntity<PortalSubmission>('submissions', sub);
-    try {
-      await postEntity('audit', auditEntry);
-    } catch {
-      /* non-critical; the submission row is the important durable record */
-    }
     store().update((s) => {
       s.submissions = s.submissions.filter((x) => x.id !== saved.id);
       s.submissions.unshift(sub);
-      s.audit.unshift(auditEntry);
-      if (s.audit.length > 500) s.audit.length = 500;
     }, { persistServer: false });
     return saved;
   },

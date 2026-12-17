@@ -3,6 +3,7 @@
  * submissions/review (CheckpointSubmissionService), plus prefill, validation,
  * naming-convention and timeliness helpers.
  */
+import { teamCategoryId } from '../lib/display';
 import { getEventStore, newId, nowISO } from './EventStore';
 import { postEntity } from './services';
 import { toRocketFields } from '../ork/toRocketRecord';
@@ -106,6 +107,12 @@ export function prefillValues(teamId: string, checkpoint: Checkpoint): Checkpoin
     // .ork prefill: map from the rocket's stored extract fields if present.
     if (value == null && pf?.source === 'ork' && rocket) {
       value = (rocket as unknown as Record<string, unknown>)[pf.path] as CheckpointFieldValue['value'];
+    }
+    // What the roster already knows need not be typed again (passing the checkpoint writes these fields back).
+    if (value == null && f.mapsTo) {
+      const known = f.mapsTo.field === 'category' ? teamCategoryId(team, rocket)
+        : ((f.mapsTo.entity === 'team' ? team : rocket) as unknown as Record<string, unknown> | undefined)?.[f.mapsTo.field];
+      if (known != null && known !== '' && (f.type !== 'select' || (f.options ?? []).includes(String(known)))) value = known as CheckpointFieldValue['value'];
     }
     return { key: f.key, value };
   });

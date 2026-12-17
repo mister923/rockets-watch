@@ -348,6 +348,7 @@ details.in-card > summary {
 }
 
 .in-btn.launch:hover:not(:disabled) {
+  color: var(--bg-raised);
   background: var(--gold-hover);
   border-color: var(--gold-hover);
 }

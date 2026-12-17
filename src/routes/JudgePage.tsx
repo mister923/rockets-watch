@@ -376,9 +376,12 @@ function ScoringPane({ rubric, judgeId, teamId, component }: { rubric: Rubric; j
   const [feedback, setFeedback] = useState(live.feedback ?? '');
   const [priv, setPriv] = useState(live.privateNotes ?? '');
 
+  const [problem, setProblem] = useState('');
+  const keep = (save: Promise<void>) => void save.then(() => setProblem(''), (e) => setProblem(`Not saved: ${e instanceof Error ? e.message : 'the server did not answer'}. Your scores are still on this page; change one to try again.`));
+
   const lineFor = (cid: string): ScoreLine | undefined => live.lines.find((l) => l.criterionId === cid);
   const setPoints = (c: Criterion, points: number, bandId?: string) =>
-    void ScoreSheetService.setLine(sheet.id, { criterionId: c.id, points: Math.max(0, Math.min(points, c.maxPoints)), bandId, notes: lineFor(c.id)?.notes });
+    keep(ScoreSheetService.setLine(sheet.id, { criterionId: c.id, points: Math.max(0, Math.min(points, c.maxPoints)), bandId, notes: lineFor(c.id)?.notes }));
 
   const total = live.lines.reduce((sum, l) => sum + (l.points ?? 0), 0);
   const max = rubric.sections.flatMap((s) => s.criteria).reduce((sum, c) => sum + c.maxPoints, 0);
@@ -421,18 +424,23 @@ function ScoringPane({ rubric, judgeId, teamId, component }: { rubric: Rubric; j
 
       <div className="cx-feedback">
         <div className="cx-note-label">✓ Feedback to team <span className="tag" style={{ background: 'var(--upper-soft)', color: 'var(--upper)' }}>published with scores</span></div>
-        <textarea value={feedback} onChange={(e) => setFeedback(e.target.value)} onBlur={() => void ScoreSheetService.setMeta(sheet.id, { feedback })} placeholder="Constructive feedback the team will see…" />
+        <textarea value={feedback} onChange={(e) => setFeedback(e.target.value)} onBlur={() => { if (feedback !== (live.feedback ?? '')) keep(ScoreSheetService.setMeta(sheet.id, { feedback })); }} placeholder="Constructive feedback the team will see…" />
       </div>
 
       <div className="cx-private">
         <div className="cx-note-label">🔒 Private ESRA notes <span className="tag" style={{ background: 'var(--gold-tint-pill)', color: 'var(--gold-soft)' }}>internal only</span></div>
-        <textarea value={priv} onChange={(e) => setPriv(e.target.value)} onBlur={() => void ScoreSheetService.setMeta(sheet.id, { privateNotes: priv })} placeholder="Internal notes for the judging panel — never shown to the team…" />
+        <textarea value={priv} onChange={(e) => setPriv(e.target.value)} onBlur={() => { if (priv !== (live.privateNotes ?? '')) keep(ScoreSheetService.setMeta(sheet.id, { privateNotes: priv })); }} placeholder="Internal notes for the judging panel — never shown to the team…" />
       </div>
 
       <div className="cx-row cx-between">
         <strong>Total: {total} / {max}</strong>
-        <button className="cx-btn primary jd-submit" onClick={() => void ScoreSheetService.submit(sheet.id, { feedback, privateNotes: priv })}>Submit score sheet</button>
+        <button className="cx-btn primary jd-submit" onClick={() => {
+          const open = rubric.sections.flatMap((s) => s.criteria).filter((c) => !lineFor(c.id)).length;
+          if (open && !window.confirm(`${open} ${open === 1 ? 'criterion is' : 'criteria are'} not scored yet and will count as 0. Submit anyway?`)) return;
+          keep(ScoreSheetService.submit(sheet.id, { feedback, privateNotes: priv }));
+        }}>Submit score sheet</button>
       </div>
+      {problem && <p className="in-error" role="alert">{problem}</p>}
     </div>
   );
 }

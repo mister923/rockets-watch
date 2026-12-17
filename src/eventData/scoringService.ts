@@ -180,6 +180,42 @@ export const JudgeAssignmentService = {
   },
 };
 
+/**
+ * The judge's own copy of each sheet being edited. Every save sends the whole
+ * sheet, and a refresh from the server can arrive between two edits with the
+ * older sheet, so building a save on the shared state would drop the score just
+ * entered. Edits build on this copy and are sent one after another.
+ */
+const workingSheets = new Map<string, ScoreSheet>();
+const sheetSaves = new Map<string, Promise<void>>();
+
+function showSheet(sheet: ScoreSheet): void {
+  store().update((s) => {
+    const rows = (s.scoreSheets ??= []);
+    const i = rows.findIndex((x) => x.id === sheet.id);
+    if (i >= 0) rows[i] = structuredClone(sheet);
+    else rows.push(structuredClone(sheet));
+  }, { persistServer: false });
+}
+
+async function editSheet(sheetId: string, change: (sheet: ScoreSheet) => void): Promise<void> {
+  const mine = workingSheets.get(sheetId);
+  const shared = (store().get().scoreSheets ?? []).find((x) => x.id === sheetId);
+  const latest = mine && shared ? ((shared.updatedAt ?? '') > (mine.updatedAt ?? '') ? shared : mine) : mine ?? shared;
+  if (!latest) throw new Error('This score sheet is no longer open. Go back and open the team again.');
+  const sheet = structuredClone(latest);
+  change(sheet);
+  sheet.updatedAt = nowISO();
+  workingSheets.set(sheetId, sheet);
+  showSheet(sheet);
+  const save = (sheetSaves.get(sheetId) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+    await postEntity('scoreSheets', workingSheets.get(sheetId)!);
+    showSheet(workingSheets.get(sheetId)!);
+  });
+  sheetSaves.set(sheetId, save);
+  await save;
+}
+
 export const ScoreSheetService = {
   find(judgeId: string, teamId: string, component: ScoringComponentKey): ScoreSheet | undefined {
     return (store().get().scoreSheets ?? []).find((x) => x.judgeId === judgeId && x.teamId === teamId && x.component === component);
@@ -188,7 +224,8 @@ export const ScoreSheetService = {
     return (store().get().scoreSheets ?? []).filter((x) => x.teamId === teamId && (!component || x.component === component));
   },
   ensure(judgeId: string, teamId: string, component: ScoringComponentKey): ScoreSheet {
-    const existing = this.find(judgeId, teamId, component);
+    const existing = this.find(judgeId, teamId, component)
+      ?? [...workingSheets.values()].find((x) => x.judgeId === judgeId && x.teamId === teamId && x.component === component);
     if (existing) return existing;
     const s = store().get();
     const rubric = (s.rubrics ?? []).find((r) => r.component === component);
@@ -205,47 +242,32 @@ export const ScoreSheetService = {
       createdAt: nowISO(),
       updatedAt: nowISO(),
     };
-    store().update((st) => {
-      (st.scoreSheets ??= []).push(sheet);
-    });
+    // Reaches the server with the first score, so looking at a team leaves no empty sheet behind.
+    workingSheets.set(sheet.id, sheet);
+    showSheet(sheet);
     return sheet;
   },
-  async setLine(sheetId: string, line: ScoreLine): Promise<void> {
-    store().update((s) => {
-      const sheet = (s.scoreSheets ??= []).find((x) => x.id === sheetId);
-      if (!sheet) return;
+  setLine(sheetId: string, line: ScoreLine): Promise<void> {
+    return editSheet(sheetId, (sheet) => {
       const i = sheet.lines.findIndex((l) => l.criterionId === line.criterionId);
       if (i >= 0) sheet.lines[i] = line;
       else sheet.lines.push(line);
-      sheet.updatedAt = nowISO();
-    }, { persistServer: false });
-    const sheet = (store().get().scoreSheets ?? []).find((x) => x.id === sheetId);
-    if (sheet) await postEntity('scoreSheets', sheet);
+    });
   },
   /** Autosave the team-facing feedback + private ESRA notes (draft). */
-  async setMeta(sheetId: string, meta: { feedback?: string; privateNotes?: string }): Promise<void> {
-    store().update((s) => {
-      const sheet = (s.scoreSheets ??= []).find((x) => x.id === sheetId);
-      if (!sheet) return;
+  setMeta(sheetId: string, meta: { feedback?: string; privateNotes?: string }): Promise<void> {
+    return editSheet(sheetId, (sheet) => {
       if (meta.feedback != null) sheet.feedback = meta.feedback;
       if (meta.privateNotes != null) sheet.privateNotes = meta.privateNotes;
-      sheet.updatedAt = nowISO();
-    }, { persistServer: false });
-    const sheet = (store().get().scoreSheets ?? []).find((x) => x.id === sheetId);
-    if (sheet) await postEntity('scoreSheets', sheet);
+    });
   },
   async submit(sheetId: string, meta?: { feedback?: string; privateNotes?: string }): Promise<void> {
-    store().update((s) => {
-      const sheet = (s.scoreSheets ??= []).find((x) => x.id === sheetId);
-      if (!sheet) return;
+    await editSheet(sheetId, (sheet) => {
       sheet.status = 'submitted';
       sheet.submittedAt = nowISO();
       if (meta?.feedback != null) sheet.feedback = meta.feedback;
       if (meta?.privateNotes != null) sheet.privateNotes = meta.privateNotes;
-      sheet.updatedAt = nowISO();
-    }, { persistServer: false });
-    const sheet = (store().get().scoreSheets ?? []).find((x) => x.id === sheetId);
-    if (sheet) await postEntity('scoreSheets', sheet);
+    });
     audit('scoresheet.submit', sheetId, 'judge');
   },
 };

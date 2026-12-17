@@ -24,8 +24,8 @@ const shots = arg('shots');
 const suffix = arg('suffix', 'after');
 if (shots) mkdirSync(shots, { recursive: true });
 
-/** Broadcast art previewed inside an operator page, and the board stream's panel. */
-const SKIP = '[data-stage], .graphic-layer, .preview-stage__stage, canvas, .landing-canvas';
+/** Broadcast art previewed inside an operator page, and text over the landing animation, whose backdrop the audit cannot see. */
+const SKIP = '[data-stage], .graphic-layer, .preview-stage__stage, canvas, .landing-canvas, .landing-hero-copy';
 
 const input = (tab, role) => ({ name: `input-${tab}`, path: `/input?tab=${tab}`, role, ready: '.input-tab.active' });
 const manage = (section) => ({ name: `manage-${section}`, path: `/manage?section=${section}`, role: 'eventAdmin', ready: '.cx-page-head', themes: ['light'] });
