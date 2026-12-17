@@ -21,6 +21,7 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  padding-right: 0.14em;
 }
 .wfull__station { font-family: var(--font-mono); font-size: 18px; letter-spacing: 1px; color: var(--ink-faint); }
 
@@ -36,6 +37,7 @@
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 0 40px color-mix(in srgb, var(--glow-color) 35%, transparent));
+  padding-right: 0.14em;
 }
 .wfull__temp .deg { font-family: var(--font-tech); font-size: 56px; color: var(--team-secondary); margin-top: 30px; }
 .wfull__cond { font-family: var(--font-tech); font-size: 32px; letter-spacing: 5px; text-transform: uppercase; color: var(--ink-dim); margin: 6px 0 22px; }

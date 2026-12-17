@@ -16,6 +16,7 @@
   top: 56px;
   left: 96px;
   z-index: 5;
+  max-width: 680px; /* clear of the rocket */
 }
 .ranat__kicker { margin-bottom: 14px; }
 .ranat__title {
@@ -37,6 +38,7 @@
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.45));
+  padding-right: 0.14em;
 }
 .ranat__title-team {
   font-size: 34px;
@@ -235,6 +237,9 @@
   letter-spacing: 0.5px;
   color: var(--ink-dim);
 }
+
+/* the heading sits above the first left-hand card */
+.ranat--full .ranat__callout--left:first-child { top: 27%; }
 
 /* ================= HALF-SCREEN VARIANT ================= */
 /* rocket pinned left, all six labels stacked on the right column. */

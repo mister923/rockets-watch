@@ -3,7 +3,7 @@
 /* ------------------------------------------------------------------ */
 
 .control-page {
-  min-height: 100%;
+  height: 100%;
   overflow-y: auto;
   padding: 26px 32px 60px;
   background: var(--bg);
@@ -78,7 +78,7 @@
   font-weight: 700;
   font-size: 24px;
   letter-spacing: 2px;
-  color: #15130c;
+  color: var(--cue-ink);
   cursor: pointer;
   transition: transform 0.06s ease, filter 0.12s ease;
 }
@@ -107,6 +107,7 @@
 }
 
 .cue-reset {
+  color: var(--text);
   background: linear-gradient(180deg, var(--border-strong), var(--bg-elevated));
   box-shadow: var(--shadow-card);
 }
@@ -184,6 +185,14 @@
 .check-row {
   flex-direction: row !important;
   align-items: center;
+  gap: 10px !important;
+}
+
+.check-row input {
+  flex: 0 0 auto;
+  width: 16px !important;
+  height: 16px;
+  margin: 0;
 }
 
 .apply-btn {

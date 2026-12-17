@@ -122,6 +122,7 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  padding-right: 0.14em;
 }
 .rec__dot {
   width: 10px;

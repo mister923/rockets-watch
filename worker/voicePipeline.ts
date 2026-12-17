@@ -81,6 +81,7 @@ export function normalizeTranscript(raw: string): { text: string; tokens: string
     .replace(/[.,!?;:"]/g, ' ')
     // strip filler — but NOT bare "a" (it's the Bank-A letter)
     .replace(/\b(uh|um|er|please|copy|over)\b/g, ' ')
+    .replace(/\b(two|2)[ -]stage\b/g, 'multistage')
     .replace(/\s+/g, ' ')
     .trim();
   return { text, tokens: text ? text.split(' ') : [] };

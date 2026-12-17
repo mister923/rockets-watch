@@ -71,9 +71,10 @@ function TeamRowCard({
       <div className="fq-team-top">
         <span className="fq-num">#{row.team.teamNumber}</span>
         <span className="fq-name" title={`${row.team.teamName} · ${row.team.universityName}`}>{row.team.teamName}</span>
-        <span className="fq-stagechip">{row.stage === 'on_deck' ? 'ON DECK' : row.stage === 'on_pad' ? 'ON PAD' : row.stage === 'launched' ? 'IN FIELD' : 'NOT REC'}</span>
+        <span className="fq-stagechip">{fqStageLabel(row.stage)}</span>
       </div>
       <div className="fq-units">
+        {!row.cotsUnits.length && !row.sradUnits.length && !row.highUnits.length && <span className="fq-none">No transmitters on file</span>}
         {row.cotsUnits.map((u) => {
           const active = activeUnitId === u.id;
           const done = !!u.surrenderedAt;
@@ -113,7 +114,7 @@ function TeamRowCard({
 }
 
 const fqStageLabel = (s: string) =>
-  s === 'on_deck' ? 'ON DECK' : s === 'on_pad' ? 'ON PAD' : s === 'launched' ? 'IN FIELD' : s === 'ffsr_complete' ? 'QUEUE' : s === 'recovered' ? 'NOT REC' : s.toUpperCase();
+  s === 'on_deck' ? 'ON DECK' : s === 'on_pad' ? 'ON PAD' : s === 'launched' ? 'IN FIELD' : s === 'ffsr_complete' ? 'QUEUE' : s === 'recovered' ? 'RETURN FREQ' : s.toUpperCase();
 
 export function FreqBoardView({ state }: { state: EventState }) {
   const mayFly = useCan('flight.write');
@@ -174,10 +175,8 @@ export function FreqBoardView({ state }: { state: EventState }) {
 
   // Click a tracker: complete an armed slot, or (de)select the tracker.
   const onUnitClick = (rocketId: string, unit: RadioUnit) => {
-    setPending((cur) => {
-      if (cur?.type === 'slot' && doAssign(rocketId, unit, cur.slot)) return null;
-      return cur?.type === 'unit' && cur.unit.id === unit.id ? null : { type: 'unit', rocketId, unit };
-    });
+    if (pending?.type === 'slot' && doAssign(rocketId, unit, pending.slot)) setPending(null);
+    else setPending(pending?.type === 'unit' && pending.unit.id === unit.id ? null : { type: 'unit', rocketId, unit });
   };
 
   // Click a slot: release if held, complete a held tracker, or arm the slot.
@@ -188,17 +187,12 @@ export function FreqBoardView({ state }: { state: EventState }) {
       return;
     }
     if (slot.blocked) return;
-    setPending((cur) => {
-      if (cur?.type === 'unit' && doAssign(cur.rocketId, cur.unit, slot)) return null;
-      return cur?.type === 'slot' && cur.slot.id === slot.id ? null : { type: 'slot', slot };
-    });
+    if (pending?.type === 'unit' && doAssign(pending.rocketId, pending.unit, slot)) setPending(null);
+    else setPending(pending?.type === 'slot' && pending.slot.id === slot.id ? null : { type: 'slot', slot });
   };
 
   const onHopClick = () => {
-    setPending((cur) => {
-      if (cur?.type === 'unit' && doHop(cur.rocketId, cur.unit)) return null;
-      return cur;
-    });
+    if (pending?.type === 'unit' && doHop(pending.rocketId, pending.unit)) setPending(null);
   };
 
   // Drag: the active unit is whatever's being dragged, else the pending unit.
@@ -279,8 +273,8 @@ export function FreqBoardView({ state }: { state: EventState }) {
   let bar: { tone: string; text: string } | null = null;
   if (activeUnit) {
     const u = activeUnit.unit;
-    const kinds = u.gpsType === 'Swift' ? 'the Swift hop pool' : slotKindsFor(u.gpsType).join(' / ') + ' slot';
-    bar = { tone: 'unit', text: `Placing ${txLabel(u)} · ${SECTION_LABELS[u.section]} · ${u.gpsType ?? 'COTS'} — drop it on ${kinds}, or click a highlighted target.` };
+    const kinds = u.gpsType === 'Swift' ? 'the Swift hop pool' : slotKindsFor(u.gpsType).map((k) => `${k} slot`).join(' or ');
+    bar = { tone: 'unit', text: !kinds ? `${txLabel(u)} is not a Featherweight, AIM, Fluctus or Swift tracker, so it has no slot on this grid. Set its tracker type on the team's flight information.` : `Placing ${txLabel(u)} · ${SECTION_LABELS[u.section]} · ${u.gpsType ?? 'COTS'} — drop it on ${kinds}, or click a highlighted target.` };
   } else if (armed) {
     bar = { tone: 'slot', text: `Slot ${armed.kind} ${armed.mhz.toFixed(1)} MHz armed — click a highlighted tracker to fill it.` };
   }
@@ -335,6 +329,13 @@ export function FreqBoardView({ state }: { state: EventState }) {
         Pre-populated from PR 3 · every transmitter carries its <b>TX number</b> · 70cm is coordinated
         offline before the event · pit channel {BAND_33.pitChannels.join(' / ')} MHz
       </div>
+
+      {!state.rockets.some((r) => r.radios?.length) && (
+        <div className="fq-note fq-warn" role="status">
+          No transmitters are on file for any team, so there is nothing to assign yet. They come from Progress Report 3:
+          import it with <code>scripts/ingest-progress-report.mjs</code>.
+        </div>
+      )}
 
       <div className={`fq-assignbar ${bar ? `on tone-${bar.tone}` : ''}`} role="status">
         {bar ? (

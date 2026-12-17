@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { registerTemplate } from '../../graphics/registry/graphicRegistry';
 import type { GraphicBinding, TemplateRenderProps } from '../../graphics/registry/graphicTypes';
+import { usePages } from '../../graphics/usePages';
 import { useGraphicTimeline } from '../../graphics/animation/useGraphicTimeline';
 import {
   EASE,
@@ -11,7 +12,7 @@ import {
 } from '../../graphics/animation/animationPrimitives';
 import { StatusBadge, LightSweep } from '../../graphics/primitives';
 import { applyTeamVars, parseFeet } from '../../graphics/format';
-import { resultsRanked, teamById } from '../../eventData/selectors';
+import { achievedAltitude, resultsRanked, teamById } from '../../eventData/selectors';
 import type { EventState } from '../../eventData/types';
 import './results.css';
 
@@ -39,7 +40,9 @@ function ResultsBoardRender({ data, variant, phase, onPhaseDone }: TemplateRende
   const title = data.title ?? 'ALREADY LAUNCHED';
   const isTicker = variant === 'ticker';
   // ticker repeats the rows so the marquee scroll is seamless
-  const rows = isTicker ? [...data.rows, ...data.rows] : data.rows;
+  const size = variant === 'compact' ? 8 : 7;
+  const board = usePages(data.rows, size);
+  const rows = isTicker ? [...data.rows, ...data.rows] : board.rows;
 
   useGraphicTimeline(
     root,
@@ -154,19 +157,20 @@ function ResultsBoardRender({ data, variant, phase, onPhaseDone }: TemplateRende
       <div className={isTicker ? 'results__ticker' : 'results__list'}>
         <div className={isTicker ? 'results__ticker-track' : 'results__list-inner'}>
           {rows.map((r, i) => {
-            const rank = (i % data.rows.length) + 1;
             const actualFt = parseFeet(r.actualAltitude);
+            // a place needs a measured altitude
+            const rank = actualFt ? (isTicker ? i % data.rows.length : board.page * size + i) + 1 : 0;
             const expectedFt = parseFeet(r.expectedAltitude);
             const pct = actualFt && expectedFt ? Math.min(1.15, actualFt / expectedFt) : 0;
             const hit = actualFt && expectedFt ? actualFt / expectedFt : 0;
             const achieved = ACHIEVED.has(r.status);
             return (
               <div
-                key={i}
-                className={`results__row results__row--${r.status} ${rank <= 3 && !isTicker ? `results__row--medal-${rank}` : ''}`}
+                key={isTicker ? i : `${board.page}-${i}`}
+                className={`results__row results__row--${r.status} ${rank && rank <= 3 && !isTicker ? `results__row--medal-${rank}` : ''}`}
                 style={{ ['--row-color' as string]: r.color ?? 'var(--team-accent)' }}
               >
-                <span className="results__rank">{rank}</span>
+                <span className="results__rank">{rank || '–'}</span>
                 <div className="results__team">
                   <span className="results__team-name">{r.teamName}</span>
                   <span className="results__team-sub">
@@ -182,9 +186,9 @@ function ResultsBoardRender({ data, variant, phase, onPhaseDone }: TemplateRende
                     className={`results__actual-num ${hit >= 1 ? 'is-over' : ''}`}
                     data-ft={actualFt ?? 0}
                   >
-                    {achieved && actualFt ? '0 FT' : r.actualAltitude ?? (achieved ? '—' : '')}
+                    {r.actualAltitude ?? (achieved ? '—' : '')}
                   </span>
-                  {!isTicker && (
+                  {!isTicker && !!actualFt && (
                     <div className="results__bar" aria-hidden>
                       <span className="results__bar-fill" style={{ transform: `scaleX(${pct})` }} />
                     </div>
@@ -206,7 +210,7 @@ function ResultsBoardRender({ data, variant, phase, onPhaseDone }: TemplateRende
   );
 }
 
-function resolve(_binding: GraphicBinding, state: EventState): ResultsBoardData {
+function resolve(_binding: GraphicBinding, state: EventState): ResultsBoardData | null {
   const rows: ResultsRow[] = resultsRanked(state).map((f) => {
     const team = teamById(state, f.teamId);
     const rocket = state.rockets.find((r) => r.id === f.rocketId);
@@ -216,13 +220,14 @@ function resolve(_binding: GraphicBinding, state: EventState): ResultsBoardData 
       university: team?.universityName,
       rocketName: rocket?.rocketName,
       expectedAltitude: f.expectedAltitude ?? rocket?.expectedAltitude,
-      actualAltitude: f.officialAltitude ?? f.actualAltitude,
+      actualAltitude: achievedAltitude(f),
       status: f.status,
       recoveryStatus: f.recoveryStatus,
       score: f.score,
       color: team?.primaryColor,
     };
   });
+  if (!rows.length) return null; // nothing flown yet
   return { title: 'ALREADY LAUNCHED', rows };
 }
 

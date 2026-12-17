@@ -216,7 +216,7 @@ export function statusPulse(targets: Targets, opts: { scale?: number; dur?: numb
   const { scale = 1.06, dur = 0.85 } = opts;
   const tl = gsap.timeline({ repeat: -1, yoyo: true });
   if (has(targets)) {
-    tl.to(targets, { scale, filter: 'brightness(1.35)', duration: dur, ease: 'sine.inOut' });
+    tl.fromTo(targets, { filter: 'brightness(1)' }, { scale, filter: 'brightness(1.35)', duration: dur, ease: 'sine.inOut' });
   }
   return tl;
 }

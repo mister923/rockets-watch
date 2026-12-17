@@ -12,7 +12,7 @@ import {
 } from '../../graphics/animation/animationPrimitives';
 import { StatusBadge, statusStyle, TONE_COLOR } from '../../graphics/primitives';
 import { applyTeamVars, parseFeet } from '../../graphics/format';
-import { flightById, teamById } from '../../eventData/selectors';
+import { achievedAltitude, flightById, teamById } from '../../eventData/selectors';
 import type { EventState } from '../../eventData/types';
 import './recovery.css';
 
@@ -142,9 +142,10 @@ function RecoveryRender({ data, variant, options, phase, onPhaseDone }: Template
 }
 
 function resolve(binding: GraphicBinding, state: EventState): RecoveryData | null {
-  const flight = flightById(state, binding.flightId);
+  // the flight decides whose recovery this is; with only a team picked, use its latest flight
+  const flight = flightById(state, binding.flightId) ?? state.flights.filter((f) => f.teamId === binding.teamId).pop();
   if (!flight) return null;
-  const team = teamById(state, binding.teamId ?? flight.teamId);
+  const team = teamById(state, flight.teamId);
   if (!team) return null;
   const rs = flight.recoveryStatus;
   const status: RecoveryData['status'] =
@@ -159,7 +160,7 @@ function resolve(binding: GraphicBinding, state: EventState): RecoveryData | nul
     teamNumber: team.teamNumber,
     teamName: team.teamName,
     status,
-    altitude: flight.officialAltitude ?? flight.actualAltitude,
+    altitude: achievedAltitude(flight),
     primaryColor: team.primaryColor,
     secondaryColor: team.secondaryColor,
     accentColor: team.accentColor,

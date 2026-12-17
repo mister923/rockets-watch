@@ -98,6 +98,12 @@ export function launchedFlights(s: EventState): Flight[] {
   return s.flights.filter((f) => done.includes(f.status));
 }
 
+/** The altitude to show for a flight: the official figure first, then the field reading. */
+export function achievedAltitude(f: Flight): string | undefined {
+  const feet = (n?: number) => (n != null ? `${Math.round(n).toLocaleString('en-US')} FT` : undefined);
+  return f.officialAltitude || feet(f.officialAltitudeFt) || f.actualAltitude || feet(f.actualAltitudeFt);
+}
+
 /** Results sorted best-altitude-first (official → actual → expected fallback). */
 export function resultsRanked(s: EventState): Flight[] {
   const alt = (f: Flight) => f.officialAltitudeFt ?? f.actualAltitudeFt ?? -1;
@@ -116,11 +122,12 @@ export interface LeaderRow {
 
 /**
  * Division leaderboard. `metric` decides the sort key; rows with the metric
- * present sort first, ties broken by score then team number.
+ * present sort first, ties broken by score then team number. `ranked` leaves out
+ * teams that have no value for the metric yet.
  */
 export function leaderboard(
   s: EventState,
-  opts: { division?: string; metric?: 'actual' | 'expected' | 'score' } = {},
+  opts: { division?: string; metric?: 'actual' | 'expected' | 'score'; ranked?: boolean } = {},
 ): LeaderRow[] {
   const metric = opts.metric ?? 'actual';
   const rows = s.teams
@@ -150,7 +157,7 @@ export function leaderboard(
     return kb - ka;
   });
 
-  return rows.map((r, i) => ({ rank: i + 1, ...r }));
+  return rows.filter((r) => !opts.ranked || key(r) != null).map((r, i) => ({ rank: i + 1, ...r }));
 }
 
 export function divisions(s: EventState): string[] {

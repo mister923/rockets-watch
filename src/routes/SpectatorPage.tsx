@@ -3,6 +3,7 @@ import '../styles/spectator.css';
 import { useEventState } from '../eventData/useEventState';
 import { padsByGroup } from '../eventData/pads';
 import { searchTeams } from '../lib/fuzzy';
+import { teamCategoryText } from '../lib/display';
 import {
   allPadViews,
   divisions,
@@ -155,13 +156,20 @@ function WeatherValue({
 }
 
 function TeamAvatar({ url, name, size }: { url?: string; name: string; size: 'sm' | 'lg' }) {
-  return url ? (
-    <img className={`sp-avatar sp-avatar-${size}`} src={url} alt={name} loading="lazy" />
+  const [missing, setMissing] = useState('');
+  return url && missing !== url ? (
+    <img className={`sp-avatar sp-avatar-${size}`} src={url} alt="" loading="lazy" onError={() => setMissing(url)} />
   ) : (
     <div className={`sp-avatar sp-avatar-${size} sp-avatar-fallback`} aria-hidden>
       {initials(name)}
     </div>
   );
+}
+
+/** A photo that disappears instead of leaving a broken frame when its file is gone. */
+function Photo({ className, src, alt }: { className: string; src: string; alt: string }) {
+  const [missing, setMissing] = useState('');
+  return missing === src ? null : <img className={className} src={src} alt={alt} loading="lazy" onError={() => setMissing(src)} />;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -244,9 +252,10 @@ const PAD_GROUP_COLS: Record<PadGroup, number> = { solid: 2, hybrid: 2, multista
 /** One pad in the range map — shows its status and whoever's loaded on it. */
 function PadTile({ pv }: { pv: PadView }) {
   const { pad, team } = pv;
-  const tone = toneFor(pad.status);
-  const vacant = pad.status === 'open' && !team;
-  const title = `${pad.displayName} — ${PAD_STATUS_LABELS[pad.status]}${
+  // A pad keeps its last status after the rocket has gone; with nobody on it, it is open.
+  const vacant = !team;
+  const tone = vacant ? 'neutral' : toneFor(pad.status);
+  const title = `${pad.displayName} — ${vacant ? 'Open' : PAD_STATUS_LABELS[pad.status]}${
     team ? ` · #${team.teamNumber} ${team.teamName}` : ''
   }`;
 
@@ -266,9 +275,7 @@ function PadTile({ pv }: { pv: PadView }) {
           <span className="sp-pad-statusword">{PAD_STATUS_LABELS[pad.status]}</span>
         </div>
       ) : (
-        <span className="sp-pad-vacant-label">
-          {vacant ? 'Open' : PAD_STATUS_LABELS[pad.status]}
-        </span>
+        <span className="sp-pad-vacant-label">Open</span>
       )}
     </div>
   );
@@ -287,7 +294,7 @@ function RangeMapSection({ state }: { state: EventState }) {
   );
   if (groups.length === 0) return null;
 
-  const onLine = state.pads.filter((p) => ACTIVE_PAD_STATUSES.includes(p.status)).length;
+  const onLine = state.pads.filter((p) => p.currentTeamId && ACTIVE_PAD_STATUSES.includes(p.status)).length;
 
   return (
     <section className="sp-section" aria-labelledby="sp-range-h">
@@ -625,11 +632,10 @@ function TeamDetail({ state, team }: { state: EventState; team: Team }) {
           <p className="sp-uni">{team.universityName}</p>
           {loc ? <p className="sp-detail-loc">{loc}</p> : null}
           <div className="sp-detail-tags">
-            {team.division ? <span className="sp-division-tag">{team.division}</span> : null}
-            {team.category ? <span className="sp-division-tag sp-cat-tag">{team.category}</span> : null}
+            <span className="sp-division-tag sp-cat-tag">{teamCategoryText(team, rocket)}</span>
           </div>
         </div>
-        {logo ? <img className="sp-detail-logo" src={logo} alt={`${team.teamName} logo`} loading="lazy" /> : null}
+        {logo ? <Photo className="sp-detail-logo" src={logo} alt={`${team.teamName} logo`} /> : null}
       </div>
 
       <div className="sp-brand-strip" aria-hidden>
@@ -652,7 +658,7 @@ function TeamDetail({ state, team }: { state: EventState; team: Team }) {
               rocketName={rocket.rocketName}
             />
           ) : rocketPhoto ? (
-            <img className="sp-rocket-photo" src={rocketPhoto} alt={rocket.rocketName} loading="lazy" />
+            <Photo className="sp-rocket-photo" src={rocketPhoto} alt={rocket.rocketName} />
           ) : null}
 
           {specs.length > 0 ? (

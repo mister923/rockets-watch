@@ -1,3 +1,4 @@
+import { apiBase } from '../lib/apiBase';
 import { getEventStore, newId, nowISO } from './EventStore';
 import { toRocketFields } from '../ork/toRocketRecord';
 import { generateValidationCode } from './validationCode';
@@ -6,6 +7,7 @@ import { DEMO_JUDGES, demoSlug } from './demoJudges';
 import { authHeader } from '../lib/auth';
 import type {
   AssignmentStatus,
+  EventState,
   Fee,
   Flight,
   FlightStatus,
@@ -39,15 +41,6 @@ import type {
  */
 
 const store = () => getEventStore();
-
-function apiBase(): string {
-  try {
-    const p = new URLSearchParams(window.location.search).get('api');
-    return p && p.startsWith('http') ? p.replace(/\/$/, '') : '';
-  } catch {
-    return '';
-  }
-}
 
 export async function postEntity<T extends { id?: string }>(entity: string, row: T): Promise<T> {
   const eventId = 'eventId' in row && typeof row.eventId === 'string' ? row.eventId : store().get().eventId;
@@ -201,6 +194,23 @@ export const RocketService = {
 // Pads
 // ---------------------------------------------------------------------------
 
+function emptyPad(p: LaunchPad): void {
+  p.currentTeamId = undefined;
+  p.currentRocketId = undefined;
+  p.currentAssignmentId = undefined;
+  p.status = 'open';
+  p.note = undefined;
+}
+
+/** Return the team on a pad to waiting — unless it has flown, or is `keepTeamId`. */
+function releasePad(s: EventState, p: LaunchPad, keepTeamId?: string): void {
+  const a = s.assignments.find((x) => x.id === p.currentAssignmentId);
+  if (!a || a.teamId === keepTeamId || ['launched', 'complete'].includes(a.status)) return;
+  a.padId = undefined;
+  a.status = 'waiting';
+  a.updatedAt = nowISO();
+}
+
 export const PadService = {
   create(partial: Partial<LaunchPad>): LaunchPad {
     const pad: LaunchPad = {
@@ -263,6 +273,10 @@ export const PadService = {
         a = { id: `asn-${newId()}`, teamId, rocketId, status: 'assigned_to_pad', updatedAt: nowISO() };
         s.assignments.push(a);
       }
+      // One team per pad and one pad per team: whoever was here goes back to
+      // waiting, and the pad this team came from opens.
+      releasePad(s, p, teamId);
+      for (const other of s.pads) if (other.id !== padId && other.currentTeamId === teamId) emptyPad(other);
       a.padId = padId;
       a.rocketId = rocketId;
       a.status = 'assigned_to_pad';
@@ -280,19 +294,8 @@ export const PadService = {
     store().update((s) => {
       const p = s.pads.find((x) => x.id === id);
       if (!p) return;
-      if (p.currentAssignmentId) {
-        const a = s.assignments.find((x) => x.id === p.currentAssignmentId);
-        if (a) {
-          a.padId = undefined;
-          a.status = 'waiting';
-          a.updatedAt = nowISO();
-        }
-      }
-      p.currentTeamId = undefined;
-      p.currentRocketId = undefined;
-      p.currentAssignmentId = undefined;
-      p.status = 'open';
-      p.note = undefined;
+      releasePad(s, p);
+      emptyPad(p);
     });
     audit('pad.clear', id);
   },
@@ -311,6 +314,7 @@ export const QueueService = {
         a = { id: `asn-${newId()}`, teamId, rocketId, status: 'queued', updatedAt: nowISO() };
         s.assignments.push(a);
       }
+      for (const p of s.pads) if (p.currentTeamId === teamId) emptyPad(p);
       a.status = 'queued';
       a.padId = undefined;
       a.queuePosition = max + 1;
@@ -353,13 +357,26 @@ export const QueueService = {
 // Launches / flights / results
 // ---------------------------------------------------------------------------
 
+/**
+ * Altitudes are stored as a number (ranking, scoring) and as text (boards,
+ * graphics). Screens enter one or the other, so whichever is given sets both.
+ */
+function withBothAltitudes(patch: Partial<Flight>): Partial<Flight> {
+  const out = { ...patch };
+  for (const [ft, text] of [['actualAltitudeFt', 'actualAltitude'], ['officialAltitudeFt', 'officialAltitude']] as const) {
+    if (ft in patch && !(text in patch)) out[text] = patch[ft] == null ? undefined : `${Math.round(patch[ft]).toLocaleString('en-US')} FT`;
+    else if (text in patch && !(ft in patch)) out[ft] = Number(patch[text]?.replace(/[^\d.]/g, '')) || undefined;
+  }
+  return out;
+}
+
 export const LaunchService = {
   /** Record a launch from a pad — creates a flight and frees the pad. */
   launchFromPad(padId: string): Flight | null {
     let created: Flight | null = null;
     store().update((s) => {
       const p = s.pads.find((x) => x.id === padId);
-      if (!p?.currentTeamId || !p.currentRocketId) return;
+      if (!p?.currentTeamId || !p.currentRocketId || p.status === 'launched') return;
       const rocket = s.rockets.find((r) => r.id === p.currentRocketId);
       const flight: Flight = {
         id: `flt-${newId()}`,
@@ -367,7 +384,7 @@ export const LaunchService = {
         rocketId: p.currentRocketId,
         padId,
         status: 'launched',
-        launchTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        launchTime: nowISO(),
         expectedAltitude: rocket?.expectedAltitude,
         expectedAltitudeFt: rocket?.expectedAltitudeFt,
         recoveryStatus: 'in_progress',
@@ -421,7 +438,7 @@ export const LaunchService = {
   update(id: string, patch: Partial<Flight>): void {
     store().update((s) => {
       const f = s.flights.find((x) => x.id === id);
-      if (f) Object.assign(f, patch, { updatedAt: nowISO() });
+      if (f) Object.assign(f, withBothAltitudes(patch), { updatedAt: nowISO() });
     });
   },
 
@@ -788,10 +805,6 @@ export const PortalService = {
 /** The simplified "where are we at" states a team sets from their phone. */
 export type TeamLaunchStatus = 'queued' | 'on_deck' | 'at_pad' | 'launched' | 'recovered';
 
-function clock(): string {
-  return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-
 export const TeamSelfService = {
   rocketForTeam(teamId: string): Rocket | undefined {
     return store().get().rockets.find((r) => r.teamId === teamId);
@@ -838,6 +851,7 @@ export const TeamSelfService = {
       switch (status) {
         case 'queued': {
           const max = Math.max(0, ...s.assignments.map((x) => x.queuePosition ?? 0));
+          for (const p of s.pads) if (p.currentTeamId === teamId) emptyPad(p);
           a.status = 'queued';
           a.padId = undefined;
           if (a.queuePosition == null) a.queuePosition = max + 1;
@@ -890,7 +904,7 @@ export const TeamSelfService = {
               rocketId,
               padId: a.padId,
               status: 'launched',
-              launchTime: clock(),
+              launchTime: now,
               expectedAltitude: rocket?.expectedAltitude,
               expectedAltitudeFt: rocket?.expectedAltitudeFt,
               recoveryStatus: 'in_progress',
@@ -900,7 +914,7 @@ export const TeamSelfService = {
             s.flights.unshift(f);
           } else {
             f.status = 'launched';
-            if (!f.launchTime) f.launchTime = clock();
+            if (!f.launchTime) f.launchTime = now;
             f.recoveryStatus = f.recoveryStatus ?? 'in_progress';
             f.updatedAt = now;
           }
@@ -1323,6 +1337,11 @@ export const RegistrationService = {
   withdraw(teamId: string): void {
     TeamService.update(teamId, { registrationStatus: 'withdrawn', active: false });
     audit('team.withdraw', teamId, 'admin', teamId);
+  },
+
+  reinstate(teamId: string): void {
+    TeamService.update(teamId, { registrationStatus: 'registered', active: true });
+    audit('team.reinstate', teamId, 'admin', teamId);
   },
 };
 

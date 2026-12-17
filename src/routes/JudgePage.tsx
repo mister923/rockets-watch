@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth';
 import { ScoreSheetService, JudgeAssignmentService } from '../eventData/scoringService';
 import { CheckpointSubmissionService, CheckpointService } from '../eventData/checkpointService';
 import { rocketForTeam, mediaUrl } from '../eventData/selectors';
-import { categoryLabel } from '../eventData/categories';
+import { teamCategoryText } from '../lib/display';
 import { TeamSelect } from '../components/TeamSelect';
 import { CoachMarks, CoachTipsButton } from '../components/CoachMarks';
 import type { Criterion, RatingBand, Rubric } from '../scoring/types';
@@ -257,7 +257,7 @@ function DocumentPane({ state, team, component }: { state: EventState; team: Tea
     <div className="cx-pane cx-doc">
       <div className="cx-pane-head">
         <span>Document</span>
-        <span>{team.teamNumber ? `#${team.teamNumber}` : ''} {categoryLabel(team.category)}</span>
+        <span>{team.teamNumber ? `#${team.teamNumber}` : ''} {teamCategoryText(team, rocketForTeam(state, team.id))}</span>
       </div>
       <div className="cx-pane-body">
         <h3 style={{ marginTop: 0 }}>{team.teamName}</h3>
@@ -274,7 +274,7 @@ function DocumentPane({ state, team, component }: { state: EventState; team: Tea
         {submission && submission.values.length > 0 && (
           <div style={{ marginTop: '1rem' }}>
             <div className="cx-eyebrow">Submission fields</div>
-            {submission.values.filter((v) => v.value != null && v.value !== '').map((v) => <SpecRow key={v.key} k={v.key} v={String(v.value)} />)}
+            {submission.values.filter((v) => v.value != null && v.value !== '').map((v) => <SpecRow key={v.key} k={checkpoint?.fields.find((fd) => fd.key === v.key)?.label ?? v.key} v={String(v.value)} />)}
           </div>
         )}
 
@@ -294,7 +294,7 @@ function InspectionPane({ state, team }: { state: EventState; team: Team }) {
     <div className="cx-pane cx-doc jd-inspect">
       <div className="cx-pane-head">
         <span>On-site inspection</span>
-        <span>{team.teamNumber ? `#${team.teamNumber}` : ''} {categoryLabel(team.category)}</span>
+        <span>{team.teamNumber ? `#${team.teamNumber}` : ''} {teamCategoryText(team, rocketForTeam(state, team.id))}</span>
       </div>
       <div className="cx-pane-body">
         <h3 style={{ marginTop: 0 }}>{team.teamName}</h3>
@@ -320,7 +320,7 @@ function RocketSpecs({ team, state }: { team: Team; state: EventState }) {
     <div style={{ marginTop: '1rem' }}>
       <div className="cx-eyebrow">Rocket</div>
       <SpecRow k="Rocket" v={rocket?.rocketName} />
-      <SpecRow k="Category" v={categoryLabel(team.category)} />
+      <SpecRow k="Category" v={teamCategoryText(team, rocketForTeam(state, team.id))} />
       <SpecRow k="Propulsion" v={rocket?.propulsionType ?? rocket?.motorType} />
       <SpecRow k="COTS / SRAD" v={rocket?.cotsOrSrad} />
       <SpecRow k="Motor" v={rocket?.motorDesignation ?? rocket?.motorClass} />

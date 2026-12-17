@@ -12,7 +12,6 @@ import {
   skySummary,
   windDisplay,
   windUnitLabel,
-  SAMPLE_READING,
   type WeatherGraphicData,
 } from '../../weather/templateData';
 import { DEFAULT_WEATHER } from '../../weather/types';
@@ -106,7 +105,6 @@ export const WeatherThirdTemplate = registerTemplate<WeatherGraphicData>({
     lon: DEFAULT_WEATHER.lon,
     locationLabel: DEFAULT_WEATHER.locationLabel,
     units: 'mph',
-    fallback: SAMPLE_READING,
     primaryColor: '#ff6d00',
     secondaryColor: '#ffd180',
     accentColor: '#40c4ff',

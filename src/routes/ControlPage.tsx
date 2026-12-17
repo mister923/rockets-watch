@@ -170,15 +170,15 @@ export function ControlPage() {
               <input value={team.motorClass} onChange={(e) => field('motorClass', e.target.value)} />
             </label>
             <label>
-              Division
-              <input value={team.division} onChange={(e) => field('division', e.target.value)} />
+              Launch window (kicker)
+              <input value={team.launchWindow ?? ''} onChange={(e) => field('launchWindow', e.target.value)} />
             </label>
           </div>
           <label>
-            Launch window (kicker text)
+            Division
             <input
-              value={team.launchWindow ?? ''}
-              onChange={(e) => field('launchWindow', e.target.value)}
+              value={team.division}
+              onChange={(e) => field('division', e.target.value)}
             />
           </label>
           <div className="field-row colors">

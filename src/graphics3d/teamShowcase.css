@@ -57,7 +57,7 @@
 }
 .trs__label-text {
   font-family: var(--ui-sans);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.12em;
   color: #fff;
@@ -86,16 +86,18 @@
   pointer-events: none;
 }
 .trs__id-team {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--trs-accent);
+  color: var(--text-secondary);
+  border-bottom: 2px solid var(--trs-accent);
+  align-self: flex-start;
   font-weight: 700;
 }
 .trs__id-rkt {
   font-size: 17px;
   font-weight: 800;
-  color: #fff;
+  color: var(--text);
   line-height: 1.05;
 }
 
@@ -103,7 +105,7 @@
   position: absolute;
   left: 14px;
   bottom: 10px;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -116,7 +118,7 @@
   top: 10px;
   padding: 5px 11px;
   font-family: var(--ui-sans);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.06em;
   font-weight: 600;
   color: var(--text-secondary);
@@ -169,7 +171,7 @@
 .trs__btn--boom {
   margin-left: auto;
   border-color: color-mix(in srgb, #ff5a3c 55%, var(--border));
-  color: #ff8a6a;
+  color: var(--lower);
 }
 .trs__btn--boom:hover:not(:disabled) {
   background: color-mix(in srgb, #ff5a3c 16%, var(--bg-elevated));

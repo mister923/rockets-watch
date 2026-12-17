@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { EventState, Team } from '../../eventData/types';
 import type { TeamMemberAccount } from '../../eventData/services';
-import { PaymentService } from '../../eventData/services';
 import { teamFeeSummary, type TeamFeeLine } from '../../eventData/fees';
 import { activePaymentProvider } from '../../lib/payments';
 
@@ -32,10 +31,9 @@ export function TeamFeesPanel({ team, state, roster, currentEmail }: { team: Tea
         window.location.href = res.checkoutUrl; // Stripe hosted checkout
         return;
       }
-      // Manual provider (no Stripe key): record optimistically for the demo; a real
-      // deployment records payment on the organizer side after the offline transfer.
-      PaymentService.record(team.id, line.fee.key, { status: 'paid', amount: line.amountDue, provider: 'manual' });
-      setMsg(`${line.fee.label} marked paid (manual — organizers confirm).`);
+      // No card checkout on this deployment. Only organizers, who see the money
+      // arrive, mark a fee paid (Competition Management > Fees).
+      setMsg(`Card payment is not set up for this event. Send $${line.amountDue.toLocaleString()} to the organizers for the ${line.fee.label}; they mark it paid when it arrives.`);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Could not start checkout.');
     } finally {
@@ -59,11 +57,12 @@ export function TeamFeesPanel({ team, state, roster, currentEmail }: { team: Tea
           <div className="portal-inline">
             {summary.lines.filter((l) => l.amountDue > 0).map((l) => (
               <button key={l.fee.key} className="portal-btn primary" disabled={busy === l.fee.key} onClick={() => pay(l)}>
-                {busy === l.fee.key ? 'Starting…' : `Pay ${l.fee.label.split(' ')[0]} $${l.amountDue.toLocaleString()}`}
+                {busy === l.fee.key ? 'Starting…' : `Pay ${l.fee.label} $${l.amountDue.toLocaleString()}`}
               </button>
             ))}
           </div>
         )}
+        {msg && <p className="portal-savemsg" role="status">{msg}</p>}
       </section>
 
       <section className="portal-card">
@@ -99,7 +98,6 @@ export function TeamFeesPanel({ team, state, roster, currentEmail }: { team: Tea
             </div>
           ))}
         </div>
-        {msg && <p className="portal-savemsg">{msg}</p>}
         <p className="portal-help" style={{ marginTop: '0.75rem' }}>Rocketeer fee is charged per team member ({roster.length || team.members?.length || 0} on your roster). Add or remove members on the Team page.</p>
       </section>
     </>

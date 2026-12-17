@@ -10,6 +10,7 @@ import { postEntity, deleteEntity } from './services';
 import { getScheme, DEFAULT_SCHEME_ID } from '../scoring';
 import type { LedgerInput, ScoringInput } from '../scoring/types';
 import { apogeeTargetForCategory } from './categories';
+import { teamCategoryId } from '../lib/display';
 import type {
   JudgeAssignment,
   LedgerEntry,
@@ -42,11 +43,21 @@ export const TeamScoreService = {
     return (store().get().teamScores ?? []).find((x) => x.teamId === teamId);
   },
   ensure(teamId: string): TeamScore {
-    const existing = this.get(teamId);
-    if (existing) return existing;
     const s = store().get();
-    const team = s.teams.find((t) => t.id === teamId);
-    const category = team?.category ?? '30k-cots';
+    const category = teamCategoryId(s.teams.find((t) => t.id === teamId), s.rockets.find((r) => r.teamId === teamId)) ?? '30k-cots';
+    const existing = this.get(teamId);
+    if (existing) {
+      // Scores started while the roster held a category the scheme doesn't know
+      // ("Solid") were aimed at 30,000 ft and left out of every category placing.
+      if (apogeeTargetForCategory(existing.category) == null && existing.category !== category) {
+        store().update((st) => {
+          const ts = (st.teamScores ?? []).find((x) => x.teamId === teamId);
+          if (ts) Object.assign(ts, { category, apogeeTargetFt: apogeeTargetForCategory(category) ?? undefined, updatedAt: nowISO() });
+        });
+        return this.get(teamId)!;
+      }
+      return existing;
+    }
     const ts: TeamScore = {
       id: `tscore-${teamId}`,
       eventId: s.eventId,

@@ -8,7 +8,6 @@ import { LightSweep } from '../../graphics/primitives';
 import { applyTeamVars } from '../../graphics/format';
 import { useWeather, compass } from '../../weather/useWeather';
 import { effectiveReading, windDisplay, windUnitLabel, type WeatherGraphicData } from '../../weather/templateData';
-import { SAMPLE_READING } from '../../weather/templateData';
 import { DEFAULT_WEATHER } from '../../weather/types';
 import './weatherBug.css';
 
@@ -105,7 +104,6 @@ export const WeatherBugTemplate = registerTemplate<WeatherGraphicData>({
     lon: DEFAULT_WEATHER.lon,
     locationLabel: DEFAULT_WEATHER.locationLabel,
     units: 'mph',
-    fallback: SAMPLE_READING,
     primaryColor: '#ff6d00',
     secondaryColor: '#fff3e0',
     accentColor: '#40c4ff',

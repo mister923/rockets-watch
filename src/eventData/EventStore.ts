@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { apiBase } from '../lib/apiBase';
 import type { EventState } from './types';
 import { touchesWithheld, viewState } from './sync/access';
 import { COLLECTIONS, EVENT_KEYS, applyOps, clone, deepEqual, diffState, draftOf, historyStep, isClaim, isObject, overwritten, valueAt, type HistoryStep, type Op, type Row } from './sync/ops';
@@ -52,16 +53,6 @@ export function resolveActiveEventId(): string {
     /* no window/storage — fall through to default */
   }
   return DEFAULT_EVENT_ID;
-}
-
-/** Relay base for the REST API — same origin by default, override with ?api=. */
-function apiBase(): string {
-  try {
-    const p = new URLSearchParams(window.location.search).get('api');
-    return p && p.startsWith('http') ? p.replace(/\/$/, '') : '';
-  } catch {
-    return '';
-  }
 }
 
 function emptyEventState(eventId: string): EventState {

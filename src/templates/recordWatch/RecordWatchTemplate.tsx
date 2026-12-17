@@ -116,7 +116,7 @@ function RecordWatchRender({ data, variant, phase, onPhaseDone }: TemplateRender
       hold: ({ tl, q }) => {
         tl.repeat(-1).repeatDelay(4.5);
         lightSweep(tl, q('.rwatch__sweep'), { at: 0.5, dur: 1.1 });
-        if (beats) tl.to(q('.rwatch__verdict'), { filter: 'brightness(1.4)', duration: 0.9, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 0);
+        if (beats) tl.fromTo(q('.rwatch__verdict'), { filter: 'brightness(1)' }, { filter: 'brightness(1.4)', duration: 0.9, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 0);
       },
       outro: ({ tl, q }) => {
         tl.to(q('.rwatch__line, .rwatch__bar-row'), { opacity: 0, x: 40, duration: 0.28, ease: EASE.powerIn, stagger: 0.03 }, 0);
@@ -243,6 +243,8 @@ function resolve(binding: GraphicBinding, state: EventState): RecordWatchData | 
       holder: leader.team.teamName,
     });
   }
+
+  if (!records.length) return null; // nothing to chase yet
 
   return {
     teamName: team.teamName,

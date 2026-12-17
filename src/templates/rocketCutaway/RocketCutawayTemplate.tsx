@@ -6,7 +6,8 @@ import type { TemplateRenderProps } from '../../graphics/registry/graphicTypes';
 import { useStage } from '../../graphics/StageContext';
 import { applyTeamVars } from '../../graphics/format';
 import { RocketStage3D } from '../../graphics3d/RocketStage3D';
-import { buildRocketModel } from '../../graphics3d/RocketModel';
+import { buildRocketModel, motorAftM } from '../../graphics3d/RocketModel';
+import { spreadLabels } from '../../graphics3d/labels';
 import { resolveRocketGfx, sampleRocketGfx, type RocketGfxData } from '../_rocketGfx';
 import './cutaway.css';
 
@@ -36,8 +37,7 @@ function CutawayRender({ data, phase, onPhaseDone }: TemplateRenderProps<RocketG
     const fin = r.components.find((c) => c.type === 'finset');
     if (fin?.fins) push(fin.id, 'FIN SET', `${fin.fins.count}×`, fin.color, fin.startM, fin.lengthM, false);
     if (r.motor?.diameterMm && r.motor.lengthMm) {
-      const mount = r.components.find((c) => c.type === 'innertube');
-      const aft = mount ? mount.startM + mount.lengthM : L;
+      const aft = motorAftM(r);
       const ml = r.motor.lengthMm / 1000;
       push('motor', 'MOTOR', `${r.motor.motorClass ?? ''} · ${r.motor.designation}`, '#ff7a2f', aft - ml, ml, true);
     }
@@ -63,13 +63,16 @@ function CutawayRender({ data, phase, onPhaseDone }: TemplateRenderProps<RocketG
     stage.onTick = () => {
       built.group.rotation.y = prog.sway;
       // track annotation labels
-      for (let i = 0; i < annoList.length; i++) {
-        const el = annoRefs.current[i];
-        if (!el) continue;
-        const p = stage.project(stage.partWorld(annoList[i].centerYM));
-        const edgeX = annoList[i].left ? p.x - 90 : p.x + 90;
-        el.style.left = `${edgeX}px`;
-        el.style.top = `${p.y}px`;
+      const at = annoList.map((a) => stage.project(stage.partWorld(a.centerYM)));
+      for (const left of [true, false]) {
+        const side = annoList.map((_, i) => i).filter((i) => annoList[i].left === left);
+        const tops = spreadLabels(side.map((i) => at[i].y), 40);
+        side.forEach((i, k) => {
+          const el = annoRefs.current[i];
+          if (!el) return;
+          el.style.left = `${at[i].x + (left ? -90 : 90)}px`;
+          el.style.top = `${tops[k]}px`;
+        });
       }
     };
 
@@ -117,7 +120,7 @@ function CutawayRender({ data, phase, onPhaseDone }: TemplateRenderProps<RocketG
       <canvas ref={canvasRef} className="cut__canvas" width={1920} height={1080} />
       <div className="cut__title">
         <span className="cut__sub">{data.teamName} · CUTAWAY</span>
-        <h1>{data.extract.rocket.name}</h1>
+        <h1>{data.rocketName ?? data.extract.rocket.name}</h1>
       </div>
       {apogeeFt != null && (
         <div className="cut__apogee">

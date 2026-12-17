@@ -44,10 +44,17 @@ const KEY_PHASES: Array<{ match: RegExp; emphasis?: boolean }> = [
 ];
 
 function pickKeyEvents(events: FlightEvent[]): Array<FlightEvent & { emphasis: boolean }> {
+  const span = Math.max(...events.map((e) => e.t), 1);
   const out: Array<FlightEvent & { emphasis: boolean }> = [];
   for (const { match, emphasis } of KEY_PHASES) {
     const ev = events.find((e) => match.test(e.label) || match.test(e.phase));
-    if (ev && !out.some((o) => o.t === ev.t)) out.push({ ...ev, emphasis: !!emphasis });
+    if (!ev) continue;
+    // events within a second or two share one node (a drogue usually fires at apogee)
+    const twin = out.find((o) => Math.abs(o.t - ev.t) < span * 0.04);
+    if (twin) {
+      twin.label = `${twin.label} + ${ev.label.replace(/^engine | deploy(ment)?$/gi, '')}`;
+      twin.emphasis ||= !!emphasis;
+    } else out.push({ ...ev, emphasis: !!emphasis });
   }
   return out.sort((a, b) => a.t - b.t);
 }
@@ -59,8 +66,8 @@ function FlightTimelinePlannedRender({ data, options, phase, onPhaseDone }: Temp
 
   const flight = data.extract.flight;
   const rocket = data.extract.rocket;
-  const rocketName = rocket.name;
-  const teamLine = [data.teamName, data.university].filter(Boolean).join('  ·  ');
+  const rocketName = data.rocketName ?? rocket.name;
+  const teamLine = [data.teamName].filter(Boolean).join('  ·  ');
 
   const hasData = !!flight && flight.trajectory.length > 1;
 
@@ -129,7 +136,8 @@ function FlightTimelinePlannedRender({ data, options, phase, onPhaseDone }: Temp
           const pathEl = q('.ftp__curve')[0] as SVGPathElement | undefined;
           let drawEnd = 1.9;
           if (pathEl) {
-            const len = pathEl.getTotalLength();
+            // the stroke does not scale with the drawing, so its dash has to cover the stretched length
+            const len = pathEl.getTotalLength() * 2;
             drawEnd = 0.4 + 1.5;
             tl.fromTo(
               pathEl,
@@ -167,7 +175,7 @@ function FlightTimelinePlannedRender({ data, options, phase, onPhaseDone }: Temp
       hold: ({ tl, q }) => {
         tl.repeat(-1).repeatDelay(5);
         lightSweep(tl, q('.ftp__sweep'), { at: 0.4, dur: 1.0 });
-        tl.to(q('.ftp__node--apogee .ftp__node-dot'), { scale: 1.12, filter: 'brightness(1.35)', duration: 0.9, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 0.2);
+        tl.fromTo(q('.ftp__node--apogee .ftp__node-dot'), { filter: 'brightness(1)' }, { scale: 1.12, filter: 'brightness(1.35)', duration: 0.9, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 0.2);
       },
       outro: ({ tl, q }) => {
         tl.to(q('.ftp__node'), { opacity: 0, scale: 0.8, duration: 0.25, ease: EASE.powerIn, stagger: 0.02 }, 0);
@@ -240,14 +248,18 @@ function FlightTimelinePlannedRender({ data, options, phase, onPhaseDone }: Temp
 
               {/* event nodes positioned in % of the plot area (matching the viewBox) */}
               <div className="ftp__nodes">
-                {keyEvents.map((ev) => {
+                {keyEvents.map((ev, i) => {
                   const altM = ev.altM ?? 0;
                   const left = (sx(ev.t) / VB_W) * 100;
                   const top = (sy(altM) / VB_H) * 100;
+                  // labels at the ends open inwards, and one close to the next label sits higher
+                  const next = keyEvents[i + 1];
+                  const side = ev.emphasis ? 'ftp__node--apogee' : left < 12 ? 'ftp__node--first' : left > 85 ? 'ftp__node--last' : '';
+                  const lift = !ev.emphasis && next && (sx(next.t) / VB_W) * 100 - left < 30 && left >= 12 ? 'ftp__node--lift' : '';
                   return (
                     <div
                       key={`${ev.phase}-${ev.t}`}
-                      className={`ftp__node ${ev.emphasis ? 'ftp__node--apogee' : ''}`}
+                      className={`ftp__node ${side} ${lift}`}
                       style={{ ['--nx' as string]: `${left}%`, ['--ny' as string]: `${top}%` }}
                     >
                       <span className="ftp__node-dot">

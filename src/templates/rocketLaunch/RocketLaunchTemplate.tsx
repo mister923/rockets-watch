@@ -102,7 +102,7 @@ function LaunchRender({ data, phase, onPhaseDone }: TemplateRenderProps<RocketGf
       <div className="rl__flash" />
       <div className="rl__id">
         <div className="rl__team">{data.teamName}</div>
-        <div className="rl__rkt">{data.extract.rocket.name}</div>
+        <div className="rl__rkt">{data.rocketName ?? data.extract.rocket.name}</div>
       </div>
       {apogeeFt != null && (
         <div className="rl__alt">

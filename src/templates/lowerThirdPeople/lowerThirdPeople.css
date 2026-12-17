@@ -68,6 +68,7 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  padding-right: 0.14em;
 }
 
 .lt3__title {

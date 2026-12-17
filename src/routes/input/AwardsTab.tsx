@@ -1,6 +1,9 @@
 import type { AwardKind, EventState } from '../../eventData/types';
 import { AwardService } from '../../eventData/awardService';
 import { TeamService } from '../../eventData/services';
+import { TeamSelect } from '../../components/TeamSelect';
+import { searchTeams } from '../../lib/fuzzy';
+import { useState } from 'react';
 
 const MANUAL: { kind: AwardKind; label: string }[] = [
   { kind: 'sportsmanship', label: 'Team Sportsmanship' },
@@ -12,6 +15,7 @@ const MANUAL: { kind: AwardKind; label: string }[] = [
 /** Awards ceremony data: score-derived awards + manual conduct/video awards. */
 export function AwardsTab({ state }: { state: EventState }) {
   const awards = AwardService.list();
+  const [query, setQuery] = useState('');
   const teamName = (id?: string) => state.teams.find((t) => t.id === id)?.teamName ?? '— unassigned —';
 
   return (
@@ -19,7 +23,9 @@ export function AwardsTab({ state }: { state: EventState }) {
       <div className="in-card">
         <div className="in-bar" style={{ justifyContent: 'space-between' }}>
           <h3>Awards</h3>
-          <button className="in-btn primary" onClick={() => AwardService.computeStandings()}>
+          <button className="in-btn primary" onClick={() => {
+              if (!awards.some((a) => a.status === 'final') || window.confirm('Rebuild the score-derived awards? Any of them marked final go back to draft.')) AwardService.computeStandings();
+            }}>
             Compute from standings
           </button>
         </div>
@@ -32,18 +38,11 @@ export function AwardsTab({ state }: { state: EventState }) {
               {a.status === 'final' ? <span className="in-pill ok">FINAL</span> : <span className="in-pill">draft</span>}
             </span>
             <span className="in-bar">
-              <select value={a.winnerTeamId ?? ''} onChange={(e) => AwardService.update(a.id, { winnerTeamId: e.target.value || undefined })}>
-                <option value="">— winner —</option>
-                {state.teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.teamName}
-                  </option>
-                ))}
-              </select>
+              <TeamSelect teams={state.teams} value={a.winnerTeamId} noneLabel="— winner —" aria-label={`Winner of ${a.name}`} onChange={(id) => AwardService.update(a.id, { winnerTeamId: id })} />
               <button className="in-btn" onClick={() => AwardService.update(a.id, { status: a.status === 'final' ? 'draft' : 'final' })}>
                 {a.status === 'final' ? 'Unfinalize' : 'Finalize'}
               </button>
-              <button className="in-btn" onClick={() => AwardService.remove(a.id)}>
+              <button className="in-btn" aria-label={`Remove ${a.name}`} onClick={() => { if (window.confirm(`Remove ${a.name}?`)) AwardService.remove(a.id); }}>
                 ✕
               </button>
             </span>
@@ -64,23 +63,24 @@ export function AwardsTab({ state }: { state: EventState }) {
 
       <div className="in-card">
         <h3>Video challenge submissions</h3>
+        <input className="in-search" type="search" placeholder="Find a team" aria-label="Find a team" value={query} onChange={(e) => setQuery(e.target.value)} />
         <table className="in-table">
           <tbody>
-            {state.teams.map((t) => (
+            {searchTeams(state.teams, query).map((t) => (
               <tr key={t.id}>
                 <td>{t.teamName}</td>
                 <td>
                   <input
                     placeholder="Video URL"
                     defaultValue={t.videoSubmissionUrl ?? ''}
-                    onBlur={(e) => TeamService.update(t.id, { videoSubmissionUrl: e.target.value })}
+                    onBlur={(e) => { if (e.target.value !== (t.videoSubmissionUrl ?? '')) TeamService.update(t.id, { videoSubmissionUrl: e.target.value }); }}
                   />
                 </td>
                 <td>
                   <input
                     placeholder="Live video URL"
                     defaultValue={t.liveVideoUrl ?? ''}
-                    onBlur={(e) => TeamService.update(t.id, { liveVideoUrl: e.target.value })}
+                    onBlur={(e) => { if (e.target.value !== (t.liveVideoUrl ?? '')) TeamService.update(t.id, { liveVideoUrl: e.target.value }); }}
                   />
                 </td>
               </tr>

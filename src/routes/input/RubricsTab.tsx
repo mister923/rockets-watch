@@ -15,7 +15,7 @@ export function RubricsTab({ state }: { state: EventState }) {
         return (
           <details key={r.id} className="in-card" open>
             <summary>
-              <strong>{r.name}</strong> <span className="in-muted">({r.component} · scheme {r.schemeId})</span>{' '}
+              <strong>{r.name}</strong> <span className="in-muted">({r.sections.reduce((n, s) => n + s.criteria.length, 0)} criteria)</span>{' '}
               {problems.length === 0 ? <span className="in-pill ok">valid</span> : <span className="in-pill warn">{problems.length} issue(s)</span>}
             </summary>
             {problems.length > 0 && (
@@ -28,16 +28,15 @@ export function RubricsTab({ state }: { state: EventState }) {
             {r.sections.map((section) => (
               <div key={section.id} className="in-card">
                 <strong>
-                  {section.title} <span className="in-muted">/ {section.maxPoints}</span>
+                  {section.title} <span className="in-muted">· {section.maxPoints} pts</span>
                 </strong>
                 <table className="in-table">
                   <tbody>
                     {section.criteria.map((c) => (
                       <tr key={c.id}>
                         <td>{c.title}</td>
-                        <td className="in-muted">{c.id}</td>
-                        <td>/ {c.maxPoints}</td>
-                        <td className="in-muted">{c.kind === 'passFail' ? 'pass/fail' : (c.bands ?? []).map((b) => b.label).join(' · ')}</td>
+                        <td className="in-nowrap">{c.maxPoints} pts</td>
+                        <td className="in-muted">{c.kind === 'passFail' ? 'Pass / fail' : (c.bands ?? []).map((b) => b.label).join(' · ')}</td>
                       </tr>
                     ))}
                   </tbody>

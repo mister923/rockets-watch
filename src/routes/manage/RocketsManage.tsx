@@ -118,7 +118,7 @@ function RocketRow({ rocket, state, teamName }: { rocket: Rocket; state: EventSt
       </summary>
       <div className="cx-row" style={{ alignItems: 'flex-start', gap: '1rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
         <div style={{ minWidth: 120 }}>
-          {photoUrl ? <img src={photoUrl} alt={rocket.rocketName} style={{ width: 120, borderRadius: 8 }} /> : <div className="cx-empty" style={{ width: 120, height: 90 }}>no photo</div>}
+          {photoUrl ? <img src={photoUrl} alt={`${rocket.rocketName} photo`} loading="lazy" style={{ width: 120, borderRadius: 8 }} /> : <div className="cx-empty" style={{ width: 120, height: 90 }}>no photo</div>}
           <label className="cx-btn ghost sm" style={{ cursor: 'pointer', display: 'inline-block', marginTop: '0.4rem' }}>
             Photo<input type="file" accept="image/*" hidden onChange={(e) => void onPhoto(e.target.files?.[0] ?? null)} />
           </label>
@@ -129,7 +129,9 @@ function RocketRow({ rocket, state, teamName }: { rocket: Rocket; state: EventSt
               <span className="cx-muted">{label}</span>
               <input
                 defaultValue={rocket[key] == null ? '' : String(rocket[key])}
-                onBlur={(e) => RocketService.update(rocket.id, { [key]: e.target.value } as Partial<Rocket>)}
+                onBlur={(e) => {
+                  if (e.target.value !== String(rocket[key] ?? '')) RocketService.update(rocket.id, { [key]: e.target.value } as Partial<Rocket>);
+                }}
               />
             </label>
           ))}

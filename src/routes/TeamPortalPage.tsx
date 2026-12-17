@@ -4,6 +4,7 @@ import { useEventState } from '../eventData/useEventState';
 import { MediaService, PortalService, TeamSelfService, type TeamLaunchStatus } from '../eventData/services';
 import { extractOrk, toRocketFields } from '../ork';
 import { padsByGroup } from '../eventData/pads';
+import { CATEGORIES, categoryLabel } from '../eventData/categories';
 import type { PortalOrkUpload } from '../eventData/types';
 import { OrkPaintEditor } from '../graphics3d/OrkPaintEditor';
 import { putFile } from '../lib/fileStore';
@@ -504,7 +505,12 @@ function SubmitFlow() {
               </label>
               <label className="portal-field">
                 <span>Category</span>
-                <input value={fields.category ?? ''} onChange={(e) => set('category', e.target.value)} />
+                <select value={CATEGORIES.some((c) => c.id === fields.category) ? fields.category : ''} onChange={(e) => set('category', e.target.value)}>
+                  <option value="">Not sure yet</option>
+                  {CATEGORIES.map((c) => (
+                    <option key={c.id} value={c.id}>{categoryLabel(c.id)}</option>
+                  ))}
+                </select>
               </label>
             </div>
           </section>
@@ -811,7 +817,9 @@ function SubmitFlow() {
                 {ork || !needsOrkUpload ? '✓' : '○'} OpenRocket file{' '}
                 {ork ? `· ${ork.fileName}` : needsOrkUpload ? '(required)' : '· already on file'}
               </li>
-              <li className="ok">✓ {media.length} image{media.length === 1 ? '' : 's'} attached</li>
+              <li className={media.length ? 'ok' : undefined}>
+                {media.length ? `✓ ${media.length} image${media.length === 1 ? '' : 's'} attached` : '○ No images attached (optional)'}
+              </li>
             </ul>
 
             <label className="portal-field">
@@ -1386,7 +1394,7 @@ function ManagePhotos({ team }: { team: Team }) {
     <section className="portal-card">
       <h2>Photos</h2>
       <p className="portal-help">
-        Add or replace your team photo, rocket photo or logo. New images go live only after they're approved.
+        Add or replace your team photo, rocket photo or logo. A new image goes live on the broadcast graphics straight away.
       </p>
       <div className="portal-uploads">
         {(

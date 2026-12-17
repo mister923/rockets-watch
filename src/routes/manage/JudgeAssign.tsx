@@ -24,6 +24,7 @@ export function JudgeAssign({ state }: { state: EventState }) {
   const [email, setEmail] = useState('');
   const [component, setComponent] = useState<ScoringComponentKey>('technicalReport');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
   const refresh = async () => {
     try {
@@ -44,21 +45,34 @@ export function JudgeAssign({ state }: { state: EventState }) {
   const judgeIds = new Set(memberships.filter((m) => m.role === 'judge' && (m.eventId == null || m.eventId === state.eventId)).map((m) => m.userId));
   const judges = users.filter((u) => judgeIds.has(u.id));
 
+  // A refused or dropped request must say so and give the buttons back.
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setError('');
+    try {
+      await work();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'That did not save.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const addJudge = async () => {
     if (!email.trim()) return;
-    setBusy(true);
-    const user = await UserService.upsert({ email: email.trim(), kind: 'org' });
-    await MembershipService.grant(user.id, 'judge', { eventId: state.eventId, status: 'active' });
-    setEmail('');
-    await refresh();
-    setBusy(false);
+    await run(async () => {
+      const user = await UserService.upsert({ email: email.trim(), kind: 'org' });
+      await MembershipService.grant(user.id, 'judge', { eventId: state.eventId, status: 'active' });
+      setEmail('');
+      await refresh();
+    });
   };
 
   const seedJudges = async () => {
-    setBusy(true);
-    await seedDemoJudges(state.eventId);
-    await refresh();
-    setBusy(false);
+    await run(async () => {
+      await seedDemoJudges(state.eventId);
+      await refresh();
+    });
   };
 
   const assignedTeams = (judgeId: string, comp: ScoringComponentKey) =>
@@ -67,13 +81,13 @@ export function JudgeAssign({ state }: { state: EventState }) {
   // Round-robin the whole roster across judges for the current component.
   const distributeAll = async () => {
     if (judges.length === 0) return;
-    setBusy(true);
-    for (let i = 0; i < state.teams.length; i++) {
-      const judge = judges[i % judges.length];
-      // eslint-disable-next-line no-await-in-loop
-      await JudgeAssignmentService.assign(judge.id, state.teams[i].id, component);
-    }
-    setBusy(false);
+    await run(async () => {
+      for (let i = 0; i < state.teams.length; i++) {
+        const judge = judges[i % judges.length];
+        // eslint-disable-next-line no-await-in-loop
+        await JudgeAssignmentService.assign(judge.id, state.teams[i].id, component);
+      }
+    });
   };
 
   return (
@@ -91,6 +105,7 @@ export function JudgeAssign({ state }: { state: EventState }) {
           </button>
           {judges.length === 0 && <span className="cx-muted">No judges yet.</span>}
         </div>
+        {error && <p className="in-error">{error}</p>}
         {judges.length > 0 && (
           <div className="cx-judge-chips">
             {judges.map((j) => {
@@ -132,9 +147,9 @@ export function JudgeAssign({ state }: { state: EventState }) {
                   <MultiTeamSelect
                     teams={state.teams}
                     selectedIds={assigned}
-                    onToggle={(teamId, next) => void JudgeAssignmentService.setAssignment(j.id, teamId, component, next)}
-                    onSelectAll={(ids) => void JudgeAssignmentService.assignMany(j.id, ids, component)}
-                    onClearAll={(ids) => { ids.forEach((id) => void JudgeAssignmentService.unassign(j.id, id, component)); }}
+                    onToggle={(teamId, next) => void run(() => JudgeAssignmentService.setAssignment(j.id, teamId, component, next))}
+                    onSelectAll={(ids) => void run(() => JudgeAssignmentService.assignMany(j.id, ids, component))}
+                    onClearAll={(ids) => void run(async () => { for (const id of ids) await JudgeAssignmentService.unassign(j.id, id, component); })}
                   />
                 </div>
               </details>

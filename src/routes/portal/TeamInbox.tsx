@@ -5,6 +5,7 @@ import { WaiverService } from '../../eventData/services';
 import { rocketForTeam } from '../../eventData/selectors';
 import { teamFeeSummary } from '../../eventData/fees';
 import { buildTeamTasks, teamReadiness, teamScoreLine, type TaskItem } from '../../eventData/teamTasks';
+import { teamCategoryId, teamCategoryText } from '../../lib/display';
 import { CoachMarks, CoachTipsButton } from '../../components/CoachMarks';
 
 type PortalView = 'home' | 'fees' | 'checkpoints' | 'rocket' | 'score' | 'team' | 'status' | 'media';
@@ -173,7 +174,7 @@ export function TeamInbox({
             <div className="inbox-ctx-eyebrow">Team #{team.teamNumber} · IREC 2026</div>
             <div className="inbox-ctx-team">{team.teamName}</div>
             <div className="inbox-ctx-sub">{team.universityName}</div>
-            {team.category && <span className="portal-pill">{team.category}</span>}
+            {teamCategoryId(team, rocket) && <span className="portal-pill">{teamCategoryText(team, rocket)}</span>}
           </div>
           <div className="inbox-ctx-card">
             <div className="inbox-ctx-head">Rocket</div>

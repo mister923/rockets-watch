@@ -12,8 +12,6 @@ import {
   skySummary,
   windDisplay,
   windUnitLabel,
-  SAMPLE_READING,
-  SAMPLE_FORECAST,
   type WeatherGraphicData,
 } from '../../weather/templateData';
 import { DEFAULT_WEATHER } from '../../weather/types';
@@ -36,7 +34,7 @@ function WeatherFullRender({ data, phase, onPhaseDone }: TemplateRenderProps<Wea
   const { snapshot } = useWeather({ station: data.station, lat: data.lat, lon: data.lon });
   const r = effectiveReading(data, snapshot);
 
-  const forecast: WindForecastPoint[] = (snapshot?.forecast.length ? snapshot.forecast : SAMPLE_FORECAST).slice(0, 10);
+  const forecast: WindForecastPoint[] = (snapshot?.forecast ?? []).slice(0, 10);
   const maxKt = Math.max(1, ...forecast.map((p) => p.gustKt ?? p.windKt ?? 0)) * 1.1;
 
   useGraphicTimeline(
@@ -73,7 +71,7 @@ function WeatherFullRender({ data, phase, onPhaseDone }: TemplateRenderProps<Wea
         <div className="wfull__station">
           {r.stationId}
           {r.stationName ? ` · ${r.stationName}` : ''} · {obsLabel(r.observedAtMs)}
-          {snapshot ? '' : ' · SAMPLE'}
+          {snapshot ? '' : ' · WAITING FOR STATION'}
         </div>
       </div>
 
@@ -101,7 +99,7 @@ function WeatherFullRender({ data, phase, onPhaseDone }: TemplateRenderProps<Wea
         </div>
       </div>
 
-      <div className="wfull__forecast">
+      {forecast.length > 0 && <div className="wfull__forecast">
         <div className="wfull__fc-h">WIND FORECAST · NEXT HOURS</div>
         <div className="wfull__bars">
           {forecast.map((p, i) => {
@@ -111,7 +109,7 @@ function WeatherFullRender({ data, phase, onPhaseDone }: TemplateRenderProps<Wea
                 <span className="wfull__bar-spd">{windDisplay(p.windKt, units)}</span>
                 <div className="wfull__bar-track">
                   <div className="wfull__bar-gust" style={{ bottom: `${gustH}%` }} />
-                  <div className="wfull__bar-fill" />
+                  <div className="wfull__bar-fill" style={{ height: `${((p.windKt ?? 0) / maxKt) * 100}%` }} />
                 </div>
                 <span className="wfull__bar-dir" style={{ display: 'inline-block', transform: `rotate(${(p.dirDeg ?? 0) + 180}deg)` }}>
                   ↑
@@ -121,7 +119,7 @@ function WeatherFullRender({ data, phase, onPhaseDone }: TemplateRenderProps<Wea
             );
           })}
         </div>
-      </div>
+      </div>}
 
       {r.rawMetar && (
         <div className="wfull__raw">
@@ -151,7 +149,6 @@ export const WeatherFullTemplate = registerTemplate<WeatherGraphicData>({
     lon: DEFAULT_WEATHER.lon,
     locationLabel: DEFAULT_WEATHER.locationLabel,
     units: 'mph',
-    fallback: SAMPLE_READING,
     primaryColor: '#ff6d00',
     secondaryColor: '#ffd180',
     accentColor: '#40c4ff',

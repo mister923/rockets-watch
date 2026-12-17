@@ -1,3 +1,4 @@
+import { apiBase } from '../lib/apiBase';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Event } from './types';
 import { DEFAULT_EVENT_ID, resolveActiveEventId, nowISO, newId } from './EventStore';
@@ -12,15 +13,6 @@ import { readToken } from './sync/storage';
  */
 
 const ACTIVE_EVENT_KEY = 'rocket-active-event';
-
-function apiBase(): string {
-  try {
-    const p = new URLSearchParams(window.location.search).get('api');
-    return p && p.startsWith('http') ? p.replace(/\/$/, '') : '';
-  } catch {
-    return '';
-  }
-}
 
 interface ActiveEventContextValue {
   activeEventId: string;

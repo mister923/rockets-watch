@@ -4,9 +4,8 @@ import { fetchWeather } from './weatherService';
 
 /**
  * Polls live weather for a station/coords. Returns the latest snapshot (or null
- * before the first successful fetch / on error). Weather graphics fall back to
- * their sample readings when this is null, so they always render something —
- * even offline or in the dev gallery.
+ * before the first successful fetch / on error). Weather graphics show dashes
+ * while this is null.
  */
 export function useWeather(
   config: WeatherConfig,

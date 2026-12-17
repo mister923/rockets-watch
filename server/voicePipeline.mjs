@@ -147,6 +147,7 @@ export function normalizeTranscript(raw) {
     .replace(/[.,!?;:"]/g, ' ')
     // strip filler — but NOT bare "a" (it's the Bank-A letter)
     .replace(/\b(uh|um|er|please|copy|over)\b/g, ' ')
+    .replace(/\b(two|2)[ -]stage\b/g, 'multistage')
     .replace(/\s+/g, ' ')
     .trim();
   return { text, tokens: text ? text.split(' ') : [] };
@@ -209,7 +210,7 @@ export function parseVoiceCommand(rawText) {
   }
 
   // --- pad ------------------------------------------------------------------
-  // hybrids: "hybrid one" → H1 ; multistage: "multistage two" → MS2 ;
+  // hybrids: "hybrid one" → H1 ; "two stage two" → MS2 ;
   // solids: "bank a pad three" / "alpha three" / "a3" → A3
   const padIdx = tokens.findIndex((t) => /^(pad|bank|alpha|alfa|bravo|charlie|delta|hybrid|multistage|multi)$/.test(t));
   const isHybrid = tokens.some((t) => t === 'hybrid');

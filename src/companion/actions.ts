@@ -3,7 +3,7 @@ import { OVERLAY_LAYERS } from '../cue/cueTypes';
 import type { EventState } from '../eventData/types';
 import type { GraphicBinding } from '../graphics/registry/graphicTypes';
 import { getAllTemplates } from '../graphics/registry/graphicRegistry';
-import { buildCue } from '../graphics/binding';
+import { buildCue, missingData } from '../graphics/binding';
 
 /**
  * Companion / Stream Deck action model.
@@ -97,6 +97,8 @@ export function defaultActionCatalog(): CompanionAction[] {
 export function liveMessage(action: CompanionAction, state: EventState): CueMessage {
   if (action.directCue) return action.directCue;
   if (!action.templateId) return { type: 'PING' };
+  // Needs a team, pad or flight: hand it to /controller, which knows the current selection.
+  if (missingData(action.templateId, action.binding ?? {}, state)) return httpMessage(action);
   const cue = buildCue(action.templateId, action.variant, action.binding ?? {}, {}, state);
   return action.mode === 'preview'
     ? { type: 'PREVIEW_GRAPHIC', payload: cue }

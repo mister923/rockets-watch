@@ -105,8 +105,9 @@ export function ManageConsole() {
             <EventSelector showManage={false} />
             <Link to="/admin/events" className="cx-muted" style={{ fontSize: '0.75rem' }}>Manage events →</Link>
             {user ? (
-              <span className="cx-muted">
-                {user.email} · <button className="cx-btn" style={{ padding: '0.1rem 0.4rem' }} onClick={signOut}>sign out</button>
+              <span className="cx-muted cx-side-user">
+                <span>{user.email}</span>
+                <button className="cx-btn sm" onClick={signOut}>Sign out</button>
               </span>
             ) : (
               <Link to="/login" className="cx-muted">Sign in</Link>

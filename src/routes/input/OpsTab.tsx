@@ -1,10 +1,16 @@
+import { useState } from 'react';
 import type { EventState } from '../../eventData/types';
+import { searchTeams } from '../../lib/fuzzy';
 import { OpsService } from '../../eventData/opsService';
 import { eligiblePads, padGroupForTeam, recoveryClock } from '../../eventData/padAllocation';
 import { PadService } from '../../eventData/services';
+import { EditGate } from './EditGate';
+
+const GROUP_LABEL = { solid: 'Solid', hybrid: 'Hybrid', multistage: 'Two-stage' };
 
 /** Launch-day pipeline board — one row per team, advancing through ops steps. */
 export function OpsTab({ state }: { state: EventState }) {
+  const [query, setQuery] = useState('');
   const pipeline = OpsService.pipeline();
   const stepLabel = (key?: string) => pipeline?.steps.find((s) => s.key === key)?.label ?? '—';
   const stepKind = (key?: string) => pipeline?.steps.find((s) => s.key === key)?.kind;
@@ -22,23 +28,29 @@ export function OpsTab({ state }: { state: EventState }) {
       </div>
 
       <div className="in-card">
+        <div className="in-bar wrap">
+          <input className="in-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a team by number, name or university" aria-label="Find a team" />
+          <span className="in-muted">{state.assignments.filter((a) => a.opsStepKey).length} of {state.teams.length} teams checked in</span>
+        </div>
+        <EditGate perm="flight.write" what="launch operations">
         <div style={{ overflowX: 'auto' }}>
           <table className="in-table">
             <thead>
               <tr>
                 <th>Team</th>
-                <th>Bank</th>
+                <th>Pads</th>
                 <th>Step</th>
                 <th>Pad</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {state.teams.map((team) => {
+              {searchTeams(state.teams, query).map((team) => {
                 const a = OpsService.assignmentFor(team.id);
                 const rocket = state.rockets.find((r) => r.teamId === team.id);
-                const bank = padGroupForTeam(state, team, rocket);
+                const bank = GROUP_LABEL[padGroupForTeam(state, team, rocket)];
                 const atPad = stepKind(a?.opsStepKey) === 'pad';
+                const padLabel = state.pads.find((p) => p.id === a?.padId)?.label;
                 const flight = flightFor(team.id);
                 const rc = recoveryClock(flight);
                 return (
@@ -54,7 +66,7 @@ export function OpsTab({ state }: { state: EventState }) {
                           {a.status === 'hold' && <span className="in-pill warn">HOLD</span>}
                           {a.opsStepKey === 'recovery' && rc.deadline && (
                             <span className={`in-pill ${rc.expired ? 'warn' : 'ok'}`}>
-                              {rc.expired ? '45-MIN ELAPSED' : `${Math.ceil(rc.remainingMs / 60000)}m left`}
+                              {rc.expired ? 'Post-flight window over' : `${Math.ceil(rc.remainingMs / 60000)} min left`}
                             </span>
                           )}
                         </>
@@ -63,8 +75,9 @@ export function OpsTab({ state }: { state: EventState }) {
                       )}
                     </td>
                     <td>
-                      {a?.padId ? state.pads.find((p) => p.id === a.padId)?.label : atPad ? (
+                      {padLabel ? padLabel : atPad ? (
                         <select
+                          aria-label={`Pad for ${team.teamName}`}
                           defaultValue=""
                           onChange={(e) => {
                             if (e.target.value) PadService.assign(e.target.value, team.id, a!.rocketId);
@@ -81,7 +94,8 @@ export function OpsTab({ state }: { state: EventState }) {
                         '—'
                       )}
                     </td>
-                    <td className="in-bar">
+                    <td>
+                      <div className="in-bar">
                       {!a ? (
                         <button className="in-btn primary" onClick={() => OpsService.checkIn(team.id)}>
                           Check in
@@ -92,16 +106,27 @@ export function OpsTab({ state }: { state: EventState }) {
                         </button>
                       ) : a.opsStepKey !== 'recovery' ? (
                         <>
-                          <button className="in-btn ok" onClick={() => OpsService.advance(a.id)}>
-                            Advance
+                          <button
+                            className="in-btn ok"
+                            disabled={atPad && !padLabel}
+                            title={atPad && !padLabel ? 'Assign a pad first' : undefined}
+                            onClick={() => {
+                              if (!atPad || window.confirm(`LAUNCH #${team.teamNumber} ${team.teamName} from pad ${padLabel}?`)) OpsService.advance(a.id);
+                            }}
+                          >
+                            {atPad ? 'Launch' : 'Advance'}
                           </button>
-                          <button className="in-btn warn" onClick={() => OpsService.setSafetyDecision(a.id, 'hold', 'Hold')}>
+                          <button className="in-btn warn" onClick={() => {
+                            const note = window.prompt(`Why is ${team.teamName} on hold?`);
+                            if (note !== null) OpsService.setSafetyDecision(a.id, 'hold', note.trim() || 'Hold');
+                          }}>
                             Hold
                           </button>
                         </>
                       ) : (
-                        <span className="in-pill ok">complete</span>
+                        <span className="in-pill ok">Complete</span>
                       )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -109,6 +134,7 @@ export function OpsTab({ state }: { state: EventState }) {
             </tbody>
           </table>
         </div>
+        </EditGate>
       </div>
     </div>
   );

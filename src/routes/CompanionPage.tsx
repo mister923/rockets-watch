@@ -122,9 +122,16 @@ export function CompanionPage() {
     [buttons, byActionId],
   );
 
+  const [note, setNote] = useState<string | null>(null);
   const fire = useCallback(
     (action: CompanionAction, key: number) => {
-      bus.current.send(liveMessage(action, eventState));
+      const msg = liveMessage(action, eventState);
+      bus.current.send(msg);
+      setNote(
+        msg.type === 'RESOLVE_GRAPHIC'
+          ? `“${action.label}” uses the team or pad selected on /controller, so that page has to be open.`
+          : null,
+      );
       setPressedKey(key);
       window.setTimeout(() => setPressedKey((k) => (k === key ? null : k)), 160);
     },
@@ -211,6 +218,7 @@ export function CompanionPage() {
             );
           })}
         </div>
+        {note && <p className="comp__decknote" role="status">{note}</p>}
         <p className="comp__decknote">
           Click a key to fire it live on the overlay. Click <span className="comp__kbd">＋</span>{' '}
           to assign an action; right-click an assigned key to reassign.

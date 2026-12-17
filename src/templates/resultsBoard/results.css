@@ -45,6 +45,7 @@
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.4));
+  padding-right: 0.14em;
 }
 .results__title-sweep { z-index: 4; }
 .results__header-bar {
@@ -123,6 +124,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  padding-right: 0.14em;
 }
 .results__team-sub {
   font-family: var(--font-tech);

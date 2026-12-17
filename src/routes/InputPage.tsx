@@ -20,6 +20,7 @@ import {
   TeamService,
 } from '../eventData/services';
 import {
+  achievedAltitude,
   divisions,
   mediaById,
   pendingSubmissions,
@@ -35,7 +36,11 @@ import { OpsTab } from './input/OpsTab';
 import { SalvoTab } from './input/SalvoTab';
 import { FreqTab } from './input/FreqTab';
 import { SubmissionDetail } from './input/SubmissionDetail';
-import { useAuth } from '../lib/auth';
+import { useAuth, useCan } from '../lib/auth';
+import { EditGate } from './input/EditGate';
+import { searchTeams } from '../lib/fuzzy';
+import { CATEGORIES } from '../eventData/categories';
+import { nameRecords, statusText, teamCategoryText, whenText } from '../lib/display';
 import { Link } from 'react-router-dom';
 import type {
   AssignmentStatus,
@@ -226,10 +231,12 @@ export function LightboxProvider({ children }: { children: ReactNode }) {
 function MediaThumb(props: { state: EventState; mediaId?: string }) {
   const m = mediaById(props.state, props.mediaId);
   const openLightbox = useLightbox();
+  const [missing, setMissing] = useState('');
   if (!m) return <span className="in-muted">no image</span>;
+  if (missing === m.url) return <span className="in-thumb-missing">image file not found</span>;
   return (
     <button type="button" className="in-thumb-btn" onClick={() => openLightbox({ src: m.url, caption: m.fileName })}>
-      <img src={m.url} alt={m.fileName ?? 'media'} />
+      <img src={m.url} alt={m.fileName ?? 'media'} loading="lazy" onError={() => setMissing(m.url)} />
     </button>
   );
 }
@@ -240,17 +247,23 @@ function MediaThumb(props: { state: EventState; mediaId?: string }) {
 
 export function TeamsTab({ state }: { state: EventState }) {
   const divs = divisions(state);
+  const [query, setQuery] = useState('');
+  const shown = searchTeams(state.teams, query);
   return (
     <div className="in-stack">
       <div className="in-bar">
         <button className="in-btn primary" onClick={() => TeamService.create({})}>
           + NEW TEAM
         </button>
-        <span className="in-muted">{state.teams.length} teams</span>
+        <input className="in-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a team by number, name or university" aria-label="Find a team" />
+        <span className="in-muted">{shown.length === state.teams.length ? `${state.teams.length} teams` : `${shown.length} of ${state.teams.length} teams`}</span>
       </div>
-      {state.teams.map((team) => (
-        <TeamRow key={team.id} state={state} team={team} divisions={divs} />
-      ))}
+      {shown.length === 0 && <p className="in-muted">No team matches “{query}”.</p>}
+      <EditGate perm="team.edit" what="teams">
+        {shown.map((team) => (
+          <TeamRow key={team.id} state={state} team={team} divisions={divs} />
+        ))}
+      </EditGate>
     </div>
   );
 }
@@ -300,7 +313,15 @@ function TeamRow({ state, team, divisions: divs }: { state: EventState; team: Te
             ))}
           </datalist>
         </label>
-        <Field label="Category" value={team.category} onCommit={(v) => u({ category: v })} />
+        <label className="in-field">
+          <span>Category</span>
+          <select value={CATEGORIES.some((c) => c.id === team.category) ? team.category : ''} onChange={(e) => u({ category: e.target.value })}>
+            <option value="" disabled>From the rocket: {teamCategoryText(team, state.rockets.find((r) => r.teamId === team.id))}</option>
+            {CATEGORIES.map((c) => (
+              <option key={c.id} value={c.id}>{c.label}</option>
+            ))}
+          </select>
+        </label>
         <ColorField label="Primary" value={team.primaryColor} onCommit={(v) => u({ primaryColor: v })} />
         <ColorField label="Secondary" value={team.secondaryColor} onCommit={(v) => u({ secondaryColor: v })} />
         <ColorField label="Accent" value={team.accentColor} onCommit={(v) => u({ accentColor: v })} />
@@ -391,15 +412,24 @@ function TeamRow({ state, team, divisions: divs }: { state: EventState; team: Te
 // ---------------------------------------------------------------------------
 
 function RocketsTab({ state }: { state: EventState }) {
+  const [query, setQuery] = useState('');
+  const teamIds = new Set(searchTeams(state.teams, query).map((t) => t.id));
+  const shown = query.trim()
+    ? state.rockets.filter((r) => teamIds.has(r.teamId) || r.rocketName.toLowerCase().includes(query.trim().toLowerCase()))
+    : state.rockets;
   return (
     <div className="in-stack">
       <div className="in-bar">
-        <span className="in-muted">{state.rockets.length} rockets. Create rockets from the TEAMS tab or the picker below.</span>
+        <input className="in-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a rocket or team" aria-label="Find a rocket" />
+        <span className="in-muted">{shown.length === state.rockets.length ? `${state.rockets.length} rockets` : `${shown.length} of ${state.rockets.length} rockets`}</span>
         <NewRocketPicker state={state} />
       </div>
-      {state.rockets.map((rocket) => (
-        <RocketRow key={rocket.id} state={state} rocket={rocket} />
-      ))}
+      {shown.length === 0 && <p className="in-muted">No rocket matches “{query}”.</p>}
+      <EditGate perm={['team.edit', 'flight.write']} what="rockets">
+        {shown.map((rocket) => (
+          <RocketRow key={rocket.id} state={state} rocket={rocket} />
+        ))}
+      </EditGate>
     </div>
   );
 }
@@ -561,17 +591,25 @@ function PadsTab({ state }: { state: EventState }) {
 }
 
 function PadCard({ state, pad }: { state: EventState; pad: LaunchPad }) {
-  const [teamId, setTeamId] = useState(pad.currentTeamId ?? '');
+  const mayLaunch = useCan('flight.write'); // a launch records a flight
+  // Only what this operator has picked but not assigned yet; otherwise the picker
+  // shows whoever the pad holds now, including changes made on another screen.
+  const [draft, setDraft] = useState<{ teamId: string; rocketId: string } | null>(null);
+  const teamId = draft?.teamId ?? pad.currentTeamId ?? '';
+  const rocketId = draft?.rocketId ?? pad.currentRocketId ?? '';
   const teamRockets = state.rockets.filter((r) => r.teamId === teamId);
-  const [rocketId, setRocketId] = useState(pad.currentRocketId ?? '');
+  const launch = () => {
+    if (window.confirm(`LAUNCH ${teamLabel(state, pad.currentTeamId)} from pad ${pad.label}?`)) LaunchService.launchFromPad(pad.id);
+  };
   const team = teamById(state, pad.currentTeamId);
   const rocket = state.rockets.find((r) => r.id === pad.currentRocketId);
 
   return (
     <div className={`in-card pad status-${pad.status}`}>
       <div className="in-pad-head">
+        <strong className="in-pad-label">{pad.label}</strong>
         <Field label="Display name" value={pad.displayName} onCommit={(v) => PadService.update(pad.id, { displayName: v })} />
-        <span className={`in-pill status-${pad.status}`}>{pad.status.toUpperCase()}</span>
+        <span className={`in-pill status-${pad.status}`}>{statusText(pad.status)}</span>
       </div>
 
       <div className="in-pad-current">
@@ -591,11 +629,11 @@ function PadCard({ state, pad }: { state: EventState; pad: LaunchPad }) {
           value={teamId || undefined}
           placeholder="choose team…"
           onChange={(id) => {
-            setTeamId(id ?? '');
-            setRocketId('');
+            const rockets = state.rockets.filter((r) => r.teamId === id);
+            setDraft({ teamId: id ?? '', rocketId: rockets.length === 1 ? rockets[0].id : '' });
           }}
         />
-        <select value={rocketId} onChange={(e) => setRocketId(e.target.value)} disabled={!teamId}>
+        <select aria-label="Rocket" value={rocketId} onChange={(e) => setDraft({ teamId, rocketId: e.target.value })} disabled={!teamId}>
           <option value="">choose rocket…</option>
           {teamRockets.map((r) => (
             <option key={r.id} value={r.id}>
@@ -605,9 +643,11 @@ function PadCard({ state, pad }: { state: EventState; pad: LaunchPad }) {
         </select>
         <button
           className="in-btn"
-          disabled={!teamId || !rocketId}
+          disabled={!teamId || !rocketId || (teamId === pad.currentTeamId && rocketId === pad.currentRocketId)}
           onClick={() => {
-            if (teamId && rocketId) PadService.assign(pad.id, teamId, rocketId);
+            if (team && team.id !== teamId && !window.confirm(`Pad ${pad.label} holds ${teamLabel(state, team.id)}. Replace it with ${teamLabel(state, teamId)}?`)) return;
+            PadService.assign(pad.id, teamId, rocketId);
+            setDraft(null);
           }}
         >
           ASSIGN
@@ -616,10 +656,17 @@ function PadCard({ state, pad }: { state: EventState; pad: LaunchPad }) {
 
       <label className="in-field">
         <span>Status</span>
-        <select value={pad.status} onChange={(e) => PadService.setStatus(pad.id, e.target.value as PadStatus)}>
-          {PAD_STATUSES.map((s) => (
+        <select
+          value={pad.status}
+          onChange={(e) => {
+            // Launching has to record the flight, whichever control asked for it.
+            if (e.target.value === 'launched' && team && rocket) launch();
+            else PadService.setStatus(pad.id, e.target.value as PadStatus);
+          }}
+        >
+          {PAD_STATUSES.filter((s) => s === pad.status || ((s !== 'open' || !team) && (s !== 'launched' || mayLaunch))).map((s) => (
             <option key={s} value={s}>
-              {s}
+              {statusText(s)}
             </option>
           ))}
         </select>
@@ -630,11 +677,9 @@ function PadCard({ state, pad }: { state: EventState; pad: LaunchPad }) {
       <div className="in-pad-actions">
         <button
           className="in-btn launch"
-          disabled={!pad.currentTeamId || !pad.currentRocketId}
-          onClick={() => {
-            if (window.confirm(`LAUNCH ${teamLabel(state, pad.currentTeamId)} from ${pad.displayName}?`))
-              LaunchService.launchFromPad(pad.id);
-          }}
+          disabled={!mayLaunch || !pad.currentTeamId || !pad.currentRocketId || pad.status === 'launched'}
+          title={mayLaunch ? undefined : 'Launch Ops or the RSO records a launch'}
+          onClick={launch}
         >
           ▲ LAUNCH FROM PAD
         </button>
@@ -668,6 +713,8 @@ function QueueTab({ state }: { state: EventState }) {
   const [teamId, setTeamId] = useState('');
   const teamRockets = state.rockets.filter((r) => r.teamId === teamId);
   const [rocketId, setRocketId] = useState('');
+  const mayPad = useCan('pad.write');
+  const onPad = state.pads.find((p) => teamId && p.currentTeamId === teamId);
 
   return (
     <div className="in-stack">
@@ -677,11 +724,12 @@ function QueueTab({ state }: { state: EventState }) {
           value={teamId || undefined}
           placeholder="choose team…"
           onChange={(id) => {
+            const rockets = state.rockets.filter((r) => r.teamId === id);
             setTeamId(id ?? '');
-            setRocketId('');
+            setRocketId(rockets.length === 1 ? rockets[0].id : '');
           }}
         />
-        <select value={rocketId} onChange={(e) => setRocketId(e.target.value)} disabled={!teamId}>
+        <select aria-label="Rocket" value={rocketId} onChange={(e) => setRocketId(e.target.value)} disabled={!teamId}>
           <option value="">choose rocket…</option>
           {teamRockets.map((r) => (
             <option key={r.id} value={r.id}>
@@ -691,8 +739,9 @@ function QueueTab({ state }: { state: EventState }) {
         </select>
         <button
           className="in-btn primary"
-          disabled={!teamId || !rocketId}
+          disabled={!teamId || !rocketId || (!!onPad && !mayPad)}
           onClick={() => {
+            if (onPad && !window.confirm(`${teamLabel(state, teamId)} is on pad ${onPad.label}. Take it off the pad and put it in the queue?`)) return;
             if (teamId && rocketId) {
               QueueService.add(teamId, rocketId);
               setTeamId('');
@@ -702,7 +751,7 @@ function QueueTab({ state }: { state: EventState }) {
         >
           + ADD TO QUEUE
         </button>
-        <span className="in-muted">{queue.length} in queue</span>
+        <span className="in-muted">{onPad && !mayPad ? `On pad ${onPad.label}. A pad manager has to clear the pad first.` : `${queue.length} in queue`}</span>
       </div>
 
       {queue.length === 0 && <p className="in-muted">Queue is empty.</p>}
@@ -736,19 +785,19 @@ function QueueTab({ state }: { state: EventState }) {
                         {pad && <span className="in-qpad"> · {pad.label}</span>}
                       </span>
                     </span>
-                    <span className={`in-pill status-${a.status}`}>{a.status}</span>
+                    <span className={`in-pill status-${a.status}`}>{statusText(a.status)}</span>
                     <span className="in-qmove">
-                      <button className="in-btn" disabled={gi === 0} onClick={() => QueueService.move(a.id, -1)}>
+                      <button className="in-btn" aria-label="Move up" disabled={gi === 0} onClick={() => QueueService.move(a.id, -1)}>
                         ↑
                       </button>
-                      <button className="in-btn" disabled={gi === queue.length - 1} onClick={() => QueueService.move(a.id, 1)}>
+                      <button className="in-btn" aria-label="Move down" disabled={gi === queue.length - 1} onClick={() => QueueService.move(a.id, 1)}>
                         ↓
                       </button>
                     </span>
-                    <select value={a.status} onChange={(e) => QueueService.setStatus(a.id, e.target.value as AssignmentStatus)}>
+                    <select aria-label="Queue status" value={a.status} onChange={(e) => QueueService.setStatus(a.id, e.target.value as AssignmentStatus)}>
                       {QUEUE_STATUSES.map((s) => (
                         <option key={s} value={s}>
-                          {s}
+                          {statusText(s)}
                         </option>
                       ))}
                     </select>
@@ -781,12 +830,19 @@ function ResultsTab({ state }: { state: EventState }) {
       <div className="in-bar">
         <span className="in-muted">{state.flights.length} flights</span>
       </div>
-      {state.flights.map((flight) => (
-        <FlightRow key={flight.id} state={state} flight={flight} />
-      ))}
+      <EditGate perm="flight.write" what="results">
+        {state.flights.map((flight) => (
+          <FlightRow key={flight.id} state={state} flight={flight} />
+        ))}
+      </EditGate>
       {state.flights.length === 0 && <p className="in-muted">No flights yet — launch from a pad to record one.</p>}
     </div>
   );
+}
+
+/** Official result first, then the field reading; teams enter either the text or the number. */
+function flightAltitude(f: Flight): string {
+  return achievedAltitude(f) ?? 'no altitude yet';
 }
 
 function FlightRow({ state, flight }: { state: EventState; flight: Flight }) {
@@ -795,9 +851,9 @@ function FlightRow({ state, flight }: { state: EventState; flight: Flight }) {
     <details className="in-card">
       <summary>
         <strong>{teamLabel(state, flight.teamId)}</strong>
-        <span className="in-sub">{flight.launchTime ?? '—'}</span>
-        <span className={`in-pill status-${flight.status}`}>{flight.status}</span>
-        <span className="in-sub">{flight.officialAltitude ?? flight.actualAltitude ?? '—'}</span>
+        <span className="in-sub">{whenText(flight.launchTime)}</span>
+        <span className={`in-pill status-${flight.status}`}>{statusText(flight.status)}</span>
+        <span className="in-sub">{flightAltitude(flight)}</span>
       </summary>
 
       <div className="in-grid">
@@ -815,7 +871,7 @@ function FlightRow({ state, flight }: { state: EventState; flight: Flight }) {
           >
             {RECOVERY_STATUSES.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {statusText(s)}
               </option>
             ))}
           </select>
@@ -825,7 +881,7 @@ function FlightRow({ state, flight }: { state: EventState; flight: Flight }) {
           <select value={flight.status} onChange={(e) => LaunchService.setStatus(flight.id, e.target.value as FlightStatus)}>
             {FLIGHT_STATUSES.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {statusText(s)}
               </option>
             ))}
           </select>
@@ -957,6 +1013,7 @@ function RangeTab({ state }: { state: EventState }) {
   const { range, meta } = state;
   return (
     <div className="in-stack">
+      <EditGate perm="flight.write" what="the range status">
       <div className="in-card">
         <h3>Range state</h3>
         <div className="in-grid">
@@ -965,7 +1022,7 @@ function RangeTab({ state }: { state: EventState }) {
             <select value={range.status} onChange={(e) => EventService.setRange({ status: e.target.value as RangeStatus })}>
               {RANGE_STATUSES.map((s) => (
                 <option key={s} value={s}>
-                  {s}
+                  {statusText(s)}
                 </option>
               ))}
             </select>
@@ -977,9 +1034,11 @@ function RangeTab({ state }: { state: EventState }) {
         <Field label="Message" value={range.message} onCommit={(v) => EventService.setRange({ message: v })} />
         <p className="in-muted">Updated {new Date(range.updatedAt).toLocaleString()}</p>
       </div>
+      </EditGate>
 
+      <EditGate perm="event.manage" what="the event details">
       <div className="in-card">
-        <h3>Event meta</h3>
+        <h3>Event details</h3>
         <div className="in-grid">
           <Field label="Name" value={meta.name} onCommit={(v) => EventService.setMeta({ name: v })} />
           <Field label="Edition" value={meta.edition} onCommit={(v) => EventService.setMeta({ edition: v })} />
@@ -996,6 +1055,7 @@ function RangeTab({ state }: { state: EventState }) {
           />
         </div>
       </div>
+      </EditGate>
     </div>
   );
 }
@@ -1019,10 +1079,10 @@ function AuditTab({ state }: { state: EventState }) {
         <tbody>
           {state.audit.map((e) => (
             <tr key={e.id}>
-              <td>{new Date(e.at).toLocaleTimeString()}</td>
+              <td>{whenText(e.at, true)}</td>
               <td>{e.actor}</td>
               <td>{e.action}</td>
-              <td>{e.detail ?? ''}</td>
+              <td>{nameRecords(state, e.detail)}</td>
             </tr>
           ))}
         </tbody>
@@ -1043,7 +1103,7 @@ function actionLine(a: VoiceAction): string {
       ? `#${a.teamNumber}`
       : '?';
   if (a.padLabel) return `${a.resolved.padLabel ?? a.padLabel} ← ${team}`;
-  return `${team} → ${String(a.status ?? '').replace('_', ' ')}`.trim();
+  return `${team} → ${String(a.status ?? '').replace(/_/g, ' ')}`.trim();
 }
 
 /** Capture time is the sequence key — show it precisely (with millis). */
@@ -1139,7 +1199,7 @@ function VoiceTab() {
             <div className="in-voicecard__transcript">“{c.transcript || '(no transcript)'}”</div>
             <div className="in-voicecard__meta">
               {c.operatorRole && <span className="in-tag role">{c.operatorRole}</span>}
-              <span className="in-tag">{c.decision}</span>
+              <span className="in-tag">{statusText(c.decision)}</span>
               <span className="in-muted">
                 op {c.operatorId ?? '—'} · {captureTime(c.clientTimestamp)} · {c.sttEngine}
                 {c.parse.model ? ` · ${c.parse.model}` : ''}
@@ -1211,7 +1271,7 @@ function VoiceTab() {
                 <td>{c.summary || '—'}</td>
                 <td>
                   <span className={`in-pill ${c.committed ? 'ok' : c.decision === 'rejected' ? 'warn' : ''}`}>
-                    {c.committed ? 'committed' : c.decision}
+                    {c.committed ? 'Applied' : statusText(c.decision)}
                   </span>
                 </td>
               </tr>
@@ -1277,8 +1337,8 @@ export function InputPage() {
         {tab === 'freq' && <FreqTab state={state} />}
         {tab === 'teams' && <TeamsTab state={state} />}
         {tab === 'rockets' && <RocketsTab state={state} />}
-        {tab === 'pads' && <PadsTab state={state} />}
-        {tab === 'queue' && <QueueTab state={state} />}
+        {tab === 'pads' && <EditGate perm="pad.write" what="pads"><PadsTab state={state} /></EditGate>}
+        {tab === 'queue' && <EditGate perm={['queue.write', 'pad.write']} what="the queue"><QueueTab state={state} /></EditGate>}
         {tab === 'results' && <ResultsTab state={state} />}
         {tab === 'ops' && <OpsTab state={state} />}
         {tab === 'voice' && <VoiceTab />}

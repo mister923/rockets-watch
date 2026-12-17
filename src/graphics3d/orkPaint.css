@@ -11,7 +11,7 @@
 .orkpaint__hint { position: absolute; left: 12px; bottom: 10px; font-size: 12px; letter-spacing: 1px; color: var(--text-muted); text-transform: uppercase; pointer-events: none; }
 .orkpaint__reset {
   position: absolute; right: 10px; top: 10px; padding: 5px 12px;
-  font-family: var(--ui-sans); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600;
+  font-family: var(--ui-sans); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600;
   color: var(--text-secondary); background: var(--bg-raised); border: 1px solid var(--border-strong);
   border-radius: var(--radius); cursor: pointer; box-shadow: var(--shadow-card);
 }

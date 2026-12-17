@@ -9,12 +9,13 @@ import {
   getTemplatesByCategory,
 } from '../graphics/registry/graphicRegistry';
 import { DEFAULT_SPATIAL, type GraphicBinding, type GraphicTemplate } from '../graphics/registry/graphicTypes';
-import { bindingNeeds, buildCue } from '../graphics/binding';
+import { bindingNeeds, buildCue, missingData } from '../graphics/binding';
 import { PreviewStage, type PreviewBackground } from '../graphics/PreviewStage';
 import { LayerStage } from '../graphics/LayerStage';
 import { useLayerStack } from '../graphics/useLayerStack';
 import { useEventState } from '../eventData/useEventState';
 import { divisions, rocketForTeam } from '../eventData/selectors';
+import { statusText } from '../lib/display';
 import { TeamSelect } from '../components/TeamSelect';
 import { LowerThirdService } from '../eventData/services';
 import {
@@ -97,6 +98,7 @@ export function ControllerPage() {
   const [liveLayers, setLiveLayers] = useState<LiveLayerReport[]>([]);
   const [ws, setWs] = useState<WsStatus>('connecting');
   const [lastCue, setLastCue] = useState('—');
+  const [notice, setNotice] = useState<string | null>(null);
 
   // reset variant/position/layer when the selected template changes
   useEffect(() => {
@@ -108,7 +110,7 @@ export function ControllerPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
 
-  const needs = tpl ? bindingNeeds(tpl) : { team: false, pad: false, flight: false, division: false, metric: false };
+  const needs = tpl ? bindingNeeds(tpl) : { award: false, team: false, pad: false, flight: false, division: false, metric: false };
 
   const options: GraphicOptions = useMemo(() => {
     const o: GraphicOptions = {};
@@ -122,17 +124,32 @@ export function ControllerPage() {
     [selectedId, variant, binding, options, state],
   );
 
+  // why this graphic can't go on air yet (its preview is showing sample content)
+  const missing = useMemo(() => missingData(selectedId, binding, state), [selectedId, binding, state]);
+  const bindingRef = useRef(binding);
+  bindingRef.current = binding;
+
+  // Everything the overlay has up. After a reload this page has no PROGRAM
+  // picture, but the overlay's own report still says what is on air.
+  const onAir = useMemo(() => {
+    const mine = program.layers.map((l) => ({ layer: l.layer, templateId: l.templateId, phase: l.phase as string }));
+    return [...mine, ...liveLayers.filter((r) => !mine.some((l) => l.layer === r.layer))];
+  }, [program.layers, liveLayers]);
+
   const send = (msg: CueMessage) => {
     bus.current.send(msg);
     setLastCue(msg.type);
   };
 
   const take = () => {
+    if (missing) return;
+    setNotice(null);
     const cue: GraphicCue = { ...buildCue(selectedId, variant, binding, options, stateRef.current), layer, noAutoYield: !autoYield };
     send({ type: 'TAKE_GRAPHIC', payload: cue });
     programRef.current.take(cue);
   };
   const updateLive = () => {
+    if (missingData(selectedId, binding, stateRef.current)) return;
     const cue = buildCue(selectedId, variant, binding, options, stateRef.current);
     send({ type: 'UPDATE_LIVE_GRAPHIC', payload: { data: cue.data, options, layer } });
     programRef.current.update(layer, cue.data, options as Record<string, unknown>);
@@ -211,8 +228,17 @@ export function ControllerPage() {
         setLiveLayers(msg.payload.layers);
       } else if (msg.type === 'RESOLVE_GRAPHIC') {
         const p = msg.payload;
+        // A deck button carries no team of its own, so it uses the one selected here.
+        let bound = (p.binding ?? {}) as GraphicBinding;
+        if (missingData(p.templateId, bound, stateRef.current)) bound = { ...bindingRef.current, ...bound };
+        const why = missingData(p.templateId, bound, stateRef.current);
+        if (why) {
+          setNotice(`Deck button “${getTemplate(p.templateId)?.displayName ?? p.templateId}” was not taken. ${why}`);
+          return;
+        }
+        setNotice(null);
         const cue: GraphicCue = {
-          ...buildCue(p.templateId, p.variant, (p.binding ?? {}) as GraphicBinding, p.options ?? {}, stateRef.current),
+          ...buildCue(p.templateId, p.variant, bound, p.options ?? {}, stateRef.current),
           layer: p.layer ?? suggestLayer(getTemplate(p.templateId)),
           noAutoYield: p.noAutoYield,
         };
@@ -341,6 +367,19 @@ export function ControllerPage() {
 
           <div className="ctl__bind">
             <div className="ctl__bind-h">DATA BINDING</div>
+            {needs.award && (
+              <label className="ctl__field">
+                Award
+                <select value={binding.awardId ?? ''} onChange={(e) => { setBind({ awardId: e.target.value || undefined }); bump(); }}>
+                  <option value="">{state.awards?.length ? '— first award —' : '— no awards yet —'}</option>
+                  {[...(state.awards ?? [])].sort((a, b) => a.order - b.order).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}{a.place ? ` · place ${a.place}` : ''} · {state.teams.find((t) => t.id === a.winnerTeamId)?.teamName ?? 'no winner yet'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {needs.team && (
               <label className="ctl__field">
                 Team
@@ -349,7 +388,12 @@ export function ControllerPage() {
                   value={binding.teamId}
                   placeholder="— select team —"
                   onChange={(teamId) => {
-                    setBind({ teamId, rocketId: rocketForTeam(state, teamId)?.id });
+                    setBind({
+                      teamId,
+                      rocketId: rocketForTeam(state, teamId)?.id,
+                      padId: state.pads.find((p) => teamId && p.currentTeamId === teamId)?.id,
+                      flightId: state.flights.filter((f) => f.teamId === teamId).pop()?.id,
+                    });
                     bump();
                   }}
                 />
@@ -358,10 +402,14 @@ export function ControllerPage() {
             {needs.pad && (
               <label className="ctl__field">
                 Pad
-                <select value={binding.padId ?? ''} onChange={(e) => { setBind({ padId: e.target.value || undefined }); bump(); }}>
+                <select value={binding.padId ?? ''} onChange={(e) => {
+                  const pad = state.pads.find((p) => p.id === e.target.value);
+                  setBind({ padId: pad?.id, ...(pad?.currentTeamId ? { teamId: pad.currentTeamId, rocketId: pad.currentRocketId } : {}) });
+                  bump();
+                }}>
                   <option value="">— select pad —</option>
                   {state.pads.map((p) => (
-                    <option key={p.id} value={p.id}>{p.displayName} · {p.status}</option>
+                    <option key={p.id} value={p.id}>{p.label} · {statusText(p.status)}{p.currentTeamId ? ` · ${state.teams.find((t) => t.id === p.currentTeamId)?.teamName ?? ''}` : ''}</option>
                   ))}
                 </select>
               </label>
@@ -369,11 +417,15 @@ export function ControllerPage() {
             {needs.flight && (
               <label className="ctl__field">
                 Flight / Result
-                <select value={binding.flightId ?? ''} onChange={(e) => { setBind({ flightId: e.target.value || undefined }); bump(); }}>
+                <select value={binding.flightId ?? ''} onChange={(e) => {
+                  const flight = state.flights.find((f) => f.id === e.target.value);
+                  setBind({ flightId: flight?.id, ...(flight ? { teamId: flight.teamId, rocketId: flight.rocketId } : {}) });
+                  bump();
+                }}>
                   <option value="">— all / auto —</option>
                   {state.flights.map((f) => {
                     const team = state.teams.find((t) => t.id === f.teamId);
-                    return <option key={f.id} value={f.id}>{team?.teamName ?? f.id} · {f.status}</option>;
+                    return <option key={f.id} value={f.id}>{team?.teamName ?? f.id} · {statusText(f.status)}</option>;
                   })}
                 </select>
               </label>
@@ -474,7 +526,7 @@ export function ControllerPage() {
                 </div>
               </div>
             ) : (
-              !needs.team && !needs.pad && !needs.flight && !needs.division && (
+              !needs.award && !needs.team && !needs.pad && !needs.flight && !needs.division && (
                 <p className="ctl__hint">This template uses event-wide / live data — no record selection needed.</p>
               )
             )}
@@ -495,9 +547,9 @@ export function ControllerPage() {
 
           {/* ON AIR LAYERS — what's locked on screen now */}
           <div className="ctl__bind ctl__layers">
-            <div className="ctl__bind-h">ON AIR LAYERS {program.layers.length > 0 && <button className="ctl__clear-all" onClick={clearAll}>CLEAR ALL</button>}</div>
-            {program.layers.length === 0 && <p className="ctl__hint">Overlay is clear.</p>}
-            {program.layers.map((l) => {
+            <div className="ctl__bind-h">ON AIR LAYERS {onAir.length > 0 && <button className="ctl__clear-all" onClick={clearAll}>CLEAR ALL</button>}</div>
+            {onAir.length === 0 && <p className="ctl__hint">Overlay is clear.</p>}
+            {onAir.map((l) => {
               const t = getTemplate(l.templateId);
               return (
                 <div key={l.layer} className="ctl__layer-row">
@@ -533,18 +585,20 @@ export function ControllerPage() {
             </div>
           </div>
 
-          <button className="cue cue-take" onClick={take}>▼ TAKE TO AIR ▼</button>
+          {missing && <p className="ctl__sample">Preview shows sample content. {missing}</p>}
+          <button className="cue cue-take" onClick={take} disabled={!!missing}>▼ TAKE TO AIR ▼</button>
+          {notice && <p className="ctl__sample" role="status">{notice}</p>}
 
           <div className="ctl__pane ctl__pane--pgm">
             <div className="ctl__pane-h">
-              <span className={`ctl__dot ctl__dot--pgm ${program.layers.length ? 'is-live' : ''}`} />
-              PROGRAM · ON AIR <em>{program.layers.length ? `${program.layers.length} layer(s)` : 'OFF AIR'}</em>
+              <span className={`ctl__dot ctl__dot--pgm ${onAir.length ? 'is-live' : ''}`} />
+              PROGRAM · ON AIR <em>{onAir.length ? `${onAir.length} layer${onAir.length === 1 ? '' : 's'}` : 'OFF AIR'}</em>
             </div>
             <div className="ctl__preview ctl__preview--pgm">
               {program.layers.length ? (
                 <LayerStage layers={program.layers} onPhaseDone={program.onPhaseDone} background="broadcast" />
               ) : (
-                <div className="ctl__offair">OFF AIR</div>
+                <div className="ctl__offair">{onAir.length ? 'ON AIR · TAKEN BEFORE THIS PAGE OPENED' : 'OFF AIR'}</div>
               )}
             </div>
           </div>
@@ -559,11 +613,11 @@ export function ControllerPage() {
               cues each graphic off air on its own. */}
           <div className="ctl__outs">
             <div className="ctl__outs-h">OUT · LIVE GRAPHICS</div>
-            {program.layers.length === 0 ? (
+            {onAir.length === 0 ? (
               <p className="ctl__hint">Nothing on air.</p>
             ) : (
               <div className="ctl__outs-grid">
-                {program.layers.map((l) => {
+                {onAir.map((l) => {
                   const t = getTemplate(l.templateId);
                   return (
                     <button
@@ -615,7 +669,7 @@ export function ControllerPage() {
       <footer className="ctl__state">
         <div className="ctl__state-block">
           <span className="ctl__state-h">PADS</span>
-          {state.pads.map((p) => {
+          {state.pads.filter((p) => p.currentTeamId).map((p) => {
             const team = state.teams.find((t) => t.id === p.currentTeamId);
             return (
               <span key={p.id} className={`ctl__pad pad-${p.status}`}>
@@ -623,6 +677,7 @@ export function ControllerPage() {
               </span>
             );
           })}
+          <span className="ctl__pad">{state.pads.filter((p) => !p.currentTeamId).length} of {state.pads.length} open</span>
         </div>
         <div className="ctl__state-block">
           <span className="ctl__state-h">QUEUE</span>

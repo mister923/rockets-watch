@@ -7,6 +7,7 @@
  *
  * NB "preset" ≠ the broadcast-graphics "template" system — different subsystem.
  */
+import { apiBase } from '../lib/apiBase';
 import { getEventStore } from './EventStore';
 import { standardFees, standardCheckpoints, standardOpsPipeline } from './seeds';
 import { irec2026Scheme } from '../scoring';
@@ -32,7 +33,7 @@ export interface EventPreset {
 
 export const irecPreset: EventPreset = {
   id: 'irec-2026',
-  name: 'IREC 2026 (ESRA / Spaceport America Cup)',
+  name: 'IREC 2026 (ESRA)',
   description:
     'Entry + 3 progress reports, Project Technical Report, admin documents (school letter, insurance, ITAR), the Appendix-B rubrics, the standard fee schedule, and the 7-step launch-ops pipeline.',
   schemeId: 'irec2026',
@@ -69,15 +70,6 @@ const PRESET_ENTITIES: { entity: string; key: keyof PresetContent; stateKey: 'ch
   { entity: 'fees', key: 'fees', stateKey: 'fees' },
   { entity: 'opsPipelines', key: 'opsPipelines', stateKey: 'opsPipelines' },
 ];
-
-function apiBase(): string {
-  try {
-    const p = new URLSearchParams(window.location.search).get('api');
-    return p && p.startsWith('http') ? p.replace(/\/$/, '') : '';
-  } catch {
-    return '';
-  }
-}
 
 async function countFor(eventId: string, entity: string, activeEventId: string): Promise<number> {
   if (eventId === activeEventId) {

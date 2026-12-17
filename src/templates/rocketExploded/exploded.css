@@ -6,6 +6,7 @@
   margin: 6px 0 0; font-family: var(--font-display); font-style: italic; font-size: 58px; line-height: 0.94;
   text-transform: uppercase; background: linear-gradient(180deg, #fff 28%, #c7d3e6 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent; white-space: nowrap;
+  padding-right: 0.14em;
 }
 .exp__sub { font-family: var(--font-tech); font-size: 22px; letter-spacing: 4px; text-transform: uppercase; color: var(--team-secondary); }
 .exp__annos { position: absolute; inset: 0; pointer-events: none; }

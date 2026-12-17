@@ -100,7 +100,7 @@
   background: var(--gold);
   color: var(--bg-raised);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0;
   text-align: center;
 }
@@ -196,6 +196,10 @@ details.in-card[open] > summary {
   font-size: 13px;
 }
 
+details.in-card > summary {
+  flex-wrap: wrap;
+}
+
 /* ---- fields ---- */
 .in-grid {
   display: grid;
@@ -224,6 +228,8 @@ details.in-card[open] > summary {
 .in-field input,
 .in-field select,
 .in-field textarea,
+.in-search,
+.in-table select,
 .in-assign select,
 .in-inline select,
 .in-bar select,
@@ -239,11 +245,39 @@ details.in-card[open] > summary {
   font-size: 14px;
 }
 
+/* Pickers inside a toolbar sit side by side instead of taking a row each. */
+.in-bar > select,
+.in-bar > .ts-root,
+.in-inline > .ts-root {
+  width: 260px;
+}
+
+.in-inline {
+  flex-shrink: 0;
+}
+
+.in-search {
+  flex: 0 1 340px;
+}
+
+.in-table select {
+  width: auto;
+  max-width: 200px;
+}
+
+.in-search::placeholder,
+.in-field ::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
 .in-field textarea {
   min-height: 56px;
   resize: vertical;
 }
 
+.in-search:focus,
+.in-table select:focus,
 .in-field input:focus,
 .in-field select:focus,
 .in-field textarea:focus {
@@ -335,13 +369,17 @@ details.in-card[open] > summary {
   color: var(--lower);
 }
 
+/* Counts inside a button follow the button's own colour. */
+.in-btn-count { font-weight: 500; }
+.in-nowrap { white-space: nowrap; }
+
 /* ---- pills ---- */
 .in-pill {
   padding: 3px 10px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
   background: var(--bg-elevated);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 1px;
   color: var(--text-secondary);
@@ -509,7 +547,7 @@ details.in-card[open] > summary {
 }
 
 .in-media-tile figcaption {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -561,7 +599,7 @@ a.in-doc-tile:hover {
 }
 
 .in-doc-name {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
   text-align: center;
   word-break: break-all;
@@ -659,6 +697,13 @@ a.in-doc-tile:hover {
   border-left-color: var(--lower);
 }
 
+.in-pad-label {
+  flex: none;
+  padding-bottom: 5px;
+  font-family: var(--mono);
+  font-size: 22px;
+}
+
 .in-pad-head {
   display: flex;
   align-items: flex-end;
@@ -668,6 +713,11 @@ a.in-doc-tile:hover {
 
 .in-pad-head .in-field {
   flex: 1;
+  min-width: 0;
+}
+
+.in-pad-head .in-pill {
+  margin-bottom: 7px;
 }
 
 .in-pad-current {
@@ -679,8 +729,12 @@ a.in-doc-tile:hover {
 
 .in-assign {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 7px;
+}
+
+.in-assign .ts-root {
+  grid-column: 1 / -1;
 }
 
 .in-pad-actions {
@@ -756,7 +810,7 @@ a.in-doc-tile:hover {
   color: var(--text-muted);
   margin-right: 5px;
   text-transform: uppercase;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 1px;
 }
 
@@ -775,9 +829,14 @@ a.in-doc-tile:hover {
   border-bottom: 1px solid var(--border);
 }
 
+.in-audit td:first-child {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .in-audit th {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 1.5px;
   text-transform: uppercase;
 }
@@ -794,11 +853,11 @@ a.in-doc-tile:hover {
 
 .in-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .in-table th, .in-table td { text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--border); }
-.in-table th { color: var(--text-muted); font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; }
+.in-table th { color: var(--text-muted); font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; }
 
 .in-tag {
   display: inline-block; padding: 2px 9px; border-radius: var(--radius-pill);
-  background: var(--gold-tint-pill); color: var(--gold); font-size: 11px; font-weight: 700;
+  background: var(--gold-tint-pill); color: var(--gold); font-size: 12px; font-weight: 700;
   letter-spacing: 0.6px; text-transform: uppercase;
 }
 
@@ -825,7 +884,7 @@ a.in-doc-tile:hover {
 }
 .in-padbank { display: flex; flex-direction: column; gap: 8px; }
 .in-bankhead {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 1.5px;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -900,7 +959,7 @@ a.in-doc-tile:hover {
 .sd-section { padding: 1.1rem 0 0.5rem; }
 .sd-section + .sd-section { border-top: 1px solid var(--border); }
 .sd-section h4 {
-  margin: 0 0 0.5rem; font-size: 0.7rem; font-weight: 700;
+  margin: 0 0 0.5rem; font-size: 0.75rem; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted);
 }
 /* Definition-list rows: label · value · quiet flag */
@@ -927,7 +986,7 @@ a.in-doc-tile:hover {
 .sd-flag-tile {
   display: block; width: 100%; margin-top: 0.3rem;
   border: 1px dashed var(--border); border-radius: 6px; background: none;
-  color: var(--text-muted); font-size: 0.72rem; padding: 0.2rem 0.4rem; cursor: pointer;
+  color: var(--text-muted); font-size: 0.75rem; padding: 0.2rem 0.4rem; cursor: pointer;
 }
 .sd-flag-tile:hover { border-color: var(--gold); color: var(--gold-hover); }
 .sd-flag-tile.is-flagged { border-style: solid; border-color: var(--gold); background: var(--gold-tint-soft); color: var(--gold-hover); }
@@ -954,7 +1013,7 @@ a.in-doc-tile:hover {
 .sd-cr-thread { list-style: none; margin: 0 0 0.5rem; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
 .sd-cr-msg { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: var(--bg-sunken); }
 .sd-cr-msg.reviewer { background: var(--gold-tint-soft); }
-.sd-cr-author { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.sd-cr-author { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
 /* Footer */
 .sd-foot {
   display: flex; align-items: center; gap: 0.6rem;
@@ -962,3 +1021,7 @@ a.in-doc-tile:hover {
   background: var(--bg-raised);
 }
 .sd-foot-spacer { flex: 1; }
+
+/* ---- read-only for this role (EditGate) ---- */
+.in-viewonly { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); color: var(--text-secondary); font-size: 13px; }
+.in-lock { display: contents; }

@@ -29,6 +29,7 @@
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 0 30px color-mix(in srgb, var(--glow-color) 35%, transparent));
+  padding-right: 0.14em;
 }
 .wthird__temp .unit { font-family: var(--font-tech); font-size: 30px; color: var(--team-secondary); margin-top: 14px; }
 .wthird__cond { margin-top: 4px; font-family: var(--font-tech); font-size: 20px; letter-spacing: 3px; color: var(--ink-dim); text-transform: uppercase; }

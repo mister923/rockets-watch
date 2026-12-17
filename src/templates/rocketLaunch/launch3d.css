@@ -8,6 +8,7 @@
   font-family: var(--font-display); font-style: italic; font-size: 84px; line-height: 0.92; text-transform: uppercase;
   background: linear-gradient(180deg, #fff 28%, #c7d3e6 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 4px 0 rgba(0,0,0,.4)) drop-shadow(0 0 30px color-mix(in srgb, var(--glow-color) 40%, transparent)); white-space: nowrap;
+  padding-right: 0.14em;
 }
 .rl__id .rl__rkt { font-family: var(--font-tech); font-size: 30px; letter-spacing: 6px; text-transform: uppercase; color: var(--team-secondary); }
 .rl__alt {

@@ -12,7 +12,7 @@ import {
 } from '../../graphics/animation/animationPrimitives';
 import { PerspectiveFrame, StatusBadge, LightSweep } from '../../graphics/primitives';
 import { applyTeamVars } from '../../graphics/format';
-import { allPadViews, queueAssignments, launchedFlights, teamById } from '../../eventData/selectors';
+import { achievedAltitude, allPadViews, queueAssignments, launchedFlights, teamById } from '../../eventData/selectors';
 import type { EventState } from '../../eventData/types';
 import './lineup.css';
 
@@ -48,6 +48,10 @@ export interface LineupData {
 function LineupBoard({ data, variant, options, phase, onPhaseDone }: TemplateRenderProps<LineupData>) {
   const root = useRef<HTMLDivElement>(null);
   const [t1, t2] = data.title ?? ['LAUNCH', 'LINEUP'];
+  // two rows of pads leave less height for the lists
+  const listSize = data.pads.length > 4 ? 4 : 8;
+  const queue = data.queue.slice(0, listSize); // who is next
+  const launched = data.launched.slice(-listSize).reverse(); // latest first
 
   useGraphicTimeline(
     root,
@@ -142,7 +146,7 @@ function LineupBoard({ data, variant, options, phase, onPhaseDone }: TemplateRen
       <div className="lineup__lower">
         <div className="lineup__col lineup__queue">
           <div className="lineup__section-h">QUEUE</div>
-          {data.queue.map((r, i) => (
+          {queue.map((r, i) => (
             <div className="lineup__row" key={i} style={{ ['--row-color' as string]: r.rowColor ?? 'var(--team-accent)' }}>
               <span className="lineup__row-pos">{r.position ?? i + 1}</span>
               {r.teamNumber && <span className="lineup__row-num">#{r.teamNumber}</span>}
@@ -153,7 +157,7 @@ function LineupBoard({ data, variant, options, phase, onPhaseDone }: TemplateRen
         </div>
         <div className="lineup__col lineup__launched">
           <div className="lineup__section-h">LAUNCHED</div>
-          {data.launched.map((r, i) => (
+          {launched.map((r, i) => (
             <div className="lineup__row" key={i} style={{ ['--row-color' as string]: r.rowColor ?? 'var(--team-secondary)' }}>
               {r.teamNumber && <span className="lineup__row-num">#{r.teamNumber}</span>}
               <span className="lineup__row-name">{r.teamName}</span>
@@ -208,7 +212,7 @@ function resolve(_binding: GraphicBinding, state: EventState): LineupData {
       teamNumber: team?.teamNumber,
       teamName: team?.teamName ?? 'TBD',
       university: team?.universityName,
-      altitude: f.officialAltitude ?? f.actualAltitude ?? '—',
+      altitude: achievedAltitude(f) ?? '—',
       status: f.status,
       rowColor: team?.secondaryColor,
     };
