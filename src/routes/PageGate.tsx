@@ -1,31 +1,39 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { isUnlocked, unlock } from '../lib/gate';
+import { Notice, PasswordField } from '../components/AccountFields';
 import { useAuth } from '../lib/auth';
+import { isUnlocked, unlock } from '../lib/gate';
 import '../styles/gate.css';
 
-/** Machine/OBS surfaces retain display-code access; operator pages use AuthGate.
- * A display code never creates an account or confers event write permissions. */
+/**
+ * /overlay only. OBS loads it unattended, so its address carries the display
+ * key (?gate=<hash>). Anyone signed in can open it too. The key shows graphics
+ * and nothing else: it is not an account and cannot change event data.
+ */
 export function PageGate({ children }: { children: ReactNode }) {
   const { user, isLoading } = useAuth();
-  const [ok, setOk] = useState(isUnlocked());
-  const [pw, setPw] = useState('');
-  const [err, setErr] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [ok, setOk] = useState(isUnlocked);
+  const [code, setCode] = useState('');
+  const [wrong, setWrong] = useState(false);
   if (user || ok) return <>{children}</>;
-  if (isLoading) return <p>Checking your account…</p>;
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true);
-    const good = await unlock(pw).catch(() => false);
-    setBusy(false);
-    if (good) setOk(true); else { setErr(true); setPw(''); }
+  if (isLoading) return null;
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (await unlock(code.trim()).catch(() => false)) setOk(true);
+    else setWrong(true);
   };
-  return <div className="gate-page"><form className="gate-card" onSubmit={submit}>
-    <p className="gate-kicker">ROCKETS.WATCH</p><h1>Display access</h1>
-    <p className="gate-lede">For an OBS or display browser, enter its display access code. Operators can <Link to={`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`}>sign in with their email</Link>.</p>
-    <input type="password" className={`gate-input${err ? ' error' : ''}`} placeholder="Display access code" value={pw} autoFocus onChange={(e) => { setPw(e.target.value); setErr(false); }} />
-    {err && <p className="gate-err">Incorrect code — try again.</p>}
-    <button type="submit" className="gate-btn" disabled={busy || !pw}>{busy ? 'Checking…' : 'Open display'}</button>
-    <p className="gate-credit">Display access does not grant account or event editing permissions.</p>
-  </form></div>;
+  return (
+    <main className="acct-page">
+      <form className="acct-card" onSubmit={(e) => void submit(e)}>
+        <p className="gate-kicker">ROCKETS.WATCH</p>
+        <h1>Broadcast overlay</h1>
+        <p className="acct-lede">This page is for OBS and display screens.</p>
+        <Link className="gate-btn" to={`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`}>Sign in</Link>
+        <p className="acct-or">or, on a display screen</p>
+        {wrong && <Notice kind="error">That display code is not right.</Notice>}
+        <PasswordField label="Display code" name="display-code" autoComplete="off" value={code} onChange={(e) => { setCode(e.target.value); setWrong(false); }} />
+        <button type="submit" className="acct-btn" disabled={!code.trim()}>Open with the display code</button>
+      </form>
+    </main>
+  );
 }
