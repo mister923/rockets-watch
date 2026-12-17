@@ -25,3 +25,6 @@ scripts/.ingest-cache/
 
 # demo-video render artifacts (clips, VO, music, final MP4)
 scripts/demo/render/
+
+# local production-like stack (scripts/dev-stack.mjs): D1 data and test tokens
+.stack*/
