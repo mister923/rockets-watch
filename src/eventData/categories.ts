@@ -6,7 +6,10 @@
  */
 import { getEventStore, newId, nowISO } from './EventStore';
 import { IREC2026_CATEGORIES, type CategoryDef } from '../scoring/irec2026';
-import type { Rocket } from './types';
+import { OPS_CATEGORIES, teamCategory, teamOpsCategory } from './opsCategory';
+import type { Rocket, Team } from './types';
+
+export { OPS_CATEGORIES, guessCategory, teamCategory, teamOpsCategory } from './opsCategory';
 
 const store = () => getEventStore();
 
@@ -16,26 +19,14 @@ export function categoryLabel(id?: string): string {
   return CATEGORIES.find((c) => c.id === id)?.label ?? id ?? '—';
 }
 
-/**
- * Compact category code for dense launch-ops UI (e.g. "30K SRAD·S") where the
- * full label ("30,000 ft — SRAD solid") is far too long. Jim scans the list for
- * two-stage / SRAD teams, so the altitude + type must read at a glance.
- */
-const CATEGORY_SHORT: Record<string, string> = {
-  '10k-cots': '10K COTS',
-  '30k-cots': '30K COTS',
-  '10k-srad-solid': '10K SRAD·S',
-  '30k-srad-solid': '30K SRAD·S',
-  '10k-srad-hybrid': '10K SRAD·H',
-  '30k-srad-hybrid': '30K SRAD·H',
-  '30k-twostage': '30K 2-STG',
-  '45k-twostage': '45K 2-STG',
-  demo: 'DEMO',
-};
+/** Compact label for dense launch-ops UI, e.g. "30K SRAD - S" or "10K COTS (h)". */
+export function teamCategoryShort(team?: Team, rocket?: Rocket): string {
+  return teamOpsCategory(team, rocket)?.label ?? 'NO CATEGORY';
+}
 
-export function categoryShort(id?: string): string {
-  if (!id) return '—';
-  return CATEGORY_SHORT[id] ?? categoryLabel(id);
+/** Full competition-category label for a team, resolved the same way everywhere. */
+export function teamCategoryLabel(team?: Team, rocket?: Rocket): string {
+  return categoryLabel(teamCategory(team, rocket));
 }
 
 export function apogeeTargetForCategory(id?: string): number | null {
@@ -48,19 +39,6 @@ function categoryRank(id?: string): number {
   return t == null ? -1 : t;
 }
 
-/** Best-guess category from a rocket's propulsion + altitude (a starting point). */
-export function guessCategory(rocket?: Rocket): string | undefined {
-  if (!rocket) return undefined;
-  if (/[2-9]\s*[- ]?stage/i.test(rocket.staging ?? '') || (rocket.ork?.rocket.stageCount ?? 1) > 1) return (rocket.expectedAltitudeFt ?? 0) > 35000 ? '45k-twostage' : '30k-twostage';
-  const prop = (rocket.propulsionType ?? rocket.motorType ?? '').toLowerCase();
-  const srad = (rocket.cotsOrSrad ?? '').toLowerCase().includes('srad');
-  const ft = rocket.expectedAltitudeFt ?? 0;
-  const high = ft >= 20000;
-  if (!srad) return high ? '30k-cots' : '10k-cots';
-  if (prop.includes('hybrid') || prop.includes('liquid')) return high ? '30k-srad-hybrid' : '10k-srad-hybrid';
-  return high ? '30k-srad-solid' : '10k-srad-solid';
-}
-
 function audit(action: string, detail?: string, actor = 'admin') {
   store().update((s) => {
     s.audit.unshift({ id: newId(), at: nowISO(), actor, action, detail });
@@ -69,6 +47,20 @@ function audit(action: string, detail?: string, actor = 'admin') {
 }
 
 export const CategoryService = {
+  /** Set the operational category (competition category + motor split) from a picker key. */
+  setOps(teamId: string, key: string): { ok: boolean; error?: string } {
+    const next = OPS_CATEGORIES.find((c) => c.key === key);
+    if (!next) return { ok: false, error: 'unknown category' };
+    const result = this.set(teamId, next.category, { force: true });
+    if (result.ok) {
+      store().update((st) => {
+        const t = st.teams.find((x) => x.id === teamId);
+        if (t) t.motorSubtype = next.motor;
+      });
+    }
+    return result;
+  },
+
   /** Set a team's category. Enforces downgrade-only + the category lock. */
   set(teamId: string, category: string, opts: { force?: boolean } = {}): { ok: boolean; error?: string } {
     const s = store().get();

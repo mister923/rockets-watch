@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 
 const state = { eventId: 'irec-2026', version: 1, teams: [], rockets: [], assignments: [], pads: [], flights: [], audit: [], meta: {}, range: {}, opsPipelines: [] };
 globalThis.feedbackTestStore = { get: () => state, update(fn) { fn(state); state.version++; } };
-const bundle = await build({ stdin: { contents: `export * from './src/eventData/salvo.ts'; export * from './src/eventData/salvoService.ts'; export * from './src/eventData/categories.ts'; export * from './src/eventData/padAllocation.ts'; export * from './src/eventData/feedbackImport.ts'; export * from './src/eventData/roles.ts';`, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'esm', write: false,
+const bundle = await build({ stdin: { contents: `export * from './src/eventData/salvo.ts'; export * from './src/eventData/salvoService.ts'; export * from './src/eventData/categories.ts'; export * from './src/eventData/padAllocation.ts'; export * from './src/eventData/feedbackImport.ts'; export * from './src/eventData/roles.ts'; export * from './src/eventData/pads.ts';`, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'esm', write: false,
   plugins: [{ name: 'memory-store', setup(b) { b.onResolve({ filter: /(^|\/)EventStore$/ }, () => ({ path: 'test-store', namespace: 'test' })); b.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export const getEventStore=()=>globalThis.feedbackTestStore; export const nowISO=()=>new Date().toISOString(); export const newId=()=>crypto.randomUUID(); export const DEFAULT_EVENT_ID="irec-2026"; export const resolveActiveEventId=()=>DEFAULT_EVENT_ID;' })); } }] });
 const m = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 let passed = 0;
@@ -16,7 +16,7 @@ test('category edit drives two-stage routing despite old solid specs', () => { a
 test('hybrid and COTS corrections take priority over stale rocket metadata', () => { assert.equal(m.padGroupForRocket({ staging: '2 stage' }, '30k-srad-hybrid'), 'hybrid'); assert.equal(m.padGroupForRocket({ staging: '2 stage' }, '10k-cots'), 'solid'); });
 test('invalid category rejected without mutation', () => { const v = state.version; assert.equal(m.CategoryService.set('t1', 'nonsense', { force: true }).ok, false); assert.equal(state.version, v); });
 test('single-team request and acceptance transfers only that team', () => { m.SalvoService.requestSalvo('t1'); assert.deepEqual(state.salvoPlan.requestedTeamIds, ['t1']); m.SalvoService.acceptRequestedSalvo(); assert.equal(state.pads[0].currentTeamId, 't1'); assert.equal(state.assignments[1].status, 'on_deck'); assert.equal(state.salvoPlan.number, 2); });
-test('occupied pad rejects whole request before any transfer', () => { m.SalvoService.requestSalvo('t2'); state.pads[1].currentTeamId = 'other'; assert.throws(() => m.SalvoService.acceptRequestedSalvo(), /available/); assert.equal(state.assignments[1].status, 'on_deck'); delete state.pads[1].currentTeamId; });
+test('occupied pad rejects whole request before any transfer', () => { m.SalvoService.requestSalvo('t2'); state.pads[1].currentTeamId = 'other'; assert.throws(() => m.SalvoService.acceptRequestedSalvo(), /still holds/); assert.equal(state.assignments[1].status, 'on_deck'); delete state.pads[1].currentTeamId; });
 test('replacement can transfer in the next two-action handoff', () => { m.SalvoService.requestSalvo('t2'); m.SalvoService.acceptRequestedSalvo(); assert.equal(state.pads[1].currentTeamId, 't2'); });
 state.flights.push({ id: 'f1', teamId: 't1', rocketId: 'r1', status: 'launched', createdAt: '2026-07-25T15:00:00Z', launchTime: '2026-07-25T15:00:00Z', recoveryStatus: 'pending', sectionsDispatched: {} });
 test('rocket and booster dispatch independently', () => { m.SalvoService.dispatchSection('f1', 'rocket'); const secs = m.recoverySections(state.rockets[0], state.flights[0]); assert.equal(secs.find((s) => s.section === 'rocket').state, 'out'); assert.equal(secs.find((s) => s.section === 'booster').state, 'pits'); });
@@ -40,5 +40,34 @@ test('legacy recovery radio remains explicit until returned', () => {
   m.SalvoService.setSectionRadio('legacy', 'rocket');
   assert.ok(state.assignments[1].radioReturnedAt);
   assert.equal(state.flights[1].sectionRadios.rocket.serial, 'OLD-1');
+});
+test('16 Sep: a motor type stored as the category resolves from the PR3 division everywhere', () => {
+  for (const [division, id] of [['10K COTS', '10k-cots'], ['30K COTS', '30k-cots'], ['10K SRAD Solids', '10k-srad-solid'], ['30K SRAD Solids', '30k-srad-solid'], ['30K 2-Stage', '30k-twostage'], ['45K 2-Stage', '45k-twostage'], ['10K SRAD Hybrid', '10k-srad-hybrid'], ['30K SRAD Hybrid', '30k-srad-hybrid'], ['5K Liquids', '5k-liquid'], ['10K Liquids', '10k-liquid']]) assert.equal(m.teamCategory({ category: 'Solid', division }), id, division);
+});
+test('16 Sep: COTS splits by motor, a manual choice beats PR3, the competition category is the same', () => {
+  const t = { category: '30k-cots' };
+  assert.equal(m.teamOpsCategory(t, { propulsionType: 'Solid' }).label, '30K COTS (s)'); assert.equal(m.teamOpsCategory(t, { propulsionType: 'Hybrid' }).label, '30K COTS (h)');
+  assert.equal(m.padGroupForTeam(t, { propulsionType: 'Hybrid' }), 'hybrid'); assert.equal(m.padGroupForTeam({ ...t, motorSubtype: 's' }, { propulsionType: 'Hybrid' }), 'solid');
+  assert.equal(m.padGroupForTeam({ category: '5k-liquid' }), 'hybrid');
+});
+test('16 Sep: pads are A1-D5, H1-H8 and MS1-MS4', () => {
+  const labels = m.standardPads().map((p) => p.label); assert.equal(labels.length, 32); for (const l of ['D5', 'H8', 'MS4']) assert.ok(labels.includes(l)); assert.ok(!labels.includes('A6'));
+});
+test('16 Sep: an empty pad left at "launched" is usable and can be taken out of service', () => {
+  state.pads.push({ id: 'ms1', label: 'MS1', group: 'multistage', status: 'launched' }); assert.equal(m.padIsFree(state.pads.at(-1)), true);
+  assert.equal(m.SalvoService.setPadOutOfService('ms1', true).ok, true); assert.equal(state.pads.at(-1).status, 'open'); assert.equal(m.padIsFree(state.pads.at(-1)), false);
+});
+test('16 Sep: REPORT does not issue a radio, and returning one clears its serial but keeps the history', () => {
+  state.teams.push({ id: 't3', teamNumber: 3, teamName: 'Third', category: '10k-cots' }); state.assignments.push({ id: 'a3', teamId: 't3', rocketId: '', status: 'waiting', initialSafetyStatus: 'nominal' });
+  m.SalvoService.reportForFfsr('t3'); const a = state.assignments.find((x) => x.id === 'a3'); assert.equal(a.radioIssuedAt, undefined);
+  m.SalvoService.toggleRadio('t3'); a.radioSerial = 'S-1'; m.SalvoService.toggleRadio('t3'); assert.equal(a.radioSerial, undefined); assert.equal(a.radioHistory.at(-1).serial, 'S-1');
+});
+test('16 Sep: a two-stage team leaving the deck waits for RECALL at the prep area', () => {
+  state.teams.push({ id: 't4', teamNumber: 4, teamName: 'Fourth', category: '30k-twostage' }); state.assignments.push({ id: 'a4', teamId: 't4', rocketId: '', status: 'on_deck' });
+  m.SalvoService.deckBackToPrep('t4'); const e = m.salvoBoard(state).entries.find((x) => x.team.id === 't4'); assert.equal(e.stage, 'ffsr_in'); assert.equal(e.ffsrFailed, true);
+  m.SalvoService.recallToPrep('a4'); assert.equal(m.salvoBoard(state).entries.find((x) => x.team.id === 't4').ffsrFailed, false);
+});
+test('16 Sep: PR3 import accepts its own category wording', () => {
+  const plan = m.planFeedbackImport(state, [{ teamNumber: 603, category: '30K COTS (h)' }]); assert.deepEqual(plan.errors, []); assert.equal(plan.teams[0].patch.category, '30k-cots'); assert.equal(plan.teams[0].patch.motorSubtype, 'h');
 });
 console.log(`${passed} feedback regression checks passed`);

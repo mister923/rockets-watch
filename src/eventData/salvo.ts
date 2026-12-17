@@ -31,7 +31,7 @@ import type {
   SalvoPlan,
   Team,
 } from './types';
-import { padGroupForRocket } from './padAllocation';
+import { padGroupForTeam } from './padAllocation';
 
 export type SalvoStage =
   | 'registered'    // not yet reported for FFSR
@@ -57,16 +57,28 @@ export const SALVO_STAGES: SalvoStage[] = [
 ];
 
 export const SALVO_STAGE_LABELS: Record<SalvoStage, string> = {
-  registered: 'Not Yet Reported',
-  ffsr_ready: 'FFSR · Waiting',
-  ffsr_in: 'FFSR · In Review',
-  ffsr_complete: 'FFSR Complete · Queue',
-  on_deck: 'On-Deck Salvo',
-  on_pad: 'Salvo on the Pads',
-  launched: 'Launched',
-  recovered: 'Recovered',
-  complete: 'Post-Flight Complete',
+  registered: 'Not yet reported',
+  ffsr_ready: 'FFSR waiting',
+  ffsr_in: 'FFSR in review',
+  ffsr_complete: 'FFSR complete (solids)',
+  on_deck: 'On-deck salvo',
+  on_pad: 'Salvo on the pads',
+  launched: 'Recovery in progress',
+  recovered: 'Recovery complete',
+  complete: 'Post-flight complete',
 };
+
+/** The board's columns. Both FFSR stages share one column, colour and key entry. */
+export const SALVO_COLUMNS: { stages: SalvoStage[]; title: string }[] = [
+  { stages: ['registered'], title: 'Not yet reported' },
+  { stages: ['ffsr_ready', 'ffsr_in'], title: 'FFSR in progress' },
+  { stages: ['ffsr_complete'], title: 'FFSR complete (solids)' },
+  { stages: ['on_deck'], title: 'On-deck salvo' },
+  { stages: ['on_pad'], title: 'Salvo on the pads' },
+  { stages: ['launched'], title: 'Recovery in progress' },
+  { stages: ['recovered'], title: 'Recovery complete' },
+  { stages: ['complete'], title: 'Post-flight complete' },
+];
 
 /**
  * Non-color stage glyphs — the board must read for colorblind operators, so
@@ -74,12 +86,12 @@ export const SALVO_STAGE_LABELS: Record<SalvoStage, string> = {
  */
 export const SALVO_STAGE_GLYPHS: Record<SalvoStage, string> = {
   registered: '·',
-  ffsr_ready: 'W',
-  ffsr_in: 'R',
-  ffsr_complete: 'Q',
+  ffsr_ready: 'F',
+  ffsr_in: 'F',
+  ffsr_complete: 'C',
   on_deck: 'D',
   on_pad: 'P',
-  launched: 'L',
+  launched: 'R',
   recovered: 'V',
   complete: '✓',
 };
@@ -215,7 +227,9 @@ function stageFor(s: EventState, ffsrKey: string, group: PadGroup, a?: LaunchAss
   const kind = stepKind(s, a.opsStepKey);
   if (a.padId && ON_PAD_STATUSES.includes(a.status)) return 'on_pad';
   if (a.status === 'on_deck') return 'on_deck';
-  if (a.status === 'queued' || kind === 'queue' || kind === 'pad') return 'ffsr_complete';
+  // FFSR COMPLETE holds solids only. A two-stage or hybrid that has passed waits
+  // on deck, so one sent back off a pad (or re-categorised) lands there instead.
+  if (a.status === 'queued' || kind === 'queue' || kind === 'pad') return group === 'solid' ? 'ffsr_complete' : 'on_deck';
   if (a.opsStepKey === ffsrKey) {
     // Two-stage & hybrid never sit in the FFSR waiting line — reporting sends
     // them down the prep-area path (in the In-Review column), where the prep
@@ -243,10 +257,10 @@ export interface RecoverySection {
  * back, and surrenders on its own. A rocket with no declared radios still has
  * one implicit "rocket" section so single-section teams read the same way.
  */
-export function recoverySections(rocket?: Rocket, flight?: Flight): RecoverySection[] {
+export function recoverySections(rocket?: Rocket, flight?: Flight, group?: PadGroup): RecoverySection[] {
   const declared = [...new Set((rocket?.radios ?? []).map((u) => u.section))];
   const sections: RocketSection[] = [...new Set<RocketSection>(['rocket', ...declared,
-    ...(/[2-9]\s*[- ]?stage/i.test(rocket?.staging ?? '') || (rocket?.ork?.rocket?.stageCount ?? 1) > 1 ? ['booster' as const] : []),
+    ...(group === 'multistage' || /[2-9]\s*[- ]?stage/i.test(rocket?.staging ?? '') || (rocket?.ork?.rocket?.stageCount ?? 1) > 1 ? ['booster' as const] : []),
     ...(rocket?.deployedPayload ? ['payload' as const] : []),
     ...Object.keys(flight?.sectionsRecovered ?? {}) as RocketSection[],
     ...Object.keys(flight?.sectionsDispatched ?? {}) as RocketSection[],
@@ -323,11 +337,10 @@ export function salvoBanks(s: EventState): { bank: SalvoBank; pads: LaunchPad[] 
     for (const pads of banks.values()) pads.sort((a, b) => (a.padNumber ?? 0) - (b.padNumber ?? 0));
     return [...banks.entries()].sort(([a], [b]) => a.localeCompare(b));
   };
-  for (const [bank, pads] of byBank('solid')) push('solid', bank, `Pad Bank ${bank}`, pads);
+  for (const [bank, pads] of byBank('solid')) push('solid', bank, `Bank ${bank}`, pads);
   const ms = s.pads.filter((p) => p.group === 'multistage').sort((a, b) => (a.padNumber ?? 0) - (b.padNumber ?? 0));
   push('multistage', undefined, 'Two-Stage Pads', ms);
-  const hybridPads = byBank('hybrid').flatMap(([, pads]) => pads).map((p, i) => ({ ...p, label: `Launcher ${i + 1}`, displayName: `Hybrid team launcher · position ${i + 1}` }));
-  push('hybrid', undefined, 'Hybrid team launchers · arrival order', hybridPads);
+  push('hybrid', undefined, 'Hybrid Pads', byBank('hybrid').flatMap(([, pads]) => pads));
   return out;
 }
 
@@ -342,7 +355,7 @@ export function salvoBoard(s: EventState): SalvoBoardModel {
     const assignment = s.assignments.find((a) => a.teamId === team.id);
     const rocket = s.rockets.find((r) => r.teamId === team.id);
     const flight = salvoFlightForTeam(s, team.id);
-    const group = padGroupForRocket(rocket, team.category);
+    const group = padGroupForTeam(team, rocket);
     const stage = stageFor(s, ffsrKey, group, assignment, flight);
     const padId = flight?.padId ?? assignment?.padId;
     const pad = padId ? s.pads.find((p) => p.id === padId) : undefined;
@@ -354,20 +367,21 @@ export function salvoBoard(s: EventState): SalvoBoardModel {
       pad,
       group,
       stage,
-      ffsrFailed: !!assignment?.ffsrFailedAt && (stage === 'ffsr_ready' || stage === 'ffsr_in'),
+      // A solid back at the review tables is in review again, whatever its history.
+      ffsrFailed: !!assignment?.ffsrFailedAt && (stage === 'ffsr_ready' || (stage === 'ffsr_in' && group !== 'solid')),
       // Two-stage / hybrid teams reviewed at the prep area (their "table").
       prepArea: group !== 'solid' && stage === 'ffsr_in',
     };
   });
 
-  // --- On-deck salvo: HAND-BUILT by the queue manager. A slot is an open,
-  // --- in-service pad; an entry occupies it only if the queue manager slotted
-  // --- that team there (assignment.status on_deck + planned padId).
+  // --- On-deck salvo: HAND-BUILT by the queue manager. EVERY pad has a slot,
+  // --- including pads still holding this salvo's rocket and pads out of service;
+  // --- an entry occupies it only if the queue manager slotted that team there
+  // --- (assignment.status on_deck + planned padId).
   const banks = salvoBanks(s);
   const onDeck = entries.filter((e) => e.stage === 'on_deck');
   const onDeckBanks: SalvoOnDeckBank[] = banks.map(({ bank, pads }) => {
-    const open = pads.filter((p) => p.status === 'open' && !p.outOfService && !p.currentTeamId);
-    const slots: SalvoSlot[] = open.map((pad) => ({
+    const slots: SalvoSlot[] = pads.map((pad) => ({
       pad,
       entry: onDeck.find((e) => e.assignment?.padId === pad.id),
     }));
@@ -402,7 +416,7 @@ export function salvoBoard(s: EventState): SalvoBoardModel {
   for (const e of entries) columns[e.stage].push(e);
   // FFSR waiting is FIRST-COME, FIRST-SERVED: sort by report-in time; teams
   // sent back after a fail sink to their own sub-list at the bottom.
-  columns.ffsr_ready.sort((a, b) => {
+  for (const line of [columns.ffsr_ready, columns.ffsr_in]) line.sort((a, b) => {
     if (!!a.ffsrFailed !== !!b.ffsrFailed) return a.ffsrFailed ? 1 : -1;
     return ffsrReportedAt(s, a.assignment).localeCompare(ffsrReportedAt(s, b.assignment));
   });

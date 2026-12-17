@@ -23,8 +23,8 @@ import { getEventStore, newId, nowISO } from './EventStore';
 import { OpsService } from './opsService';
 import { LaunchService, PadService, QueueService } from './services';
 import { FFSR_START_STAMP, ffsrStepKey, initialSafetyStatus, recoverySections, recoveryRadio } from './salvo';
-import { padGroupForRocket } from './padAllocation';
-import type { Flight, LaunchAssignment, RocketSection } from './types';
+import { padGroupForTeam, padIsFree, padIsOccupied } from './padAllocation';
+import type { EventState, Flight, LaunchAssignment, RocketSection } from './types';
 
 const store = () => getEventStore();
 
@@ -53,6 +53,15 @@ function patchFlight(id: string, fn: (f: Flight) => void): void {
   });
 }
 
+const groupOf = (s: EventState, teamId?: string) =>
+  padGroupForTeam(s.teams.find((t) => t.id === teamId), s.rockets.find((r) => r.teamId === teamId));
+
+/** Teams can have panel entries (altitude, radio, video) before they check in. */
+function ensureAssignment(teamId: string): LaunchAssignment | undefined {
+  if (!OpsService.assignmentFor(teamId)) OpsService.checkIn(teamId);
+  return OpsService.assignmentFor(teamId);
+}
+
 /** Any change to the deck invalidates the pad manager's acceptance. */
 function touchSalvoPlan(): void {
   store().update((s) => {
@@ -69,8 +78,8 @@ function touchSalvoPlan(): void {
 export const SalvoService = {
   /**
    * Team reports in for its Final Flight Safety Review: check in if needed,
-   * fast-forward through any earlier gate steps to the FFSR gate, and issue
-   * the team its range radio (held until after recovery).
+   * and fast-forward through any earlier gate steps to the FFSR gate. The
+   * radio stays NR: a person marks it issued when it is actually handed over.
    */
   reportForFfsr(teamId: string): { ok: boolean; error?: string } {
     // Gate (Jim, round 3): a team can only enter the FFSR line once its IREC
@@ -93,10 +102,6 @@ export const SalvoService = {
     if (a) {
       patchAssignment(a.id, (x) => {
         if (x.opsStepKey !== target) x.opsStepKey = target; // no-pipeline fallback
-        if (!x.radioIssuedAt || x.radioReturnedAt) {
-          x.radioIssuedAt = nowISO();
-          x.radioReturnedAt = undefined;
-        }
       });
     }
     audit('salvo.reportFfsr', teamId);
@@ -127,6 +132,15 @@ export const SalvoService = {
     audit('salvo.recallPrep', assignmentId);
   },
 
+  /** Recall a failed solid straight back into review (no second wait in line). */
+  recallToReview(assignmentId: string): void {
+    patchAssignment(assignmentId, (a) => {
+      a.ffsrFailedAt = undefined;
+      a.ffsrFailNote = undefined;
+    });
+    this.startFfsr(assignmentId);
+  },
+
   /**
    * Seat the team for its review (Waiting → In Review). Solids take a table;
    * two-stage/hybrid reviews run at the prep area (no table). Works on ANY
@@ -149,8 +163,7 @@ export const SalvoService = {
   passFfsr(assignmentId: string): void {
     const s = store().get();
     const a = s.assignments.find((x) => x.id === assignmentId);
-    const rocket = a ? s.rockets.find((r) => r.id === a.rocketId || r.teamId === a.teamId) : undefined;
-    const group = padGroupForRocket(rocket, s.teams.find((t) => t.id === a?.teamId)?.category);
+    const group = groupOf(s, a?.teamId);
     patchAssignment(assignmentId, (x) => {
       x.ffsrTable = undefined;
       x.ffsrFailedAt = undefined;
@@ -190,12 +203,34 @@ export const SalvoService = {
     audit('salvo.radioIssue', assignmentId);
   },
 
+  /** Returned: back to NR, and the serial comes off the team (it stays in the history). */
   returnRadio(assignmentId: string): void {
     patchAssignment(assignmentId, (a) => {
       a.radioReturnedAt = nowISO();
       a.radioHistory = [...(a.radioHistory ?? []), { at: nowISO(), action: 'returned', serial: a.radioSerial }];
+      a.radioSerial = undefined;
     });
     audit('salvo.radioReturn', assignmentId);
+  },
+
+  /** R / NR for any team, including one that has not checked in yet. */
+  toggleRadio(teamId: string): void {
+    const a = ensureAssignment(teamId);
+    if (a) (a.radioIssuedAt && !a.radioReturnedAt ? this.returnRadio(a.id) : this.issueRadio(a.id));
+  },
+
+  /** F / NF: transmitter frequencies given to the team. Always set by a person. */
+  toggleFreqAssigned(assignmentId: string): void {
+    patchAssignment(assignmentId, (a) => {
+      a.freqAssignedAt = a.freqAssignedAt ? undefined : nowISO();
+    });
+    audit('salvo.freqAssigned', assignmentId);
+  },
+
+  /** Panel entries on the team's launch record. */
+  setLaunchInfo(teamId: string, patch: Partial<Pick<LaunchAssignment, 'flightCardAltitudeFt' | 'radioSerial' | 'liveVideoStatus'>>): void {
+    const a = ensureAssignment(teamId);
+    if (a) patchAssignment(a.id, (x) => Object.assign(x, patch));
   },
 
   /** Override the recovery net (Ch 3–6); undefined restores the rotation. */
@@ -218,6 +253,11 @@ export const SalvoService = {
     audit('salvo.initialSafety', `${teamId} → ${status}`);
   },
 
+  toggleLock(teamId: string): void {
+    const a = ensureAssignment(teamId);
+    if (a) this.setLock(a.id, !a.lockConfirmedAt);
+  },
+
   /** Lock confirmed by radio before launch (or cleared). A marker, not a gate. */
   setLock(assignmentId: string, locked: boolean): void {
     patchAssignment(assignmentId, (a) => {
@@ -233,7 +273,12 @@ export const SalvoService = {
 
   requestSalvo(teamId?: string): void {
     store().update((s) => {
-      const requestedTeamIds = s.assignments.filter((a) => a.status === 'on_deck' && a.padId && (teamId ? a.teamId === teamId : padGroupForRocket(s.rockets.find((r) => r.teamId === a.teamId), s.teams.find((t) => t.id === a.teamId)?.category) === 'solid')).map((a) => a.teamId);
+      // The batch is everything slotted on the SOLID pads. A solid rocket on a
+      // two-stage or hybrid pad is sent on its own, like the others there.
+      const solidPads = new Set(s.pads.filter((p) => p.group === 'solid').map((p) => p.id));
+      const requestedTeamIds = s.assignments
+        .filter((a) => a.status === 'on_deck' && a.padId && (teamId ? a.teamId === teamId : solidPads.has(a.padId)))
+        .map((a) => a.teamId);
       if (!requestedTeamIds.length) return;
       s.salvoPlan = { number: s.salvoPlan?.number ?? 1, requestedAt: nowISO(), requestedTeamIds };
     });
@@ -246,9 +291,14 @@ export const SalvoService = {
     // Validate the complete handoff before moving anyone.
     const s = store().get();
     const assignments = plan.requestedTeamIds.map((id) => s.assignments.find((a) => a.teamId === id));
-    if (assignments.some((a) => !a || a.status !== 'on_deck' || !s.pads.some((p) => p.id === a.padId && p.status === 'open' && !p.currentTeamId && !p.outOfService))) {
-      throw new Error('A requested pad is no longer available. Rebuild the handoff.');
-    }
+    const blocked = assignments.map((a) => {
+      const pad = s.pads.find((p) => p.id === a?.padId);
+      if (!a || a.status !== 'on_deck' || !pad) return 'a team has left the on-deck salvo';
+      if (pad.outOfService) return `${pad.label} is out of service`;
+      if (padIsOccupied(pad)) return `${pad.label} still holds #${s.teams.find((t) => t.id === pad.currentTeamId)?.teamNumber ?? '?'}`;
+      return '';
+    }).filter(Boolean);
+    if (blocked.length) throw new Error(`Cannot move the salvo yet: ${blocked.join(', ')}.`);
     for (const a of assignments) this.sendToPad(a!.teamId, a!.padId!);
     store().update((st) => { st.salvoPlan = { number: plan.number + 1 }; });
     audit('salvo.acceptAndSend', `${assignments.length} teams`);
@@ -259,6 +309,8 @@ export const SalvoService = {
     const s = store().get();
     const a = s.assignments.find((x) => x.teamId === teamId);
     if (!a) return;
+    const pad = s.pads.find((p) => p.id === padId);
+    if (!pad || pad.outOfService || s.assignments.some((x) => x.status === 'on_deck' && x.padId === padId && x.teamId !== teamId)) return;
     patchAssignment(a.id, (x) => {
       x.status = 'on_deck';
       x.padId = padId;
@@ -267,10 +319,14 @@ export const SalvoService = {
     audit('salvo.slot', `${teamId} → ${padId}`);
   },
 
-  /** Take a team off its slot but keep it on deck (awaiting another pad). */
+  /**
+   * Take a team off its slot but keep it on deck (awaiting another pad). Solids
+   * have no on-deck waiting group: they go back to FFSR COMPLETE.
+   */
   clearSlot(teamId: string): void {
     const a = store().get().assignments.find((x) => x.teamId === teamId);
     if (!a) return;
+    if (groupOf(store().get(), teamId) === 'solid') return this.deckBackToQueue(teamId);
     patchAssignment(a.id, (x) => {
       x.padId = undefined;
     });
@@ -286,6 +342,27 @@ export const SalvoService = {
     QueueService.add(teamId, a.rocketId);
     touchSalvoPlan();
     audit('salvo.deckToQueue', teamId);
+  },
+
+  /**
+   * A two-stage or hybrid team leaves the prep area: back to FFSR IN PROGRESS,
+   * where it waits under TO PREP with a RECALL button.
+   */
+  deckBackToPrep(teamId: string, note = 'Left the prep area'): void {
+    const a = store().get().assignments.find((x) => x.teamId === teamId);
+    if (!a) return;
+    const gate = ffsrStepKey(store().get());
+    patchAssignment(a.id, (x) => {
+      x.status = 'waiting';
+      x.padId = undefined;
+      x.queuePosition = undefined;
+      x.opsStepKey = gate;
+      x.ffsrFailedAt = nowISO();
+      x.ffsrFailNote = note;
+      if (x.opsStamps) delete x.opsStamps[FFSR_START_STAMP];
+    });
+    touchSalvoPlan();
+    audit('salvo.deckToPrep', teamId);
   },
 
   /** Pad manager accepts the built salvo — teams may travel to the pads. */
@@ -324,23 +401,24 @@ export const SalvoService = {
   sendSalvoToPads(): void {
     const s = store().get();
     const bound = s.assignments
-      .filter((a) => a.status === 'on_deck' && a.padId)
-      .map((a) => ({ teamId: a.teamId, padId: a.padId!, rocket: s.rockets.find((r) => r.id === a.rocketId || r.teamId === a.teamId) }))
-      .filter((x) => padGroupForRocket(x.rocket, s.teams.find((t) => t.id === x.teamId)?.category) === 'solid');
+      .filter((a) => a.status === 'on_deck' && s.pads.some((p) => p.id === a.padId && p.group === 'solid'))
+      .map((a) => ({ teamId: a.teamId, padId: a.padId! }));
     for (const { teamId, padId } of bound) {
       const pad = store().get().pads.find((p) => p.id === padId);
-      if (!pad || pad.outOfService || pad.currentTeamId) continue;
+      if (!pad || !padIsFree(pad)) continue;
       this.sendToPad(teamId, padId);
     }
     audit('salvo.sendSalvo', `${bound.length} solid teams → pads`);
   },
 
   /** Walk an on-deck team out to its pad. */
-  sendToPad(teamId: string, padId: string): void {
+  sendToPad(teamId: string, padId: string): { ok: boolean; error?: string } {
     const s = store().get();
     const a = s.assignments.find((x) => x.teamId === teamId);
     const pad = s.pads.find((p) => p.id === padId);
-    if (!a || a.status !== 'on_deck' || !pad || pad.currentTeamId || pad.outOfService || pad.status !== 'open') return;
+    if (!a || a.status !== 'on_deck' || !pad) return { ok: false, error: 'This team is no longer on deck for that pad.' };
+    if (pad.outOfService) return { ok: false, error: `${pad.label} is out of service.` };
+    if (padIsOccupied(pad)) return { ok: false, error: `${pad.label} still holds #${s.teams.find((t) => t.id === pad.currentTeamId)?.teamNumber ?? '?'}. Launch it or move it first.` };
     const rocketId = a?.rocketId || s.rockets.find((r) => r.teamId === teamId)?.id || '';
     PadService.assign(padId, teamId, rocketId);
     const padStep = OpsService.pipeline()?.steps.find((st) => st.kind === 'pad');
@@ -352,6 +430,7 @@ export const SalvoService = {
       });
     }
     audit('salvo.toPad', `${teamId} → ${padId}`);
+    return { ok: true };
   },
 
   // -------------------------------------------------------------------------
@@ -418,7 +497,10 @@ export const SalvoService = {
     PadService.setStatus(padId, 'scrubbed');
   },
 
-  /** Return a pad's team to the back of the queue and free the pad. */
+  /**
+   * Free the pad and send its team back: solids to FFSR COMPLETE, two-stage and
+   * hybrids to the on-deck waiting group (see stageFor).
+   */
   padBackToQueue(padId: string): void {
     const s = store().get();
     const pad = s.pads.find((p) => p.id === padId);
@@ -429,7 +511,16 @@ export const SalvoService = {
     QueueService.add(teamId, rocketId ?? '');
     const a = store().get().assignments.find((x) => x.teamId === teamId);
     const queueStep = OpsService.pipeline()?.steps.find((st) => st.kind === 'queue');
-    if (a && queueStep) patchAssignment(a.id, (x) => (x.opsStepKey = queueStep.key));
+    if (a) {
+      patchAssignment(a.id, (x) => {
+        if (queueStep) x.opsStepKey = queueStep.key;
+        x.lockConfirmedAt = undefined;
+        if (groupOf(s, teamId) !== 'solid') {
+          x.status = 'on_deck';
+          x.queuePosition = undefined;
+        }
+      });
+    }
     audit('salvo.requeue', `${teamId} ← ${pad.label}`);
   },
 
@@ -451,6 +542,7 @@ export const SalvoService = {
         x.queuePosition = undefined;
         x.ffsrFailedAt = nowISO();
         x.ffsrFailNote = note;
+        x.lockConfirmedAt = undefined;
         if (x.opsStamps) delete x.opsStamps[FFSR_START_STAMP];
       });
     }
@@ -462,9 +554,17 @@ export const SalvoService = {
     audit('salvo.padNote', `${padId} · ${note}`);
   },
 
-  setPadOutOfService(padId: string, out: boolean): void {
-    PadService.update(padId, { outOfService: out });
+  setPadOutOfService(padId: string, out: boolean): { ok: boolean; error?: string } {
+    // Also clears a 'launched' status left behind by a rocket that has gone.
+    const pad = store().get().pads.find((p) => p.id === padId);
+    if (!pad) return { ok: false, error: 'That pad no longer exists.' };
+    if (padIsOccupied(pad)) {
+      const team = store().get().teams.find((t) => t.id === pad.currentTeamId);
+      return { ok: false, error: `${pad.label} still holds #${team?.teamNumber ?? '?'}. Launch or move that rocket first.` };
+    }
+    PadService.update(padId, { outOfService: out, status: 'open', currentTeamId: undefined, currentRocketId: undefined, currentAssignmentId: undefined });
     audit('salvo.padService', `${padId} → ${out ? 'OUT OF SERVICE' : 'in service'}`);
+    return { ok: true };
   },
 
   // -------------------------------------------------------------------------
@@ -513,8 +613,7 @@ export const SalvoService = {
       f.sectionsDispatched = dispatched;
       f.updatedAt = nowISO();
       const rocket = s.rockets.find((r) => r.id === f.rocketId);
-      const category = s.teams.find((t) => t.id === f.teamId)?.category;
-      const list = recoverySections(category?.includes('twostage') ? { ...rocket!, staging: '2 stage' } : rocket, f).map((sec) => sec.section);
+      const list = recoverySections(rocket, f, groupOf(s, f.teamId)).map((sec) => sec.section);
       allDone = list.every((sec) => f.sectionsRecovered?.[sec]);
       for (const unit of rocket?.radios ?? []) {
         if (unit.section === section) unit.surrenderedAt = nowISO();
@@ -542,7 +641,7 @@ export const SalvoService = {
 
   completeSectionPostFlight(flightId: string, section: RocketSection): void {
     const f = store().get().flights.find((x) => x.id === flightId);
-    if (!f || !recoverySections(store().get().rockets.find((r) => r.id === f.rocketId), f).some((x) => x.section === section && x.state === 'in_hand')) return;
+    if (!f || !recoverySections(store().get().rockets.find((r) => r.id === f.rocketId), f, groupOf(store().get(), f.teamId)).some((x) => x.section === section && x.state === 'in_hand')) return;
     const radio = recoveryRadio(f, store().get().assignments.find((a) => a.teamId === f.teamId), section);
     if (radio?.channel && !radio.returnedAt) throw new Error('Return this section’s radio before post-flight completion');
     patchFlight(flightId, (x) => { x.sectionsPostFlight = { ...x.sectionsPostFlight, [section]: nowISO() }; });

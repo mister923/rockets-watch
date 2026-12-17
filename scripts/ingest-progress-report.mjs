@@ -366,7 +366,9 @@ for (const r of dataRows) {
       state: clean(val(r, 'F')) ?? existing?.state,
       country: clean(val(r, 'G')) ?? existing?.country,
       division: clean(val(r, 'H')) ?? existing?.division,
-      category: clean(val(r, 'BL')) ?? existing?.category,
+      // Column BL is the motor type, not a category. The category follows `division`
+      // (src/eventData/opsCategory.ts) unless someone has set one by hand.
+      category: existing?.category,
       ...colors,
       bio: clean(val(r, 'K')) ?? existing?.bio,
       pronunciation: clean(val(r, 'CT')) ?? existing?.pronunciation,

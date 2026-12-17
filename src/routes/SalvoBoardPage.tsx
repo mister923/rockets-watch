@@ -3,15 +3,11 @@ import { useEventState } from '../eventData/useEventState';
 import { SalvoBoard } from './input/SalvoTab';
 import '../styles/input.css';
 
-/**
- * /salvo — the salvo board as a standalone full-screen page, for the wall
- * monitor / range-control TV. Same live board as /input?tab=salvo, without the
- * console tabs. State syncs over the cue bus, so it updates as operators work.
- */
+/** /salvo: the salvo board on its own page, with as little above it as possible. */
 export function SalvoBoardPage() {
   const state = useEventState();
   return (
-    <div className="input-page">
+    <div className="input-page sv-page">
       <header className="input-header">
         <div className="input-title">
           <h1>SALVO BOARD</h1>
@@ -22,7 +18,7 @@ export function SalvoBoardPage() {
         </div>
         <div className="input-head-right">
           <span className="in-pill">{state.range.status.replace(/_/g, ' ').toUpperCase()}</span>
-          <Link className="in-muted" to="/input?tab=salvo" style={{ textDecoration: 'underline' }}>
+          <Link to="/input?tab=salvo">
             Launch Ops →
           </Link>
         </div>

@@ -3,8 +3,8 @@
  *
  * Notes live on `Team.notes` (rides the team doc JSON, so no migration) and are
  * mutated through the EventStore like any other team edit, syncing over the cue
- * bus + the durable state PUT. `authorRole === 'rso'` drives the strong flag on
- * the salvo board — see [[round3-launchops-decisions]].
+ * bus + the durable state store. Shown as OPERATIONS NOTES with no author: event
+ * workstations are shared, so people sign the text of the note themselves.
  */
 import { getEventStore, newId, nowISO } from './EventStore';
 import type { Role, TeamNote } from './types';

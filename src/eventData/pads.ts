@@ -2,12 +2,12 @@ import type { LaunchPad, PadGroup } from './types';
 
 /**
  * The competition's physical pad layout:
- *   Solids     — Bank A/B/C/D, 6 pads each in a grid  → A1..A6 … D1..D6  (24)
- *   Hybrids    — A1-A4, B1-B4                          → HA1..HB4         (8)
- *   Multi-stage — 3 pads                               → MS1..MS3         (3)
+ *   Solids     : banks A-D, 5 pads each  -> A1..A5 ... D1..D5  (20)
+ *   Hybrids    : H1..H8                                         (8)
+ *   Two-stage  : MS1..MS4                                       (4)
  *
- * Labels are unique across groups (hybrids prefixed H, multi-stage MS) so the
- * voice parser, lineup graphics and pad cards never collide. All pads start open.
+ * Labels are unique across groups so the voice parser, lineup graphics and pad
+ * cards never collide. All pads start open.
  */
 export function standardPads(): LaunchPad[] {
   const pads: LaunchPad[] = [];
@@ -22,12 +22,10 @@ export function standardPads(): LaunchPad[] {
   });
 
   for (const bank of ['A', 'B', 'C', 'D']) {
-    for (let n = 1; n <= 6; n++) pads.push(mk(`pad-${bank}${n}`, `${bank}${n}`, `Bank ${bank} · Pad ${n}`, 'solid', bank, n));
+    for (let n = 1; n <= 5; n++) pads.push(mk(`pad-${bank}${n}`, `${bank}${n}`, `Bank ${bank} · Pad ${n}`, 'solid', bank, n));
   }
-  for (const bank of ['A', 'B']) {
-    for (let n = 1; n <= 4; n++) pads.push(mk(`pad-H${bank}${n}`, `H${bank}${n}`, `Hybrid ${bank}${n}`, 'hybrid', bank, n));
-  }
-  for (let n = 1; n <= 3; n++) pads.push(mk(`pad-MS${n}`, `MS${n}`, `Multi-Stage ${n}`, 'multistage', undefined, n));
+  for (let n = 1; n <= 8; n++) pads.push(mk(`pad-H${n}`, `H${n}`, `Hybrid Pad ${n}`, 'hybrid', undefined, n));
+  for (let n = 1; n <= 4; n++) pads.push(mk(`pad-MS${n}`, `MS${n}`, `Two-Stage ${n}`, 'multistage', undefined, n));
   return pads;
 }
 

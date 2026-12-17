@@ -1,5 +1,5 @@
 import type { EventState, Flight, Rocket, Team, RadioUnit } from './types';
-import { CATEGORIES } from './categories';
+import { categoryFromText } from './opsCategory';
 
 export function parseCsv(text: string): Record<string, string>[] {
   const rows: string[][] = []; let row: string[] = []; let cell = ''; let quoted = false;
@@ -67,8 +67,12 @@ export function planFeedbackImport(s: EventState, rows: Record<string, unknown>[
       if (typeof row[field] === 'string' && row[field]) teamPatch[field] = row[field];
     }
     if (row.category) {
-      if (!CATEGORIES.some((c) => c.id === row.category)) p.errors.push(`Row ${i + 1}: unknown category ${row.category}`);
-      else teamPatch.category = String(row.category);
+      // Accepts our ids ("30k-cots") and PR3's wording ("30K COTS", "30K COTS (h)").
+      const category = categoryFromText(String(row.category));
+      if (!category) p.errors.push(`Row ${i + 1}: unknown category ${row.category}`);
+      else teamPatch.category = category;
+      const motor = /\(([sh])\)/i.exec(String(row.category))?.[1].toLowerCase();
+      if (motor) teamPatch.motorSubtype = motor as 's' | 'h';
     }
     const rockets = s.rockets.filter((r) => r.teamId === team.id);
     if (rockets.length !== 1) { p.errors.push(`Row ${i + 1}: expected one rocket for team ${number}`); continue; }
@@ -101,7 +105,7 @@ export function planFeedbackImport(s: EventState, rows: Record<string, unknown>[
         rocketPatch.radios = radios;
       }
     }
-    for (const field of ['rocketName', 'motorDesignation', 'staging', 'payloadDeployment', 'activeControls', 'launchAnnouncement'] as const) {
+    for (const field of ['rocketName', 'propulsionType', 'motorDesignation', 'staging', 'payloadDeployment', 'activeControls', 'launchAnnouncement'] as const) {
       if (typeof row[field] === 'string' && row[field]) rocketPatch[field] = row[field];
     }
     for (const field of ['deployedPayload', 'sradChargeAltimeter', 'liveVideo'] as const) {
@@ -117,7 +121,6 @@ export function planFeedbackImport(s: EventState, rows: Record<string, unknown>[
 
 export function applyFeedbackImport(s: EventState, p: FeedbackImportPlan): void {
   if (p.errors.length) throw new Error('Resolve import errors before applying');
-  if (s.version !== p.version) throw new Error('Event changed after preview. Load the file again to review against current data.');
   for (const key of ['teams', 'rockets', 'flights'] as const) for (const update of p[key]) {
     const row = s[key].find((r) => r.id === update.id);
     if (!row) throw new Error('Import target no longer exists');

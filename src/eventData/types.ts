@@ -35,6 +35,8 @@ export interface Team {
   country?: string;
   division?: string;
   category?: string;
+  /** Manual solid / hybrid choice for the COTS categories; unset = from PR3's motor type. */
+  motorSubtype?: 's' | 'h';
   /** Brand colours drive every gradient, glow and rim light in the graphics. */
   primaryColor: string;
   secondaryColor: string;
@@ -163,6 +165,8 @@ export interface Rocket {
   /** PR3 attributes, independent of whether a section carries a transmitter. */
   deployedPayload?: boolean;
   payloadDeployment?: string;
+  /** Check box beside the description; unset = inferred from the PR3 text. */
+  activeControlsFitted?: boolean;
   activeControls?: string;
   sradChargeAltimeter?: boolean;
   liveVideo?: boolean;
@@ -248,11 +252,11 @@ export type PadGroup = 'solid' | 'hybrid' | 'multistage';
 
 export interface LaunchPad {
   id: string;
-  label: string; // "A1".."D6" (solid) · "HA1".."HB4" (hybrid) · "MS1".."MS3"
+  label: string; // "A1".."D5" (solid) · "H1".."H8" (hybrid) · "MS1".."MS4" (two-stage)
   displayName: string;
   status: PadStatus;
   group: PadGroup;
-  bank?: string; // "A".."D" (solid), "A"|"B" (hybrid)
+  bank?: string; // "A".."D" (solid only)
   padNumber?: number;
   /**
    * Who owns the rail. Most pads are ESRA's; some are brought by a team and
@@ -302,6 +306,8 @@ export interface LaunchAssignment {
   radioIssuedAt?: ISODate;
   radioReturnedAt?: ISODate;
   radioSerial?: string;
+  /** Transmitter frequencies handed to the team (F / NF). Set by hand by the frequency manager. */
+  freqAssignedAt?: ISODate;
   radioHistory?: { at: ISODate; action: 'issued' | 'returned'; serial?: string }[];
   flightCardAltitudeFt?: number;
   liveVideoStatus?: 'unknown' | 'connected' | 'no_signal';

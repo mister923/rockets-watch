@@ -55,6 +55,8 @@ export const IREC2026_CATEGORIES: CategoryDef[] = [
   { id: '30k-srad-hybrid', label: '30,000 ft — SRAD hybrid/liquid', targetFt: 30000 },
   { id: '30k-twostage', label: '30,000 ft — Two-Stage (any)', targetFt: 30000 },
   { id: '45k-twostage', label: '45,000 ft — Two-Stage (any)', targetFt: 45000 },
+  { id: '5k-liquid', label: '5,000 ft — Liquids', targetFt: 5000 },
+  { id: '10k-liquid', label: '10,000 ft — Liquids', targetFt: 10000 },
   { id: 'demo', label: 'Non-competing demonstration', targetFt: null },
 ];
 

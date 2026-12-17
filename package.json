@@ -17,7 +17,7 @@
     "test:scoring": "node src/scoring/irec2026.test.mjs",
     "test:auth": "node server/auth.test.mjs",
     "test:feedback": "node scripts/test-jim-feedback.mjs && node scripts/test-account-access.mjs && node scripts/test-event-revisions.mjs",
-    "test:feedback:browser": "node scripts/test-feedback-browser.mjs",
+    "test:salvo:browser": "node scripts/test-salvo-browser.mjs",
     "test:fuzzy": "node --experimental-strip-types src/lib/fuzzy.test.ts",
     "cf:typecheck": "tsc -p tsconfig.worker.json",
     "cf:dev": "npm run build && wrangler dev",

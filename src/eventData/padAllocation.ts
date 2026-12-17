@@ -3,22 +3,32 @@
  * pad manager only picks which open pad within the fixed bank. Plus the
  * post-flight recovery countdown.
  */
+import { padGroupForTeam } from './opsCategory';
 import type { EventState, Flight, LaunchPad, PadGroup, Rocket } from './types';
 
+export { padGroupForTeam } from './opsCategory';
+
+/** Route for a rocket given a raw category id. Prefer padGroupForTeam when you have the team. */
 export function padGroupForRocket(rocket?: Rocket, category?: string): PadGroup {
-  if (category?.includes('twostage')) return 'multistage';
-  if (category?.includes('hybrid')) return 'hybrid';
-  if (category && category !== 'demo') return 'solid';
-  const staged = /[2-9]\s*stage/i.test(rocket?.staging ?? '') || (rocket?.ork?.rocket?.stageCount ?? 1) > 1;
-  if (staged) return 'multistage';
-  const prop = (rocket?.propulsionType ?? rocket?.motorType ?? '').toLowerCase();
-  return prop.includes('hybrid') || prop.includes('liquid') ? 'hybrid' : 'solid';
+  return padGroupForTeam({ category }, rocket);
+}
+
+/**
+ * Can a rocket be put on this pad now? Occupancy decides, not `status`: a launch
+ * leaves status 'launched' behind, and treating that as "busy" locked empty pads
+ * (MS1) out of both assignment and the out-of-service switch.
+ */
+export function padIsFree(pad: LaunchPad): boolean {
+  return !pad.outOfService && !padIsOccupied(pad);
+}
+
+export function padIsOccupied(pad: LaunchPad): boolean {
+  return !!pad.currentTeamId && pad.status !== 'launched';
 }
 
 export function eligiblePads(state: EventState, teamId: string): LaunchPad[] {
-  const rocket = state.rockets.find((r) => r.teamId === teamId);
-  const group = padGroupForRocket(rocket, state.teams.find((t) => t.id === teamId)?.category);
-  return state.pads.filter((p) => p.group === group && p.status === 'open' && !p.outOfService);
+  const group = padGroupForTeam(state.teams.find((t) => t.id === teamId), state.rockets.find((r) => r.teamId === teamId));
+  return state.pads.filter((p) => p.group === group && padIsFree(p));
 }
 
 export interface RecoveryClock {
