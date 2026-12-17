@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   BackgroundMode,
   CueMessage,
-  OverlayState,
   PerformanceMode,
   TeamData,
 } from '../cue/cueTypes';
@@ -30,17 +29,21 @@ export function ControlPage() {
   const [bgMode, setBgMode] = useState<BackgroundMode>('transparent');
   const [perfMode, setPerfMode] = useState<PerformanceMode>('quality');
   const [guides, setGuides] = useState(false);
-  const [overlayState, setOverlayState] = useState<OverlayState | '—'>('—');
-  const [overlayTeam, setOverlayTeam] = useState<string>('—');
+  const [overlayState, setOverlayState] = useState('—');
   const [lastCommand, setLastCommand] = useState('—');
   const [wsStatus, setWsStatus] = useState<WsStatus>('connecting');
+
+  // Cues sent before the relay connects are dropped, so ask for the overlay's state once it has.
+  useEffect(() => {
+    if (wsStatus === 'connected') bus.current.send({ type: 'PING' });
+  }, [wsStatus]);
 
   useEffect(() => {
     const b = bus.current;
     const unsub = b.subscribe((msg) => {
-      if (msg.type === 'STATE_REPORT') {
-        setOverlayState(msg.payload.state);
-        setOverlayTeam(msg.payload.teamId ?? '—');
+      if (msg.type === 'GRAPHIC_REPORT') {
+        const intro = msg.payload.layers.find((l) => l.templateId === 'rocket-intro');
+        setOverlayState(intro ? { in: 'COMING IN', hold: 'ON AIR', out: 'GOING OUT' }[intro.phase] ?? 'ON AIR' : 'OFF AIR');
       }
     });
     b.send({ type: 'PING' });
@@ -101,8 +104,7 @@ export function ControlPage() {
       <header className="control-header">
         <h1>ROCKET BROADCAST — CONTROL</h1>
         <div className="status-row">
-          <span className={`status-pill state-${overlayState}`}>STATE: {overlayState}</span>
-          <span className="status-pill">TEAM: {overlayTeam}</span>
+          <span className="status-pill">ROCKET INTRO: {overlayState}</span>
           <span className="status-pill">LAST CUE: {lastCommand}</span>
           <span className={`status-pill ws-${wsStatus}`}>WS: {wsStatus.toUpperCase()}</span>
         </div>
