@@ -192,7 +192,7 @@ try {
     await new Promise((r) => setTimeout(r, 500));
   }
   const current = await (await fetch(`${base}/api/db/state?event=${EVENT}`, { headers: { Authorization: `Bearer ${tokens.superAdmin}` } })).json();
-  const teams = [['One', 'cedar-comet', '101'], ['Two', 'amber-arrow', '102']].map(([n, joinCode, teamNumber]) => ({ id: `t-${teamNumber}`, teamNumber, teamName: `Team ${n}`, universityName: 'Sample University', joinCode }));
+  const teams = [['One', 'sample-comet', '101'], ['Two', 'amber-arrow', '102']].map(([n, joinCode, teamNumber]) => ({ id: `t-${teamNumber}`, teamNumber, teamName: `Team ${n}`, universityName: 'Sample University', joinCode }));
   const version = current?.version ?? 1;
   const seeded = await fetch(`${base}/api/db/state?event=${EVENT}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens.superAdmin}`, 'If-Match': String(version) }, body: JSON.stringify({ ...current, eventId: EVENT, version: version + 1, meta: { ...(current?.meta ?? {}), name: 'IREC 2026' }, teams }) });
   assert.equal(seeded.status, 200, await seeded.text());
@@ -478,7 +478,7 @@ try {
     await page.keyboard.press('Enter');
     await page.locator('.acct-field-error').waitFor();
     await look(page, 'signup-member');
-    await page.getByLabel('Team join code').fill('cedar-comet');
+    await page.getByLabel('Team join code').fill('sample-comet');
     await page.keyboard.press('Enter');
     await page.getByText('We have asked Team One').waitFor();
     await page.context().close();

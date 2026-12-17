@@ -84,7 +84,7 @@ async function test(name, fn) {
 }
 await m.persistState(env, 'irec-2026', {
   eventId: 'irec-2026', version: 1, meta: { name: 'IREC' },
-  teams: [{ id: 't1', teamNumber: '1', teamName: 'One', joinCode: 'cedar-comet' }, { id: 't2', teamNumber: '2', teamName: 'Two' }],
+  teams: [{ id: 't1', teamNumber: '1', teamName: 'One', joinCode: 'sample-comet' }, { id: 't2', teamNumber: '2', teamName: 'Two' }],
 });
 
 // ---- first sign-in ----------------------------------------------------------
