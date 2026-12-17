@@ -14,7 +14,6 @@ import { useAuth } from '../../lib/auth';
  * without locking anyone out (see [[round3-launchops-decisions]]).
  */
 
-const GRANTABLE: OrgRole[] = ORG_ROLES; // includes superAdmin/eventAdmin — restrict via can() at call sites if needed
 
 interface StaffRow {
   user: User;
@@ -22,7 +21,9 @@ interface StaffRow {
 }
 
 export function StaffConsole({ state }: { state: EventState }) {
-  const { user: me } = useAuth();
+  const { user: me, memberships: myMemberships } = useAuth();
+  const globalAdmin = myMemberships.some((m) => m.role === 'superAdmin' && m.eventId == null && m.status !== 'pending');
+  const GRANTABLE = ORG_ROLES.filter((r) => r !== 'superAdmin');
   const [users, setUsers] = useState<User[]>([]);
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [email, setEmail] = useState('');
@@ -69,6 +70,8 @@ export function StaffConsole({ state }: { state: EventState }) {
       setEmail('');
       await refresh();
       setMsg(`${clean} is now ${roleLabel(targetRole)}. They can sign in with this email.`);
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(false);
     }
@@ -80,6 +83,8 @@ export function StaffConsole({ state }: { state: EventState }) {
       const dup = memberships.find((m) => m.userId === user.id && m.role === targetRole);
       if (!dup) await MembershipService.grant(user.id, targetRole, { eventId: state.eventId, status: 'active' });
       await refresh();
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(false);
     }
@@ -90,38 +95,17 @@ export function StaffConsole({ state }: { state: EventState }) {
     try {
       await MembershipService.revoke(m.id);
       await refresh();
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(false);
     }
   };
 
-  const bootstrapSelf = async () => {
-    if (!me?.email) return;
-    await grant(me.email, 'superAdmin');
-  };
-
-  const superAdmins = memberships.filter((m) => m.role === 'superAdmin').length;
-
   return (
     <div className="cx-section">
-      {/* Bootstrap — seed the first admin so enforcement can't lock everyone out */}
-      {superAdmins === 0 && (
-        <div className="cx-card cx-warn" style={{ marginBottom: '1rem' }}>
-          <h2 style={{ marginTop: 0 }}>No Super Admin yet</h2>
-          <p className="cx-section-desc">
-            Server-side enforcement requires at least one Super Admin, or nobody can sign in to manage roles.
-            {me ? ' Bootstrap yourself as the first admin:' : ' Sign in first, then bootstrap.'}
-          </p>
-          {me && (
-            <button className="cx-btn primary" disabled={busy} onClick={() => void bootstrapSelf()}>
-              Make {me.email} a Super Admin
-            </button>
-          )}
-        </div>
-      )}
-
       <div className="cx-card">
-        <h2 style={{ marginTop: 0 }}>Add staff</h2>
+        <h2 style={{ marginTop: 0 }}>Staff & event access</h2><p>Grants apply to {state.meta.name} only. Platform administrators retain global access. New verified accounts start with viewing access.</p>
         <p className="cx-section-desc">
           Grant a role by email — this provisions their sign-in account. Sign-in is passwordless, so there is no
           separate invite step: they sign in with this email and their access appears.
@@ -166,7 +150,7 @@ export function StaffConsole({ state }: { state: EventState }) {
                           {roleLabel(m.role)}
                           {m.eventId == null && <em title="platform-global"> · global</em>}
                           <button className="cx-chip-x" title="Revoke" aria-label={`Revoke ${roleLabel(m.role)}`}
-                            disabled={busy} onClick={() => void revoke(m)}>×</button>
+                            disabled={busy || (!globalAdmin && m.eventId == null) || (m.userId === me?.id && ['superAdmin', 'eventAdmin'].includes(m.role))} onClick={() => void revoke(m)}>×</button>
                         </span>
                       ))}
                     </div>

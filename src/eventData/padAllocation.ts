@@ -5,7 +5,10 @@
  */
 import type { EventState, Flight, LaunchPad, PadGroup, Rocket } from './types';
 
-export function padGroupForRocket(rocket?: Rocket): PadGroup {
+export function padGroupForRocket(rocket?: Rocket, category?: string): PadGroup {
+  if (category?.includes('twostage')) return 'multistage';
+  if (category?.includes('hybrid')) return 'hybrid';
+  if (category && category !== 'demo') return 'solid';
   const staged = /[2-9]\s*stage/i.test(rocket?.staging ?? '') || (rocket?.ork?.rocket?.stageCount ?? 1) > 1;
   if (staged) return 'multistage';
   const prop = (rocket?.propulsionType ?? rocket?.motorType ?? '').toLowerCase();
@@ -14,7 +17,7 @@ export function padGroupForRocket(rocket?: Rocket): PadGroup {
 
 export function eligiblePads(state: EventState, teamId: string): LaunchPad[] {
   const rocket = state.rockets.find((r) => r.teamId === teamId);
-  const group = padGroupForRocket(rocket);
+  const group = padGroupForRocket(rocket, state.teams.find((t) => t.id === teamId)?.category);
   return state.pads.filter((p) => p.group === group && p.status === 'open' && !p.outOfService);
 }
 

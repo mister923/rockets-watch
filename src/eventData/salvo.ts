@@ -84,7 +84,7 @@ export const SALVO_STAGE_GLYPHS: Record<SalvoStage, string> = {
   complete: '✓',
 };
 
-export const RECOVERY_CHANNELS = [3, 4, 5, 6];
+export const RECOVERY_CHANNELS = [5, 6, 7];
 
 /** Review tables at the convention-center FFSR area. */
 export const FFSR_TABLE_COUNT = 6;
@@ -204,9 +204,9 @@ const ON_PAD_STATUSES: LaunchAssignment['status'][] = ['assigned_to_pad', 'loadi
 
 function stageFor(s: EventState, ffsrKey: string, group: PadGroup, a?: LaunchAssignment, flight?: Flight): SalvoStage {
   if (flight) {
-    if (flight.status === 'complete') return 'complete';
+    if (flight.status === 'complete' || flight.sectionsPostFlight?.rocket) return 'complete';
     const rs = flight.recoveryStatus;
-    if (flight.status === 'recovered' || (rs && rs !== 'pending' && rs !== 'in_progress')) return 'recovered';
+    if (flight.sectionsRecovered?.rocket || flight.status === 'recovered' || rs === 'recovered') return 'recovered';
     return 'launched';
   }
   if (!a) return 'registered';
@@ -245,16 +245,33 @@ export interface RecoverySection {
  */
 export function recoverySections(rocket?: Rocket, flight?: Flight): RecoverySection[] {
   const declared = [...new Set((rocket?.radios ?? []).map((u) => u.section))];
-  const sections: RocketSection[] = declared.length ? declared : ['rocket'];
+  const sections: RocketSection[] = [...new Set<RocketSection>(['rocket', ...declared,
+    ...(/[2-9]\s*[- ]?stage/i.test(rocket?.staging ?? '') || (rocket?.ork?.rocket?.stageCount ?? 1) > 1 ? ['booster' as const] : []),
+    ...(rocket?.deployedPayload ? ['payload' as const] : []),
+    ...Object.keys(flight?.sectionsRecovered ?? {}) as RocketSection[],
+    ...Object.keys(flight?.sectionsDispatched ?? {}) as RocketSection[],
+    ...Object.keys(flight?.sectionRadios ?? {}) as RocketSection[],
+  ])];
   // Flight-level recovery (older data / whole-rocket recovery) implies every
   // section is in hand unless a per-section stamp says otherwise.
   const wholeRecovered = flight?.status === 'recovered' || flight?.recoveryStatus === 'recovered';
   return sections.map((section) => {
     const recoveredAt = flight?.sectionsRecovered?.[section] ?? (wholeRecovered ? flight?.updatedAt : undefined);
-    const dispatchedAt = flight?.sectionsDispatched?.[section] ?? flight?.recoveryDispatchedAt;
+    const dispatchedAt = flight?.sectionsDispatched !== undefined
+      ? flight.sectionsDispatched[section] : flight?.recoveryDispatchedAt;
     const state: SectionState = recoveredAt ? 'in_hand' : dispatchedAt ? 'out' : 'pits';
     return { section, state, dispatchedAt, recoveredAt, attempts: flight?.sectionSearchAttempts?.[section] ?? flight?.searchAttempts ?? 0 };
   });
+}
+
+/** Preserve an explicitly assigned legacy recovery channel until returned.
+ * Range-only radios with no channel remain on the range-radio control. */
+export function recoveryRadio(flight: Flight, assignment: LaunchAssignment | undefined, section: RocketSection) {
+  if (flight.sectionRadios?.[section]) return flight.sectionRadios[section];
+  if (section === 'rocket' && assignment?.radioChannel !== undefined && assignment.radioIssuedAt) {
+    return { channel: assignment.radioChannel, serial: assignment.radioSerial, issuedAt: assignment.radioIssuedAt, returnedAt: assignment.radioReturnedAt };
+  }
+  return undefined;
 }
 
 /** Suggested recovery net for a flight: Ch 3–6 rotated in launch order. */
@@ -266,14 +283,14 @@ export function suggestedRecoveryChannel(s: EventState, flight: Flight): number 
   return RECOVERY_CHANNELS[idx % RECOVERY_CHANNELS.length];
 }
 
-function channelFor(s: EventState, entry: Omit<SalvoEntry, 'channel'>): number | undefined {
+function channelFor(_s: EventState, entry: Omit<SalvoEntry, 'channel'>): number | undefined {
   const a = entry.assignment;
   switch (entry.stage) {
     case 'launched':
-      return a?.radioChannel ?? (entry.flight ? suggestedRecoveryChannel(s, entry.flight) : undefined);
+      return entry.flight?.sectionRadios?.rocket?.returnedAt ? undefined : entry.flight?.sectionRadios?.rocket?.channel;
     case 'recovered':
       if (a?.radioReturnedAt) return undefined;
-      return a?.radioChannel ?? (entry.flight ? suggestedRecoveryChannel(s, entry.flight) : undefined);
+      return entry.flight?.sectionRadios?.rocket?.returnedAt ? undefined : entry.flight?.sectionRadios?.rocket?.channel;
     default:
       return undefined;
   }
@@ -309,7 +326,8 @@ export function salvoBanks(s: EventState): { bank: SalvoBank; pads: LaunchPad[] 
   for (const [bank, pads] of byBank('solid')) push('solid', bank, `Pad Bank ${bank}`, pads);
   const ms = s.pads.filter((p) => p.group === 'multistage').sort((a, b) => (a.padNumber ?? 0) - (b.padNumber ?? 0));
   push('multistage', undefined, 'Two-Stage Pads', ms);
-  for (const [bank, pads] of byBank('hybrid')) push('hybrid', bank, `Hybrid Pads ${bank}`, pads);
+  const hybridPads = byBank('hybrid').flatMap(([, pads]) => pads).map((p, i) => ({ ...p, label: `Launcher ${i + 1}`, displayName: `Hybrid team launcher · position ${i + 1}` }));
+  push('hybrid', undefined, 'Hybrid team launchers · arrival order', hybridPads);
   return out;
 }
 
@@ -324,7 +342,7 @@ export function salvoBoard(s: EventState): SalvoBoardModel {
     const assignment = s.assignments.find((a) => a.teamId === team.id);
     const rocket = s.rockets.find((r) => r.teamId === team.id);
     const flight = salvoFlightForTeam(s, team.id);
-    const group = padGroupForRocket(rocket);
+    const group = padGroupForRocket(rocket, team.category);
     const stage = stageFor(s, ffsrKey, group, assignment, flight);
     const padId = flight?.padId ?? assignment?.padId;
     const pad = padId ? s.pads.find((p) => p.id === padId) : undefined;

@@ -50,7 +50,8 @@ function apiBase(): string {
 }
 
 export async function postEntity<T extends { id?: string }>(entity: string, row: T): Promise<T> {
-  const res = await fetch(`${apiBase()}/api/db/${entity}`, {
+  const eventId = 'eventId' in row && typeof row.eventId === 'string' ? row.eventId : store().get().eventId;
+  const res = await fetch(`${apiBase()}/api/db/${entity}?event=${encodeURIComponent(eventId)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify(row),
@@ -62,7 +63,7 @@ export async function postEntity<T extends { id?: string }>(entity: string, row:
 }
 
 export async function deleteEntity(entity: string, id: string): Promise<void> {
-  const res = await fetch(`${apiBase()}/api/db/${entity}/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { ...authHeader() } });
+  const res = await fetch(`${apiBase()}/api/db/${entity}/${encodeURIComponent(id)}?event=${encodeURIComponent(store().get().eventId)}`, { method: 'DELETE', headers: { ...authHeader() } });
   if (!res.ok) throw new Error(`Could not delete ${entity} (${res.status})`);
   const data = (await res.json()) as { ok?: boolean; error?: string };
   if (!data.ok) throw new Error(data.error || `Could not delete ${entity}`);
@@ -70,7 +71,7 @@ export async function deleteEntity(entity: string, id: string): Promise<void> {
 
 /** Shallow-merge PATCH for a single global-table row (users/memberships/invites). */
 export async function patchEntity<T>(entity: string, id: string, patch: Partial<T>): Promise<T> {
-  const res = await fetch(`${apiBase()}/api/db/${entity}/${encodeURIComponent(id)}`, {
+  const res = await fetch(`${apiBase()}/api/db/${entity}/${encodeURIComponent(id)}?event=${encodeURIComponent(store().get().eventId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify(patch),
@@ -83,7 +84,7 @@ export async function patchEntity<T>(entity: string, id: string, patch: Partial<
 
 /** GET a global (unscoped) entity list — users/memberships/invites return every row as a bare array. */
 export async function listEntity<T>(entity: string): Promise<T[]> {
-  const res = await fetch(`${apiBase()}/api/db/${entity}`, { headers: { ...authHeader() } });
+  const res = await fetch(`${apiBase()}/api/db/${entity}?event=${encodeURIComponent(store().get().eventId)}`, { headers: { ...authHeader() } });
   if (!res.ok) return [];
   const data = (await res.json()) as unknown;
   return Array.isArray(data) ? (data as T[]) : [];

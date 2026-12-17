@@ -6,7 +6,6 @@
  */
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
-import { writeFileSync } from 'node:fs'
 import esbuild from 'esbuild'
 import { signToken, verifyToken, requestCode, verifyCode } from './auth.mjs'
 
@@ -43,8 +42,7 @@ const out = await esbuild.build({
   write: false,
   logLevel: 'silent',
 })
-writeFileSync('/tmp/roles-bundle.mjs', out.outputFiles[0].text)
-const { can, voiceRoleForMembership, primaryRole } = await import('/tmp/roles-bundle.mjs')
+const { can, voiceRoleForMembership, primaryRole } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
 
 const judge = [{ id: 'm1', role: 'judge', eventId: 'e1', createdAt: 'T' }]
 ok(can(judge, 'e1', 'scoresheet.write') === true, 'judge can write scoresheets on e1')

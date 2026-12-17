@@ -22,7 +22,7 @@
 import { getEventStore, newId, nowISO } from './EventStore';
 import { OpsService } from './opsService';
 import { LaunchService, PadService, QueueService } from './services';
-import { FFSR_START_STAMP, ffsrStepKey, initialSafetyStatus } from './salvo';
+import { FFSR_START_STAMP, ffsrStepKey, initialSafetyStatus, recoverySections, recoveryRadio } from './salvo';
 import { padGroupForRocket } from './padAllocation';
 import type { Flight, LaunchAssignment, RocketSection } from './types';
 
@@ -150,7 +150,7 @@ export const SalvoService = {
     const s = store().get();
     const a = s.assignments.find((x) => x.id === assignmentId);
     const rocket = a ? s.rockets.find((r) => r.id === a.rocketId || r.teamId === a.teamId) : undefined;
-    const group = padGroupForRocket(rocket);
+    const group = padGroupForRocket(rocket, s.teams.find((t) => t.id === a?.teamId)?.category);
     patchAssignment(assignmentId, (x) => {
       x.ffsrTable = undefined;
       x.ffsrFailedAt = undefined;
@@ -185,6 +185,7 @@ export const SalvoService = {
     patchAssignment(assignmentId, (a) => {
       a.radioIssuedAt = nowISO();
       a.radioReturnedAt = undefined;
+      a.radioHistory = [...(a.radioHistory ?? []), { at: nowISO(), action: 'issued', serial: a.radioSerial }];
     });
     audit('salvo.radioIssue', assignmentId);
   },
@@ -192,6 +193,7 @@ export const SalvoService = {
   returnRadio(assignmentId: string): void {
     patchAssignment(assignmentId, (a) => {
       a.radioReturnedAt = nowISO();
+      a.radioHistory = [...(a.radioHistory ?? []), { at: nowISO(), action: 'returned', serial: a.radioSerial }];
     });
     audit('salvo.radioReturn', assignmentId);
   },
@@ -228,6 +230,29 @@ export const SalvoService = {
   // On-deck salvo — hand-built by the queue manager, accepted by the pad
   // manager before the teams travel, then verified once racked.
   // -------------------------------------------------------------------------
+
+  requestSalvo(teamId?: string): void {
+    store().update((s) => {
+      const requestedTeamIds = s.assignments.filter((a) => a.status === 'on_deck' && a.padId && (teamId ? a.teamId === teamId : padGroupForRocket(s.rockets.find((r) => r.teamId === a.teamId), s.teams.find((t) => t.id === a.teamId)?.category) === 'solid')).map((a) => a.teamId);
+      if (!requestedTeamIds.length) return;
+      s.salvoPlan = { number: s.salvoPlan?.number ?? 1, requestedAt: nowISO(), requestedTeamIds };
+    });
+    audit('salvo.request', teamId ?? 'whole salvo');
+  },
+
+  acceptRequestedSalvo(): void {
+    const plan = store().get().salvoPlan;
+    if (!plan?.requestedAt || !plan.requestedTeamIds?.length) return;
+    // Validate the complete handoff before moving anyone.
+    const s = store().get();
+    const assignments = plan.requestedTeamIds.map((id) => s.assignments.find((a) => a.teamId === id));
+    if (assignments.some((a) => !a || a.status !== 'on_deck' || !s.pads.some((p) => p.id === a.padId && p.status === 'open' && !p.currentTeamId && !p.outOfService))) {
+      throw new Error('A requested pad is no longer available. Rebuild the handoff.');
+    }
+    for (const a of assignments) this.sendToPad(a!.teamId, a!.padId!);
+    store().update((st) => { st.salvoPlan = { number: plan.number + 1 }; });
+    audit('salvo.acceptAndSend', `${assignments.length} teams`);
+  },
 
   /** Slot a team into an open pad's on-deck slot (resets any acceptance). */
   slotOnDeck(teamId: string, padId: string): void {
@@ -301,7 +326,7 @@ export const SalvoService = {
     const bound = s.assignments
       .filter((a) => a.status === 'on_deck' && a.padId)
       .map((a) => ({ teamId: a.teamId, padId: a.padId!, rocket: s.rockets.find((r) => r.id === a.rocketId || r.teamId === a.teamId) }))
-      .filter((x) => padGroupForRocket(x.rocket) === 'solid');
+      .filter((x) => padGroupForRocket(x.rocket, s.teams.find((t) => t.id === x.teamId)?.category) === 'solid');
     for (const { teamId, padId } of bound) {
       const pad = store().get().pads.find((p) => p.id === padId);
       if (!pad || pad.outOfService || pad.currentTeamId) continue;
@@ -314,6 +339,8 @@ export const SalvoService = {
   sendToPad(teamId: string, padId: string): void {
     const s = store().get();
     const a = s.assignments.find((x) => x.teamId === teamId);
+    const pad = s.pads.find((p) => p.id === padId);
+    if (!a || a.status !== 'on_deck' || !pad || pad.currentTeamId || pad.outOfService || pad.status !== 'open') return;
     const rocketId = a?.rocketId || s.rockets.find((r) => r.teamId === teamId)?.id || '';
     PadService.assign(padId, teamId, rocketId);
     const padStep = OpsService.pipeline()?.steps.find((st) => st.kind === 'pad');
@@ -365,6 +392,8 @@ export const SalvoService = {
       if (f) {
         f.recoveryStatus = 'pending';
         f.recoveryDispatchedAt = undefined;
+        f.sectionsDispatched = {};
+        f.flightCardAltitudeFt = a?.flightCardAltitudeFt;
       }
     });
     audit('salvo.launch', padId);
@@ -451,7 +480,6 @@ export const SalvoService = {
     patchFlight(flightId, (f) => {
       f.sectionsDispatched = { ...(f.sectionsDispatched ?? {}), [section]: nowISO() };
       if (!f.recoveryStatus || f.recoveryStatus === 'pending') f.recoveryStatus = 'in_progress';
-      if (!f.recoveryDispatchedAt) f.recoveryDispatchedAt = nowISO();
     });
     audit('salvo.dispatchSection', `${flightId} · ${section}`);
   },
@@ -462,6 +490,8 @@ export const SalvoService = {
       const dispatched = { ...(f.sectionsDispatched ?? {}) };
       delete dispatched[section];
       f.sectionsDispatched = dispatched;
+      f.recoveryDispatchedAt = undefined;
+      f.recoveryStatus = Object.keys(dispatched).length ? 'in_progress' : 'pending';
       f.sectionSearchAttempts = {
         ...(f.sectionSearchAttempts ?? {}),
         [section]: (f.sectionSearchAttempts?.[section] ?? 0) + 1,
@@ -483,12 +513,40 @@ export const SalvoService = {
       f.sectionsDispatched = dispatched;
       f.updatedAt = nowISO();
       const rocket = s.rockets.find((r) => r.id === f.rocketId);
-      const sections = [...new Set((rocket?.radios ?? []).map((u) => u.section))];
-      const list: RocketSection[] = sections.length ? sections : ['rocket'];
+      const category = s.teams.find((t) => t.id === f.teamId)?.category;
+      const list = recoverySections(category?.includes('twostage') ? { ...rocket!, staging: '2 stage' } : rocket, f).map((sec) => sec.section);
       allDone = list.every((sec) => f.sectionsRecovered?.[sec]);
+      for (const unit of rocket?.radios ?? []) {
+        if (unit.section === section) unit.surrenderedAt = nowISO();
+      }
     });
     audit('salvo.sectionRecovered', `${flightId} · ${section}`);
     if (allDone) this.markRecovered(flightId, 'recovered');
+  },
+
+  setSectionRadio(flightId: string, section: RocketSection, channel?: number, serial?: string): void {
+    if (channel !== undefined && ![5, 6, 7].includes(channel)) throw new Error('Recovery channel must be 5, 6 or 7');
+    const previous = store().get().flights.find((f) => f.id === flightId);
+    const legacy = previous && section === 'rocket' && !previous.sectionRadios?.rocket ? store().get().assignments.find((a) => a.teamId === previous.teamId && a.radioChannel !== undefined) : undefined;
+    patchFlight(flightId, (f) => {
+      const old = recoveryRadio(f, store().get().assignments.find((a) => a.teamId === f.teamId), section) ?? {};
+      const at = nowISO();
+      const next = { ...old, channel, serial: serial ?? old.serial,
+        issuedAt: channel ? at : old.issuedAt, returnedAt: channel ? undefined : at,
+        history: [...(old.history ?? []), { at, action: channel ? 'issued' as const : 'returned' as const, serial: serial ?? old.serial, channel }] };
+      f.sectionRadios = { ...f.sectionRadios, [section]: next };
+    });
+    if (legacy && channel === undefined) this.returnRadio(legacy.id);
+    audit('salvo.sectionRadio', `${flightId}/${section} → ${channel ?? 'NR'}`);
+  },
+
+  completeSectionPostFlight(flightId: string, section: RocketSection): void {
+    const f = store().get().flights.find((x) => x.id === flightId);
+    if (!f || !recoverySections(store().get().rockets.find((r) => r.id === f.rocketId), f).some((x) => x.section === section && x.state === 'in_hand')) return;
+    const radio = recoveryRadio(f, store().get().assignments.find((a) => a.teamId === f.teamId), section);
+    if (radio?.channel && !radio.returnedAt) throw new Error('Return this section’s radio before post-flight completion');
+    patchFlight(flightId, (x) => { x.sectionsPostFlight = { ...x.sectionsPostFlight, [section]: nowISO() }; });
+    audit('salvo.sectionPostFlight', `${flightId}/${section}`);
   },
 
   /** Resolve recovery: the team comes off the recovery nets. */

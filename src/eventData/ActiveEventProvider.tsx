@@ -85,9 +85,9 @@ export function ActiveEventProvider({ children }: { children: ReactNode }) {
         updatedAt: nowISO(),
       };
       try {
-        const res = await fetch(`${apiBase()}/api/db/events`, {
+        const res = await fetch(`${apiBase()}/api/db/events?event=${encodeURIComponent(activeEventId)}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('rw-auth-token') ?? ''}` },
           body: JSON.stringify(evt),
         });
         if (!res.ok) return null;

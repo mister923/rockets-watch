@@ -1070,3 +1070,26 @@ button.sv-pad.togglable:hover { border-color: var(--gold); }
   color: var(--lower);
   background: var(--lower-soft);
 }
+
+/* July 20–August 17 review: readable columns at normal browser zoom. */
+.salvo-board { display: flex; overflow-x: auto; min-width: 0; width: 100%; border: 0; padding: 0 0 16px; margin: 0; gap: 12px; scroll-behavior: smooth; }
+.salvo-board > .sv-col { flex: 0 0 300px; min-width: 300px; }
+.salvo-board > .sv-col.wide { flex-basis: 390px; }
+.salvo-wrap, .sv-modal { font-family: Arial, Helvetica, sans-serif; }
+.sv-card .sv-name, .sv-hunt-uni { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.sv-name, .sv-num, .sv-select, .sv-cat, .sv-safety, .sv-slot-pad, .sv-pad-label { font-family: Arial, Helvetica, sans-serif; font-size: 14px; letter-spacing: normal; }
+.sv-hunt-uni, .sv-meta, .sv-btn, .sv-colhint { font-size: 13px; line-height: 1.4; }
+.sv-card.row { display: flex; flex-direction: column; align-items: stretch; }
+.sv-actions { flex-wrap: wrap; }
+.sv-hunt-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.sv-hunt-controls select { max-width: 100%; width: auto; }
+.sv-modal { width: min(1000px, 96vw); }
+.sv-modal fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.sv-modal-sec { flex-shrink: 0; }
+.sv-col-body { min-height: 260px; max-height: 70vh; overflow-y: auto; }
+.salvo-board > fieldset.sv-col, .sv-actions { border: 0; margin: 0; padding: 0; min-width: 0; }
+.sv-tile b, .sv-count, .sv-dot, .sv-legend { font-family: Arial, Helvetica, sans-serif; }
+.sv-tile-label { white-space: normal; overflow: visible; text-overflow: clip; }
+.sv-tile-sub { white-space: normal; overflow: visible; text-overflow: clip; }
+.salvo-board { overflow-y: hidden; }
+.sv-col-body { min-height: 0; }

@@ -119,7 +119,7 @@ ok((await call('PUT', '/api/db/state', { ...sample, version: 7 })).body.version 
 ok(loadState().version === 7, 'PUT persisted (version 7)')
 
 // durability across a fresh process
-const out = execFileSync('node', ['-e', `import('${process.cwd()}/server/db.mjs').then(m=>{const s=m.loadState();console.log(s.teams.length+'|'+s.version)})`], {
+const out = execFileSync('node', ['-e', `import(${JSON.stringify(new URL('./db.mjs', import.meta.url).href)}).then(m=>{const s=m.loadState();console.log(s.teams.length+'|'+s.version)})`], {
 	env: { ...process.env, EVENT_DB_PATH: DB },
 	encoding: 'utf8',
 }).trim()

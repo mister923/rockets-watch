@@ -195,7 +195,7 @@ export function freqBoard(s: EventState): FreqBoardModel {
     .map(teamRow)
     .filter((r): r is FreqTeamRow => !!r);
   const inField = board.entries
-    .filter((e) => e.stage === 'launched' || (e.stage === 'recovered' && e.flight?.recoveryStatus === 'not_recovered'))
+    .filter((e) => e.stage === 'launched' || (!!e.flight && e.rocket?.radios?.some((u) => !u.surrenderedAt)))
     .map(teamRow)
     .filter((r): r is FreqTeamRow => !!r);
   // Passed FFSR, in the launch queue — the desk MAY pre-assign these so a team

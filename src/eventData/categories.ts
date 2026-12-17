@@ -51,6 +51,7 @@ function categoryRank(id?: string): number {
 /** Best-guess category from a rocket's propulsion + altitude (a starting point). */
 export function guessCategory(rocket?: Rocket): string | undefined {
   if (!rocket) return undefined;
+  if (/[2-9]\s*[- ]?stage/i.test(rocket.staging ?? '') || (rocket.ork?.rocket.stageCount ?? 1) > 1) return (rocket.expectedAltitudeFt ?? 0) > 35000 ? '45k-twostage' : '30k-twostage';
   const prop = (rocket.propulsionType ?? rocket.motorType ?? '').toLowerCase();
   const srad = (rocket.cotsOrSrad ?? '').toLowerCase().includes('srad');
   const ft = rocket.expectedAltitudeFt ?? 0;
@@ -73,6 +74,7 @@ export const CategoryService = {
     const s = store().get();
     const team = s.teams.find((t) => t.id === teamId);
     if (!team) return { ok: false, error: 'team not found' };
+    if (!CATEGORIES.some((c) => c.id === category)) return { ok: false, error: 'unknown category' };
     if (team.categoryLocked && !opts.force) return { ok: false, error: 'category is locked (Technical Report submitted)' };
     if (!opts.force && team.category && categoryRank(category) > categoryRank(team.category)) {
       return { ok: false, error: 'category switches are downgrade-only' };

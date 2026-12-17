@@ -14,6 +14,7 @@ import {
   type FreqUnitRef,
 } from '../../eventData/frequencyPlan';
 import { FreqService } from '../../eventData/freqService';
+import { useCan } from '../../lib/auth';
 import '../../styles/freq.css';
 
 /**
@@ -115,6 +116,9 @@ const fqStageLabel = (s: string) =>
   s === 'on_deck' ? 'ON DECK' : s === 'on_pad' ? 'ON PAD' : s === 'launched' ? 'IN FIELD' : s === 'ffsr_complete' ? 'QUEUE' : s === 'recovered' ? 'NOT REC' : s.toUpperCase();
 
 export function FreqBoardView({ state }: { state: EventState }) {
+  const mayFly = useCan('flight.write');
+  const mayTeam = useCan('team.edit');
+  const mayEdit = mayFly || mayTeam || new URLSearchParams(window.location.search).has('practice');
   const model = useMemo(() => freqBoard(state), [state]);
   const [pending, setPending] = useState<Pending>(null);
   const [drag, setDrag] = useState<DragUnit>(null);
@@ -282,7 +286,12 @@ export function FreqBoardView({ state }: { state: EventState }) {
   }
 
   return (
-    <div className="fq-wrap" ref={wrapRef}>
+    <div className="fq-wrap" ref={wrapRef}
+      onClickCapture={(ev) => { if (!mayEdit && !(ev.target as HTMLElement).closest('.fq-search')) { ev.preventDefault(); ev.stopPropagation(); } }}
+      onDragStartCapture={(ev) => { if (!mayEdit) { ev.preventDefault(); ev.stopPropagation(); } }}
+      onBlurCapture={(ev) => { if (!mayEdit && !(ev.target as HTMLElement).closest('.fq-search')) ev.stopPropagation(); }}
+      onChangeCapture={(ev) => { if (!mayEdit && !(ev.target as HTMLElement).closest('.fq-search')) { ev.preventDefault(); ev.stopPropagation(); } }}>
+      {!mayEdit && <p>Viewing only · frequency assignments require an event operator role.</p>}
       <div className="fq-search">
         <svg className="fq-search-icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden>
           <path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"

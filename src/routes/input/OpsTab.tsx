@@ -37,7 +37,7 @@ export function OpsTab({ state }: { state: EventState }) {
               {state.teams.map((team) => {
                 const a = OpsService.assignmentFor(team.id);
                 const rocket = state.rockets.find((r) => r.teamId === team.id);
-                const bank = padGroupForRocket(rocket);
+                const bank = padGroupForRocket(rocket, team.category);
                 const atPad = stepKind(a?.opsStepKey) === 'pad';
                 const flight = flightFor(team.id);
                 const rc = recoveryClock(flight);

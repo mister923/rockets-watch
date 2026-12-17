@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 
 /**
@@ -7,6 +7,8 @@ import { useAuth } from '../lib/auth';
  * In dev the code is printed to the relay console. Clerk replaces this later.
  */
 export function LoginPage() {
+  const [params] = useSearchParams();
+  const next = params.get('next');
   const { user, memberships, requestCode, signIn, signOut } = useAuth();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -17,20 +19,21 @@ export function LoginPage() {
   const onRequest = async () => {
     if (!email.trim()) return;
     setBusy(true);
-    const ok = await requestCode(email.trim());
+    const ok = await requestCode(email.trim()).catch(() => false);
     setBusy(false);
-    setMsg(ok ? 'Code sent — check your email (or the dev relay console).' : 'Could not send a code.');
+    setMsg(ok ? 'Code sent — check your email.' : 'Could not send a code. Please try again shortly.');
     if (ok) setStage('code');
   };
 
   const onVerify = async () => {
     setBusy(true);
-    const ok = await signIn(email.trim(), code.trim());
+    const ok = await signIn(email.trim(), code.trim()).catch(() => false);
     setBusy(false);
     setMsg(ok ? null : 'Invalid or expired code.');
   };
 
   if (user) {
+    if (next?.startsWith('/') && !next.startsWith('//') && !next.startsWith('/login')) return <Navigate replace to={next} />;
     return (
       <div className="input-page">
         <main className="input-body">
@@ -39,7 +42,8 @@ export function LoginPage() {
             <p>
               {user.displayName || user.email} <span className="in-muted">({user.email})</span>
             </p>
-            <p className="in-muted">{memberships.length} membership{memberships.length === 1 ? '' : 's'}.</p>
+            <p className="in-muted">{memberships.map((m) => `${m.role} · ${m.eventId ?? 'all events'}`).join(', ') || 'Viewing access is being prepared. Refresh to retry.'}</p>
+            <p>View <Link to="/salvo">Launch Ops</Link> or the <Link to="/freq">frequency desk</Link>. An event administrator grants editing roles.</p>
             <div className="in-bar">
               <Link className="in-btn" to="/input">
                 Go to Input
@@ -59,6 +63,7 @@ export function LoginPage() {
       <main className="input-body">
         <div className="in-card" style={{ maxWidth: 420, margin: '3rem auto' }}>
           <h3>Sign in</h3>
+          <p>Use your email code for viewing access. A shared access code is not needed for Launch Ops or the frequency desk.</p>
           <label className="in-field wide">
             <span>Email</span>
             <input

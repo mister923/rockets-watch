@@ -120,7 +120,7 @@ export async function loadState(env: Env, eventId?: string): Promise<Record<stri
   return state;
 }
 
-export async function persistState(env: Env, eventId: string | undefined, state: Record<string, unknown>, allowWipe = false): Promise<void> {
+export async function persistState(env: Env, eventId: string | undefined, state: Record<string, unknown>, allowWipe = false, expectedVersion?: number): Promise<void> {
   const id = await resolveEventId(env, eventId ?? (state.eventId as string | undefined));
 
   // Guard: refuse to replace a POPULATED event's scoped data with an empty
@@ -135,6 +135,14 @@ export async function persistState(env: Env, eventId: string | undefined, state:
     }
   }
   const cur = (await eventRow(env, id)) ?? { id, slug: id, status: 'live', createdAt: new Date().toISOString() };
+  if (state.eventId && state.eventId !== id) throw new Error('Snapshot event does not match requested event');
+  for (const name of SCOPED) {
+    const items = state[name];
+    if (items !== undefined && !Array.isArray(items)) throw new Error(`Invalid ${name} collection`);
+    const foreign = await env.DB.prepare(`SELECT id FROM ${name} WHERE eventId<>?`).bind(id).all<{ id: string }>();
+    const foreignIds = new Set(foreign.results.map((r) => r.id));
+    if ((items as Row[] | undefined)?.some((r) => !r?.id || foreignIds.has(String(r.id)) || (r.eventId != null && r.eventId !== id))) throw new Error(`Cross-event or invalid ${name} row`);
+  }
   const m = (state.meta ?? {}) as Row;
   const nextEvent: Row = {
     ...cur,
@@ -154,7 +162,12 @@ export async function persistState(env: Env, eventId: string | undefined, state:
   const preserved: Record<string, Row[]> = {};
   for (const n of PRESERVE) preserved[n] = await docs(env, n, id);
 
-  const stmts: D1PreparedStatement[] = [insertStmt(env, 'events', nextEvent)];
+  const stmts: D1PreparedStatement[] = [];
+  if (expectedVersion !== undefined) {
+    if (!Number.isSafeInteger(state.version) || Number(state.version) <= expectedVersion) throw new Error('New revision must exceed base revision');
+    stmts.push(env.DB.prepare("INSERT INTO event_write_guards(eventId,expectedVersion,actualVersion) VALUES(?,?,COALESCE((SELECT json_extract(doc,'$.version') FROM events WHERE id=?),1))").bind(id, expectedVersion, id));
+  }
+  stmts.push(insertStmt(env, 'events', nextEvent));
   for (const name of SCOPED) {
     stmts.push(env.DB.prepare(`DELETE FROM ${name} WHERE eventId=?`).bind(id));
     const items = PRESERVE.includes(name)
@@ -162,6 +175,7 @@ export async function persistState(env: Env, eventId: string | undefined, state:
       : ((state[name] as Row[]) ?? []);
     for (const item of items) stmts.push(insertStmt(env, name, { ...item, eventId: id }));
   }
+  if (expectedVersion !== undefined) stmts.push(env.DB.prepare('DELETE FROM event_write_guards WHERE eventId=?').bind(id));
   await env.DB.batch(stmts);
 }
 
@@ -230,7 +244,7 @@ export async function recordPaymentPaid(env: Env, args: { eventId: string; teamI
 
 // ---- generic per-entity REST -----------------------------------------------
 
-async function getEntity(env: Env, name: string, id: string): Promise<Row | null> {
+export async function getEntity(env: Env, name: string, id: string): Promise<Row | null> {
   const r = await env.DB.prepare(`SELECT doc FROM ${name} WHERE id=?`).bind(id).first<{ doc: string }>();
   return r ? (JSON.parse(r.doc) as Row) : null;
 }
@@ -246,12 +260,19 @@ export async function handleDbHttp(req: Request, env: Env, url: URL): Promise<Re
   const rest = url.pathname.slice('/api/db/'.length);
   const [entity, id] = rest.split('/');
   const eventId = await resolveEventId(env, url.searchParams.get('event'));
+  const writeRow = async (statement: D1PreparedStatement) => {
+    if (!SCOPED.includes(entity)) return statement.run();
+    const results = await env.DB.batch([statement, env.DB.prepare("UPDATE events SET doc=json_set(doc,'$.version',COALESCE(json_extract(doc,'$.version'),1)+1) WHERE id=?").bind(eventId)]);
+    return results[0];
+  };
 
   if (entity === 'state') {
     if (req.method === 'GET') return json((await loadState(env, eventId)) ?? { empty: true });
     if (req.method === 'PUT') {
+      const base = req.headers.get('If-Match');
+      if (base === null || !/^\d+$/.test(base)) return json({ error: 'Refresh this page: a base event revision is required' }, 428);
       try {
-        await persistState(env, eventId, (await req.json()) as Record<string, unknown>, url.searchParams.get('wipe') === '1');
+        await persistState(env, eventId, (await req.json()) as Record<string, unknown>, url.searchParams.get('wipe') === '1', Number(base));
       } catch (e) {
         return json({ ok: false, error: String((e as Error)?.message ?? e) }, 409);
       }
@@ -261,6 +282,10 @@ export async function handleDbHttp(req: Request, env: Env, url: URL): Promise<Re
   }
 
   if (!Object.keys(TABLES).includes(entity)) return json({ ok: false, error: 'unknown entity' }, 404);
+  if (id && SCOPED.includes(entity)) {
+    const existing = await getEntity(env, entity, id);
+    if (existing && existing.eventId !== eventId) return json({ error: 'Not found in this event' }, 404);
+  }
 
   if (req.method === 'GET') {
     if (id) {
@@ -271,20 +296,26 @@ export async function handleDbHttp(req: Request, env: Env, url: URL): Promise<Re
   }
   if (req.method === 'POST') {
     const obj = (await req.json()) as Row;
+    if (SCOPED.includes(entity)) {
+      if (obj.eventId != null && obj.eventId !== eventId) return json({ error: 'Event mismatch' }, 403);
+      const existing = obj.id ? await getEntity(env, entity, String(obj.id)) : null;
+      if (existing && existing.eventId !== eventId) return json({ error: 'Event mismatch' }, 403);
+    }
     if (!obj.id) obj.id = `${entity.slice(0, 3)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
     if (SCOPED.includes(entity) && obj.eventId == null) obj.eventId = eventId;
-    await insertStmt(env, entity, obj).run();
+    await writeRow(insertStmt(env, entity, obj));
     return json({ ok: true, row: obj });
   }
   if (req.method === 'PATCH' && id) {
     const cur = await getEntity(env, entity, id);
     if (!cur) return json({ ok: false, error: 'not found' }, 404);
-    const next = { ...cur, ...((await req.json()) as Row), id };
-    await insertStmt(env, entity, next).run();
+    const next: Row = { ...cur, ...((await req.json()) as Row), id };
+    if (SCOPED.includes(entity) && next.eventId !== eventId) return json({ error: 'Event mismatch' }, 403);
+    await writeRow(insertStmt(env, entity, next));
     return json({ ok: true, row: next });
   }
   if (req.method === 'DELETE' && id) {
-    const r = await env.DB.prepare(`DELETE FROM ${entity} WHERE id=?`).bind(id).run();
+    const r = await writeRow(env.DB.prepare(`DELETE FROM ${entity} WHERE id=?`).bind(id));
     return json({ ok: (r.meta.changes ?? 0) > 0 });
   }
   return json({ ok: false, error: 'method' }, 405);

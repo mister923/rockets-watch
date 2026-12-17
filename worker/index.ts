@@ -1,8 +1,9 @@
 /// <reference types="@cloudflare/workers-types" />
 import type { Env } from './types';
-import { handleDbHttp, loadState, getUserByEmail, listMembershipsForUser, DEFAULT_EVENT_ID } from './db';
+import { handleDbHttp, loadState, getUserByEmail, listMembershipsForUser, DEFAULT_EVENT_ID, getEntity, upsertMembership } from './db';
 import { handleAuth, authenticate } from './auth';
-import { authorizeDbWrite } from '../src/eventData/roles';
+import { handleAccounts } from './accountAccess';
+import { authorizeDbWrite, can } from '../src/eventData/roles';
 import type { Membership } from '../src/eventData/types';
 import { handlePayments } from './payments';
 import { handleWeather } from './weather';
@@ -25,15 +26,35 @@ async function authorizeDbWriteRequest(
   env: Env,
   principal: { email: string } | null,
   url: URL,
+  req: Request,
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   if (!principal) return { ok: false, status: 401, error: 'authentication required' };
   const user = await getUserByEmail(env, principal.email);
   if (!user) return { ok: false, status: 401, error: 'unknown user' };
   const memberships = (await listMembershipsForUser(env, user.id as string)) as unknown as Membership[];
   const entity = url.pathname.slice('/api/db/'.length).split('/')[0];
-  const eventId = url.searchParams.get('event') ?? DEFAULT_EVENT_ID;
+  const id = url.pathname.slice('/api/db/'.length).split('/')[1];
+  const eventId = entity === 'events' && id ? id : url.searchParams.get('event') ?? DEFAULT_EVENT_ID;
   if (!authorizeDbWrite(memberships, eventId, entity)) {
     return { ok: false, status: 403, error: `insufficient role to write ${entity}` };
+  }
+  if (entity === 'state' && req.method === 'PUT' && !can(memberships, eventId, 'event.manage')) {
+    const incoming = await req.clone().json<Json>();
+    const current = await loadState(env, eventId) ?? {};
+    if (req.headers.get('If-Match') !== String(current.version ?? 1)) return { ok: false, status: 409, error: 'Event changed; refresh and reapply your action' };
+    for (const key of new Set([...Object.keys(incoming), ...Object.keys(current)])) {
+      if (['eventId', 'version', 'audit'].includes(key)) continue;
+      if (JSON.stringify(incoming[key] ?? null) === JSON.stringify(current[key] ?? null)) continue;
+      if (key === 'assignments' && can(memberships, eventId, 'graphics.control')) {
+        const stripMedia = (rows: unknown) => Array.isArray(rows) ? rows.map(({ liveVideoStatus: _video, updatedAt: _at, ...rest }) => rest) : rows;
+        if (JSON.stringify(stripMedia(incoming[key])) === JSON.stringify(stripMedia(current[key]))) continue;
+      }
+      const allowed = key === 'salvoPlan' ? can(memberships, eventId, 'queue.write') || can(memberships, eventId, 'pad.write')
+        : key === 'range' ? can(memberships, eventId, 'flight.write')
+        : key === 'lowerThirds' ? can(memberships, eventId, 'lowerThirds.write')
+        : authorizeDbWrite(memberships, eventId, key);
+      if (!allowed) return { ok: false, status: 403, error: `insufficient role to change ${key}` };
+    }
   }
   return { ok: true };
 }
@@ -133,17 +154,28 @@ export default {
     if (path.startsWith('/api/auth/')) return handleAuth(req, env, url);
     if (path.startsWith('/api/payments/')) return handlePayments(req, env, url);
     if (path.startsWith('/api/db/')) {
+      const accountResponse = await handleAccounts(req, env, url);
+      if (accountResponse) return accountResponse;
       // Per-permission RBAC on writes via the shared roles.authorizeDbWrite.
       // Enforced when AUTHZ_ENFORCE is set; otherwise log-only. Seed a
       // superAdmin (scripts/seed-staff.mjs) BEFORE enabling, or nobody can write.
       if (req.method !== 'GET' && req.method !== 'OPTIONS') {
         const principal = await authenticate(env, req);
         if (env.AUTHZ_ENFORCE) {
-          const decision = await authorizeDbWriteRequest(env, principal, url);
+          const decision = await authorizeDbWriteRequest(env, principal, url, req);
           if (!decision.ok) return json({ ok: false, error: decision.error }, decision.status);
         } else {
           console.log(`[authz:log-only] ${req.method} ${path} — ${principal ? principal.email : 'ANONYMOUS'}`);
         }
+      }
+      if (path === '/api/db/events' && req.method === 'POST') {
+        const input = await req.clone().json<Json>();
+        if (typeof input.id !== 'string' || !input.id) return json({ error: 'Event id required' }, 400);
+        if (await getEntity(env, 'events', input.id)) return json({ error: 'Event already exists; choose a different slug' }, 409);
+        const principal = await authenticate(env, req);
+        const result = await handleDbHttp(req, env, url);
+        if (result.ok && principal) await upsertMembership(env, { id: `event-admin-${crypto.randomUUID()}`, userId: principal.userId, role: 'eventAdmin', eventId: input.id, status: 'active', createdAt: new Date().toISOString() });
+        return result;
       }
       return handleDbHttp(req, env, url);
     }

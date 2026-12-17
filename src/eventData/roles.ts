@@ -122,13 +122,13 @@ export interface CanContext {
 export function can(memberships: Membership[], eventId: string, perm: Permission, ctx: CanContext = {}): boolean {
   for (const m of membershipsForEvent(memberships, eventId)) {
     // A self-serve member awaiting captain confirmation has no write capability.
-    if (m.status === 'pending') continue;
+    if (m.status && m.status !== 'active') continue;
     const caps = ROLE_CAPS[m.role];
     if (!caps) continue;
     if (caps.all) return true;
     if (!caps.permissions.includes(perm)) continue;
     // Ownership-scoped permission: the membership's team must match the target.
-    if (perm === 'team.editOwn' && ctx.teamId && m.teamId && ctx.teamId !== m.teamId) continue;
+    if (perm === 'team.editOwn' && (!ctx.teamId || !m.teamId || ctx.teamId !== m.teamId)) continue;
     return true;
   }
   return false;
@@ -162,7 +162,15 @@ export function canWriteEvent(memberships: Membership[], eventId: string): boole
  */
 export function authorizeDbWrite(memberships: Membership[], eventId: string, entity: string): boolean {
   if (USER_ADMIN_ENTITIES.has(entity)) return can(memberships, eventId, 'user.manage');
-  return canWriteEvent(memberships, eventId);
+  if (entity === 'events') return can(memberships, eventId, 'event.manage');
+  if (entity === 'state' || entity === 'audit') return canWriteEvent(memberships, eventId);
+  const entityPermissions: Record<string, Permission[]> = {
+    teams: ['team.edit'], rockets: ['team.edit', 'flight.write'], pads: ['pad.write'], assignments: ['pad.write', 'queue.write', 'flight.write'], flights: ['flight.write'],
+    media: ['media.approve'], submissions: ['submission.review'], fees: ['fee.manage'], payments: ['fee.manage'],
+    checkpoints: ['event.manage'], checkpointSubmissions: ['checkpoint.signoff'], rubrics: ['rubric.manage'], scoreSheets: ['scoresheet.write'],
+    judgeAssignments: ['event.manage'], ledgerEntries: ['award.manage'], teamScores: ['award.manage'], sessions: ['session.manage'], sessionSlots: ['session.manage'], awards: ['award.manage'], opsPipelines: ['event.manage'],
+  };
+  return can(memberships, eventId, 'event.manage') || (entityPermissions[entity] ?? []).some((p) => can(memberships, eventId, p));
 }
 
 /** Highest-privilege org role a user holds for an event (for display). */
@@ -171,7 +179,7 @@ export function primaryRole(memberships: Membership[], eventId: string): Role | 
     'superAdmin', 'eventAdmin', 'rso', 'registration', 'judge', 'safetyReviewer',
     'launchOps', 'padManager', 'queueManager', 'livestream', 'teamCaptain', 'teamMember', 'viewer',
   ];
-  const held = new Set(membershipsForEvent(memberships, eventId).map((m) => m.role));
+  const held = new Set(membershipsForEvent(memberships, eventId).filter((m) => !m.status || m.status === 'active').map((m) => m.role));
   return order.find((r) => held.has(r)) ?? null;
 }
 

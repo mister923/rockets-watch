@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { authHeader } from '../../lib/auth';
 import type { Event, EventStatus } from '../../eventData/types';
 import { useActiveEvent } from '../../eventData/ActiveEventProvider';
 import { listPresets, getPreset, PresetService, DEFAULT_PRESET_ID } from '../../eventData/presets';
@@ -59,7 +60,7 @@ export function EventsAdminPage() {
     try {
       await fetch(`${apiBase()}/api/db/events/${encodeURIComponent(evt.id)}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeader() },
         body: JSON.stringify({ status: next, updatedAt: new Date().toISOString() }),
       });
       await refresh();

@@ -2,10 +2,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import type { EventState, RadioUnit } from '../../eventData/types';
 import { scoreTeam } from '../../lib/fuzzy';
 import {
-  FFSR_TABLE_COUNT,
   INITIAL_SAFETY_LABELS,
   INITIAL_SAFETY_ORDER,
-  RECOVERY_CHANNELS,
   SALVO_STAGES,
   SALVO_STAGE_GLYPHS,
   SALVO_STAGE_LABELS,
@@ -19,11 +17,13 @@ import {
 import { SalvoService } from '../../eventData/salvoService';
 import { CATEGORIES, CategoryService, categoryLabel, categoryShort, guessCategory } from '../../eventData/categories';
 import { TeamNoteService, teamNotes, hasRsoNote } from '../../eventData/teamNotes';
-import { useAuth } from '../../lib/auth';
+import { useAuth, useCan } from '../../lib/auth';
 import { primaryRole, roleLabel } from '../../eventData/roles';
-import { FreqService } from '../../eventData/freqService';
-import { QueueService } from '../../eventData/services';
-import { SECTION_LABELS, SWIFT_HOP_SLOT, txLabel } from '../../eventData/frequencyPlan';
+import { RecoveryColumns } from './RecoveryColumns';
+import { FlightInformation } from './FlightInformation';
+import { FeedbackImport } from './FeedbackImport';
+import { getEventStore } from '../../eventData/EventStore';
+import { SECTION_LABELS, SWIFT_HOP_SLOT } from '../../eventData/frequencyPlan';
 import '../../styles/salvo.css';
 
 /** Click any team card's name/number to open a full preview of the team. */
@@ -78,7 +78,7 @@ function NoteFlag({ team }: { team: SalvoEntry['team'] }) {
 const STAGE_HINTS: Record<SalvoStage, string> = {
   registered: 'yet to report for FFSR',
   ffsr_ready: 'first-come, first-served · start any team out of order',
-  ffsr_in: 'tables (solids) + prep area (two-stage / hybrid)',
+  ffsr_in: 'review (solids) + prep area (two-stage / hybrid)',
   ffsr_complete: 'launch queue · feeds the salvo build',
   on_deck: 'hand-built · accept before travel',
   on_pad: 'loaded & fallen back — clear to launch',
@@ -132,10 +132,20 @@ function TeamCard({
         <span className="sv-name">{e.team.teamName}</span>
         <NoteFlag team={e.team} />
       </div>
+      <div className="sv-hunt-uni">{e.team.universityName}</div>
       {meta && <div className="sv-meta">{meta}</div>}
+      {(e.stage === 'on_pad' || e.stage === 'on_deck') && <div className="sv-meta"><RangeRadio entry={e} /></div>}
       {actions && <div className="sv-actions">{actions}</div>}
     </div>
   );
+}
+
+export function RangeRadio({ entry }: { entry: SalvoEntry }) {
+  const a = entry.assignment;
+  if (!a) return null;
+  const issued = !!a.radioIssuedAt && !a.radioReturnedAt;
+  return <button className="sv-btn" title={issued ? 'Return range radio without moving the team' : 'Issue range radio'}
+    onClick={() => issued ? SalvoService.returnRadio(a.id) : SalvoService.issueRadio(a.id)}>{issued ? 'R · radio out' : 'NR · no radio'}</button>;
 }
 
 const RADIO_KIND_LABEL: Record<string, string> = {
@@ -186,6 +196,7 @@ function TeamPreviewModal({ entry, state, onClose }: { entry: SalvoEntry; state:
   // On the salvo board the RSO hat wins over higher admin roles, so an admin who
   // is also RSO (e.g. Jim) still posts RSO-flagged notes.
   const { user, memberships } = useAuth();
+  const mayEdit = useCan('team.edit') || new URLSearchParams(window.location.search).has('practice');
   const isRso = memberships.some((m) => m.role === 'rso' && (m.eventId == null || m.eventId === state.eventId));
   const myRole = isRso ? 'rso' : primaryRole(memberships, state.eventId);
   const authorName = user?.displayName || user?.email || 'Ops';
@@ -216,7 +227,7 @@ function TeamPreviewModal({ entry, state, onClose }: { entry: SalvoEntry; state:
 
         <div className="sv-modal-body">
           {/* Ops notes — RSO handoffs flagged strongly, editable inline */}
-          <section className={`sv-modal-sec sv-notes ${hasRsoNote(team.notes) ? 'has-rso' : ''}`}>
+          <fieldset disabled={!mayEdit} className={`sv-modal-sec sv-notes ${hasRsoNote(team.notes) ? 'has-rso' : ''}`}>
             <h3>Ops Notes <span className="sv-modal-count">{notes.length}</span></h3>
             {notes.length === 0 ? (
               <div className="sv-empty">no notes yet — add RSO handoffs, holds, reminders here</div>
@@ -254,8 +265,9 @@ function TeamPreviewModal({ entry, state, onClose }: { entry: SalvoEntry; state:
                 {isRso ? 'Add RSO note ⚑' : 'Add note'}
               </button>
             </div>
-          </section>
+          </fieldset>
 
+          <FlightInformation entry={entry} />
           <div className="sv-modal-cols">
             <section className="sv-modal-sec">
               <h3>Rocket</h3>
@@ -265,7 +277,7 @@ function TeamPreviewModal({ entry, state, onClose }: { entry: SalvoEntry; state:
                 <Row k="Propulsion" v={rocket?.propulsionType ?? rocket?.motorType} />
                 <Row k="Motor" v={[rocket?.motorClass, rocket?.motorDesignation].filter(Boolean).join(' · ')} />
                 <Row k="Staging" v={rocket?.staging} />
-                <Row k="Expected alt." v={rocket?.expectedAltitude || (rocket?.expectedAltitudeFt ? `${rocket.expectedAltitudeFt.toLocaleString()} ft` : undefined)} />
+
                 <Row k="Recovery" v={rocket?.recoverySystem} />
                 {team.pronunciation && <Row k="Say it" v={team.pronunciation} />}
               </dl>
@@ -276,11 +288,10 @@ function TeamPreviewModal({ entry, state, onClose }: { entry: SalvoEntry; state:
               <dl className="sv-dl">
                 <Row k="Stage" v={SALVO_STAGE_LABELS[entry.stage]} />
                 <Row k="Initial safety" v={<span className={`sv-safety-tag s-${initialSafetyStatus(state, a)}`}>{safety}</span>} />
-                {a?.ffsrTable && <Row k="FFSR table" v={a.ffsrTable} />}
                 {a?.prepAreaAt && <Row k="Prep area" v={`since ${fmtT(a.prepAreaAt)}`} />}
                 {a?.ffsrFailNote && <Row k="FFSR finding" v={a.ffsrFailNote} />}
                 {a?.queuePosition != null && <Row k="Queue #" v={a.queuePosition} />}
-                {pad && <Row k="Pad" v={`${pad.label}${pad.padType === 'team' ? ` ◆ team (${pad.ownerLabel ?? ''})` : ''}`} />}
+                {pad && <Row k="Pad" v={`${pad.label}`} />}
                 {a?.lockConfirmedAt && <Row k="Lock" v={`confirmed ${fmtT(a.lockConfirmedAt)}`} />}
                 {entry.channel && <Row k="Recovery net" v={`CH ${entry.channel}`} />}
                 {f?.launchTime && <Row k="Launched" v={fmtT(f.launchTime)} />}
@@ -336,6 +347,7 @@ function Column({
   kicker,
   hint,
   wide,
+  disabled,
   children,
 }: {
   stage: SalvoStage;
@@ -343,10 +355,11 @@ function Column({
   kicker?: string;
   hint?: string;
   wide?: boolean;
+  disabled?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section className={`sv-col ${wide ? 'wide' : ''}`}>
+    <fieldset disabled={disabled} className={`sv-col ${wide ? 'wide' : ''}`}>
       <header className={`sv-colhead sv-stage-${stage}`}>
         {kicker && <div className="sv-kicker">{kicker}</div>}
         <div className="sv-coltitle">
@@ -356,7 +369,7 @@ function Column({
         <div className="sv-colhint">{hint ?? STAGE_HINTS[stage]}</div>
       </header>
       <div className="sv-col-body">{children}</div>
-    </section>
+    </fieldset>
   );
 }
 
@@ -366,17 +379,15 @@ const SubHead = ({ children }: { children: ReactNode }) => <div className="sv-su
 
 const groupLabel = (g: SalvoEntry['group']) => (g === 'multistage' ? '2-STAGE' : g === 'hybrid' ? 'HYBRID' : 'SOLID');
 
-/** 33cm footprint of a team's declared radios — drives the queue manager's
- * pick when spectrum is tight ("70cm only" teams are prized then). */
-function footprint(e: SalvoEntry) {
-  const radios = e.rocket?.radios ?? [];
-  const cots = radios.filter((u) => u.kind === 'cots_gps').length;
-  const srad = radios.filter((u) => u.kind === 'srad_900').length;
-  const sections = new Set(radios.map((u) => u.section)).size || 1;
-  return { cots, srad, total33: cots + srad, sections };
-}
-
 export function SalvoBoard({ state }: { state: EventState }) {
+  const practice = new URLSearchParams(window.location.search).has('practice');
+  const mayFly = useCan('flight.write') || practice;
+  const mayQueue = useCan('queue.write') || practice;
+  const mayPad = useCan('pad.write') || practice;
+  const mayTeam = useCan('team.edit') || practice;
+  const mayEdit = mayFly || mayQueue || mayPad || mayTeam;
+  const eventStore = getEventStore(state.eventId);
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 5000);
@@ -425,12 +436,12 @@ export function SalvoBoard({ state }: { state: EventState }) {
   const slotAccepts = (bankGroup: SalvoEntry['group']) =>
     !!dragTeam && (dragTeam.group === bankGroup || (dragTeam.group === 'solid' && bankGroup === 'multistage'));
   const dropTeam = (padId: string) => {
-    if (dragTeam) SalvoService.slotOnDeck(dragTeam.id, padId);
+    if (dragTeam && (mayQueue || mayPad)) SalvoService.slotOnDeck(dragTeam.id, padId);
     setDragTeam(null);
   };
   const dragProps = (e: SalvoEntry) => ({
-    draggable: true,
-    onDragStart: () => setDragTeam({ id: e.team.id, group: e.group }),
+    draggable: mayQueue || mayPad,
+    onDragStart: () => { if (mayQueue || mayPad) setDragTeam({ id: e.team.id, group: e.group }); },
     onDragEnd: () => setDragTeam(null),
   });
 
@@ -482,7 +493,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
     (e) => e.assignment?.radioIssuedAt && !e.assignment.radioReturnedAt,
   ).length;
 
-  const salvoStatus = salvoPlan.padsVerifiedAt ? 'PADS VERIFIED' : salvoPlan.acceptedAt ? 'ACCEPTED' : 'BUILDING';
+  const salvoStatus = salvoPlan.requestedAt ? 'AWAITING PAD MANAGER' : 'BUILDING';
 
   // On-deck split: the SOLID salvo (built → accepted → verified → sent as a
   // batch) vs. two-stage/hybrid teams that travel to their pads individually.
@@ -501,7 +512,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
       case 'ffsr_ready':
         return readySentBack.length ? `${readySentBack.length} sent back for fixes` : 'first-come, first-served';
       case 'ffsr_in':
-        return `${tablesInUse} of ${FFSR_TABLE_COUNT} tables · ${prep.length} at prep`;
+        return `${tablesInUse} in review · ${prep.length} at prep`;
       case 'on_deck':
         return `salvo ${salvoPlan.number} · ${salvoStatus.toLowerCase()}${directOnDeck.length ? ` · ${directOnDeck.length} direct` : ''}`;
       case 'launched':
@@ -557,6 +568,20 @@ export function SalvoBoard({ state }: { state: EventState }) {
         )}
       </div>
 
+      <div className="sv-actions">
+        <button className="sv-btn" disabled={!mayEdit || !eventStore.canUndo} onClick={() => eventStore.undo()}>UNDO</button>
+        <button className="sv-btn" disabled={!mayEdit || !eventStore.canRedo} onClick={() => eventStore.redo()}>REDO</button>
+        <span>{eventStore.practice ? 'PRACTICE COPY · stored only in this browser' : mayEdit ? 'Live event · edits are shared' : 'Viewing only · ask an event administrator for an operator role'}</span>
+        {eventStore.practice && <button className="sv-btn" onClick={() => { if (window.confirm('Reset this practice copy’s launch progress? The live event is unchanged.')) eventStore.resetPractice(); }}>RESET PRACTICE</button>}
+        <a href="/admin/events">Events / new launch</a>
+        <button className="sv-btn" onClick={() => { const u = new URL(window.location.href); u.searchParams.set('practice', '1'); window.location.href = u.toString(); }}>OPEN PRACTICE COPY</button>
+      </div>
+      {eventStore.saveError && <p role="alert">{eventStore.saveError}</p>}
+      <FeedbackImport />
+      <div className="sv-actions" aria-label="Board navigation">
+        <button className="sv-btn" onClick={() => wrapRef.current?.querySelector('.salvo-board')?.scrollBy({ left: -650, behavior: 'smooth' })}>← EARLIER STAGES</button>
+        <button className="sv-btn" onClick={() => wrapRef.current?.querySelector('.salvo-board')?.scrollBy({ left: 650, behavior: 'smooth' })}>LATER STAGES →</button>
+      </div>
       {/* ---- at-a-glance counts ---- */}
       <div className="sv-summary">
         {SALVO_STAGES.map((st) => (
@@ -608,7 +633,12 @@ export function SalvoBoard({ state }: { state: EventState }) {
         <Column stage="registered" count={counts.registered} kicker="REPORT-IN"
           hint={`${counts.registered} still to hear from — go find them`}>
           {columns.registered.length === 0 && <Empty label="everyone has reported" />}
-          {columns.registered.map((e) => {
+          <select className="sv-select" aria-label="Filter category" value={categoryFilter} onChange={(ev) => setCategoryFilter(ev.target.value)}>
+            <option value="">All categories</option>
+            {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{categoryShort(c.id)}</option>)}
+          </select>
+          {columns.registered.filter((e) => !categoryFilter || e.team.category === categoryFilter).sort((a, b) =>
+            (a.team.category ?? '').localeCompare(b.team.category ?? '') || Number(a.team.teamNumber) - Number(b.team.teamNumber)).map((e) => {
             const status = initialSafetyStatus(state, e.assignment);
             const cat = e.team.category ?? guessCategory(e.rocket) ?? '';
             const canReport = status === 'nominal';
@@ -634,7 +664,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
                 {/* line 3 — competition category + initial-safety, both editable */}
                 <div className="sv-hunt-controls">
                   <select
-                    className="sv-cat"
+                    className="sv-cat" disabled={!mayTeam}
                     aria-label={`Competition category — ${e.team.teamName}`}
                     title={`Competition category: ${categoryLabel(cat)}${e.team.categoryLocked ? ' · locked (RSO override)' : ''}`}
                     value={cat}
@@ -646,7 +676,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
                     ))}
                   </select>
                   <select
-                    className={`sv-safety s-${status}`}
+                    className={`sv-safety s-${status}`} disabled={!mayFly}
                     aria-label={`Initial flight safety check — ${e.team.teamName}`}
                     title={`IREC initial flight safety: ${INITIAL_SAFETY_LABELS[status]}`}
                     value={status}
@@ -660,7 +690,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
                 {/* report — gated on a Nominal initial-safety review (Jim, round 3) */}
                 <button
                   className="sv-btn primary sv-hunt-report"
-                  disabled={!canReport}
+                  disabled={!canReport || !(mayQueue || mayFly)}
                   title={canReport
                     ? `Report ${e.team.teamName} in for FFSR`
                     : 'Initial flight-safety review must be Nominal before this team can enter the FFSR line'}
@@ -673,64 +703,9 @@ export function SalvoBoard({ state }: { state: EventState }) {
           })}
         </Column>
 
-        {/* 2 · FFSR waiting — solids only, FCFS + sent-back */}
-        <Column stage="ffsr_ready" count={counts.ffsr_ready} kicker="FINAL FLIGHT SAFETY REVIEW"
-          hint="solids · first-come, first-served · start any team out of order">
-          {counts.ffsr_ready === 0 && <Empty />}
-          {readyLine.map((e, i) => {
-            const a = e.assignment!;
-            return (
-              <TeamCard
-                key={e.team.id}
-                e={e}
-                row
-                meta={<span>{i + 1} · waiting {minsSince(a.opsStamps?.finalSafetyAt ?? a.updatedAt, now)}m</span>}
-                actions={
-                  <button
-                    className="sv-btn ok"
-                    title={board.ffsrTablesFree.length ? `Start at table ${board.ffsrTablesFree[0]}` : 'All tables busy'}
-                    onClick={() => SalvoService.startFfsr(a.id, board.ffsrTablesFree[0])}
-                  >
-                    START
-                  </button>
-                }
-              />
-            );
-          })}
-          {readySentBack.length > 0 && (
-            <>
-              <SubHead>Sent back — recall when ready</SubHead>
-              {readySentBack.map((e) => {
-                const a = e.assignment!;
-                return (
-                  <TeamCard
-                    key={e.team.id}
-                    e={e}
-                    meta={
-                      <>
-                        <span className="sv-chip danger" title={a.ffsrFailNote}>FAILED</span>
-                        <span title={a.ffsrFailNote}>{a.ffsrFailNote}</span>
-                      </>
-                    }
-                    actions={
-                      <button
-                        className="sv-btn warn"
-                        title="Recall out of order — quick fixes don't rejoin the back of the line"
-                        onClick={() => SalvoService.startFfsr(a.id, board.ffsrTablesFree[0])}
-                      >
-                        RECALL → REVIEW
-                      </button>
-                    }
-                  />
-                );
-              })}
-            </>
-          )}
-        </Column>
-
         {/* 3 · FFSR in review — solids at tables + the prep-area track */}
-        <Column stage="ffsr_in" count={counts.ffsr_in} kicker="FINAL FLIGHT SAFETY REVIEW"
-          hint={`${tablesInUse} of ${FFSR_TABLE_COUNT} tables · pass or fail, no holds`}>
+        <Column disabled={!mayFly} stage="ffsr_in" count={counts.ffsr_in + counts.ffsr_ready} kicker="FINAL FLIGHT SAFETY REVIEW"
+          hint="In review above · waiting and recall below">
           {columns.ffsr_in.length === 0 && <Empty />}
           {atTables.map((e) => {
             const a = e.assignment!;
@@ -738,13 +713,6 @@ export function SalvoBoard({ state }: { state: EventState }) {
               <TeamCard
                 key={e.team.id}
                 e={e}
-                meta={
-                  <>
-                    {a.ffsrTable && <span className="sv-chip gold">TABLE {a.ffsrTable}</span>}
-                    <span>in review {minsSince(a.opsStamps?.ffsrStartAt, now)}m</span>
-                    {a.ffsrFailedAt && <span className="sv-chip warn" title={a.ffsrFailNote}>RE-REVIEW</span>}
-                  </>
-                }
                 actions={
                   <>
                     <button className="sv-btn ok" onClick={() => SalvoService.passFfsr(a.id)}>PASS → QUEUE</button>
@@ -764,7 +732,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
             );
           })}
 
-          {prep.length > 0 && <SubHead>Two-stage & hybrid · prep area = their table</SubHead>}
+          {prep.length > 0 && <SubHead>Two-stage & hybrid · prep area</SubHead>}
           {prepAwaiting.map((e) => {
             const a = e.assignment!;
             return (
@@ -795,8 +763,6 @@ export function SalvoBoard({ state }: { state: EventState }) {
                 meta={
                   <>
                     <span className="sv-chip gold">AT PREP AREA</span>
-                    <span>reviewing {minsSince(a.prepAreaAt, now)}m</span>
-                    {a.ffsrFailedAt && <span className="sv-chip warn" title={a.ffsrFailNote}>RE-REVIEW</span>}
                   </>
                 }
                 actions={
@@ -836,14 +802,64 @@ export function SalvoBoard({ state }: { state: EventState }) {
               />
             );
           })}
+          <SubHead>Waiting · first come, first served</SubHead>
+          {counts.ffsr_ready === 0 && <Empty />}
+          {readyLine.map((e, i) => {
+            const a = e.assignment!;
+            return (
+              <TeamCard
+                key={e.team.id}
+                e={e}
+                row
+                meta={<><span>{i + 1} · waiting {minsSince(a.opsStamps?.finalSafetyAt ?? a.updatedAt, now)}m</span><RangeRadio entry={e} /></>}
+                actions={
+                  <button
+                    className="sv-btn ok"
+                    title="Start final flight safety review"
+                    onClick={() => SalvoService.startFfsr(a.id)}
+                  >
+                    START
+                  </button>
+                }
+              />
+            );
+          })}
+          {readySentBack.length > 0 && (
+            <>
+              <SubHead>Sent back — recall when ready</SubHead>
+              {readySentBack.map((e) => {
+                const a = e.assignment!;
+                return (
+                  <TeamCard
+                    key={e.team.id}
+                    e={e}
+                    meta={
+                      <>
+                        <span className="sv-chip danger" title={a.ffsrFailNote}>FAILED</span>
+                        <span title={a.ffsrFailNote}>{a.ffsrFailNote}</span>
+                      </>
+                    }
+                    actions={
+                      <button
+                        className="sv-btn warn"
+                        title="Recall out of order — quick fixes don't rejoin the back of the line"
+                        onClick={() => SalvoService.startFfsr(a.id)}
+                      >
+                        RECALL → REVIEW
+                      </button>
+                    }
+                  />
+                );
+              })}
+            </>
+          )}
         </Column>
 
         {/* 4 · FFSR complete / launch queue — with each team's 33cm footprint */}
-        <Column stage="ffsr_complete" count={counts.ffsr_complete} kicker="FINAL FLIGHT SAFETY REVIEW"
+        <Column disabled={!mayQueue && !mayPad} stage="ffsr_complete" count={counts.ffsr_complete} kicker="FINAL FLIGHT SAFETY REVIEW"
           hint="passed — the queue manager builds the salvo from here">
           {columns.ffsr_complete.length === 0 && <Empty />}
-          {columns.ffsr_complete.map((e, i) => {
-            const f = footprint(e);
+          {columns.ffsr_complete.map((e) => {
             return (
               <TeamCard
                 key={e.team.id}
@@ -852,14 +868,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
                 {...dragProps(e)}
                 meta={
                   <>
-                    <span className="sv-pos">{i + 1}</span>
-                    <span className="sv-chip">{groupLabel(e.group)}</span>
-                    {f.total33 === 0 ? (
-                      <span className="sv-chip ok" title="No 33cm trackers declared — needs no scarce 33cm slot">70cm ONLY</span>
-                    ) : (
-                      <span className="sv-chip" title={`${f.cots} COTS + ${f.srad} SRAD on 33cm`}>{f.total33}× 33cm</span>
-                    )}
-                    {f.sections > 1 && <span title="sections needing recovery">{f.sections} sec</span>}
+                    <span className="sv-chip">{categoryShort(e.team.category)}</span><RangeRadio entry={e} />
                   </>
                 }
               />
@@ -868,41 +877,16 @@ export function SalvoBoard({ state }: { state: EventState }) {
         </Column>
 
         {/* 5 · On-deck salvo — hand-built solids (accept/verify) + direct teams */}
-        <Column stage="on_deck" count={counts.on_deck} kicker="NEXT SALVO — HAND-BUILT" wide
-          hint="solids: build → accept → verify → send · two-stage/hybrid travel individually">
-          <div className={`sv-plan sv-plan-${salvoStatus.toLowerCase().replace(/ /g, '-')}`}>
+        <Column disabled={!mayQueue && !mayPad} stage="on_deck" count={counts.on_deck} kicker="NEXT SALVO — HAND-BUILT" wide
+          hint="request → pad manager accepts and moves teams · individual replacements supported">
+          <div className="sv-plan">
             <div className="sv-plan-title">SALVO {salvoPlan.number} — {salvoStatus}</div>
-            <div className="sv-plan-sub">
-              {salvoPlan.padsVerifiedAt
-                ? `pads confirmed ${new Date(salvoPlan.padsVerifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · next change starts salvo ${salvoPlan.number + 1}`
-                : salvoPlan.acceptedAt
-                  ? `accepted by ${salvoPlan.acceptedBy} · send the salvo, then verify once racked`
-                  : 'solids only · two-stage & hybrid are not part of the accepted batch'}
-            </div>
             <div className="sv-actions">
-              {!salvoPlan.acceptedAt && (
-                <button className="sv-btn primary" disabled={solidOnDeck.length === 0}
-                  title="Pad manager signs off the built SOLID salvo (two-stage/hybrid excluded) before teams travel"
-                  onClick={() => SalvoService.acceptSalvo()}>
-                  PAD MGR: ACCEPT SALVO
-                </button>
-              )}
-              {salvoPlan.acceptedAt && (
-                <button className="sv-btn primary" disabled={solidSlotted.length === 0}
-                  title="Send every slotted solid to its pad at once"
-                  onClick={() => SalvoService.sendSalvoToPads()}>
-                  SEND SALVO → PADS ({solidSlotted.length})
-                </button>
-              )}
-              {salvoPlan.acceptedAt && !salvoPlan.padsVerifiedAt && (
-                <>
-                  <button className="sv-btn ok" title="Queue + pad managers agree the racked pads match this board"
-                    onClick={() => SalvoService.verifyPads()}>
-                    PADS MATCH ✓
-                  </button>
-                  <button className="sv-btn" onClick={() => SalvoService.reopenSalvo()}>REOPEN</button>
-                </>
-              )}
+              {!salvoPlan.requestedAt ? <button className="sv-btn primary" disabled={!solidSlotted.length}
+                onClick={() => SalvoService.requestSalvo()}>REQUEST PAD ACCEPTANCE</button> : <>
+                <button className="sv-btn ok" onClick={() => { try { SalvoService.acceptRequestedSalvo(); } catch (error) { window.alert(String(error)); } }}>ACCEPT → PADS ({salvoPlan.requestedTeamIds?.length})</button>
+                <button className="sv-btn" onClick={() => SalvoService.reopenSalvo()}>CANCEL REQUEST</button>
+              </>}
             </div>
           </div>
 
@@ -919,24 +903,23 @@ export function SalvoBoard({ state }: { state: EventState }) {
                     onDragOver={canDrop ? (ev) => ev.preventDefault() : undefined}
                     onDrop={canDrop ? (ev) => { ev.preventDefault(); dropTeam(pad.id); } : undefined}>
                     <span className={`sv-slot-pad ${pad.padType === 'team' ? 'team' : ''}`} title={pad.padType === 'team' ? `Team pad · ${pad.ownerLabel ?? ''}` : undefined}>
-                      {pad.label}{pad.padType === 'team' ? '◆' : ''}
+                      {pad.label}
                     </span>
                     {entry ? (
                       <TeamCard
                         e={entry}
                         row
                         {...dragProps(entry)}
-                        actions={
-                          <button className="sv-btn" title="Take off this slot (stays on deck)"
-                            onClick={() => SalvoService.clearSlot(entry.team.id)}>
-                            ↩ UNSLOT
-                          </button>
-                        }
+                        actions={<>
+                          <RangeRadio entry={entry} />
+                          <button className="sv-btn primary" disabled={!!salvoPlan.requestedAt} onClick={() => SalvoService.requestSalvo(entry.team.id)}>REQUEST THIS TEAM → PAD</button>
+                          <button className="sv-btn" onClick={() => SalvoService.clearSlot(entry.team.id)}>↩ UNSLOT</button>
+                        </>}
                       />
                     ) : (
                       <select className="sv-select grow" aria-label={`Slot a team on ${pad.label}`} value=""
                         onChange={(ev) => ev.target.value && SalvoService.slotOnDeck(ev.target.value, pad.id)}>
-                        <option value="">＋ drop or pick a team…{pad.padType === 'team' && pad.ownerLabel ? ` (team pad · ${pad.ownerLabel})` : ''}</option>
+                        <option value="">＋ drop or pick a team…</option>
                         {solidComplete.map((e, i) => (
                           <option key={e.team.id} value={e.team.id}>
                             {i + 1} · #{e.team.teamNumber} {e.team.teamName}
@@ -983,7 +966,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
                     onDragOver={canDrop ? (ev) => ev.preventDefault() : undefined}
                     onDrop={canDrop ? (ev) => { ev.preventDefault(); dropTeam(pad.id); } : undefined}>
                     <span className={`sv-slot-pad ${pad.padType === 'team' ? 'team' : ''}`} title={pad.padType === 'team' ? `Team pad · ${pad.ownerLabel ?? ''}` : undefined}>
-                      {pad.label}{pad.padType === 'team' ? '◆' : ''}
+                      {pad.label}
                     </span>
                     {entry ? (
                       <TeamCard e={entry} row {...dragProps(entry)}
@@ -1000,7 +983,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
                     ) : (
                       <select className="sv-select grow" aria-label={`Slot a team on ${pad.label}`} value=""
                         onChange={(ev) => ev.target.value && SalvoService.slotOnDeck(ev.target.value, pad.id)}>
-                        <option value="">＋ drop or pick a team…{pad.padType === 'team' && pad.ownerLabel ? ` (team pad · ${pad.ownerLabel})` : ''}</option>
+                        <option value="">＋ drop or pick a team…</option>
                         {bank.unslotted.map((e) => (
                           <option key={e.team.id} value={e.team.id}>on deck · #{e.team.teamNumber} {e.team.teamName}</option>
                         ))}
@@ -1029,7 +1012,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
         </Column>
 
         {/* 6 · Salvo on the pads — loaded & fallen back; launch, lock, moves */}
-        <Column stage="on_pad" count={occupiedPads.length} kicker="LIVE RANGE" wide
+        <Column disabled={!mayPad} stage="on_pad" count={occupiedPads.length} kicker="LIVE RANGE" wide
           hint={`${occupiedPads.length} loaded & fallen back${oosCount ? ` · ${oosCount} out of service` : ''} · launch opens the pad`}>
           {board.padBanks.map((bank) => (
             <div className="sv-bank" key={bank.key}>
@@ -1051,7 +1034,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
                   const title = pad.outOfService
                     ? `${pad.label} — OUT OF SERVICE${pad.note ? ` (${pad.note})` : ''} — click to restore`
                     : entry
-                      ? `${pad.label} — #${entry.team.teamNumber} ${entry.team.teamName}${pad.padType === 'team' ? ' (team pad)' : ''}`
+                      ? `${pad.label} — #${entry.team.teamNumber} ${entry.team.teamName}`
                       : `${pad.label} — open (click to mark out of service)`;
                   return toggleable ? (
                     <button key={pad.id} className={`sv-pad togglable ${cls} ${pad.padType === 'team' ? 'teampad' : ''}`} title={title}
@@ -1080,13 +1063,13 @@ export function SalvoBoard({ state }: { state: EventState }) {
                       e={entry!}
                       meta={
                         <>
-                          <span className="sv-chip gold">{pad.label}{pad.padType === 'team' ? ' ◆TEAM' : ''}</span>
+                          <span className="sv-chip gold">{pad.label}</span>
                           {scrubbed ? (
                             <span className="sv-chip danger">DID NOT LAUNCH</span>
                           ) : stoodDown ? (
                             <span className="sv-chip warn">STOOD DOWN — HOLDS PAD</span>
                           ) : (
-                            <span className="sv-chip">ON PAD</span>
+                            null
                           )}
                           {!scrubbed && !stoodDown && (
                             locked ? (
@@ -1114,7 +1097,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
                           </>
                         ) : (
                           <>
-                            <button className="sv-btn primary" title="Bird away — the pad opens for the next salvo (mark a damaged pad out of service in the grid above)"
+                            <button disabled={!mayFly} className="sv-btn primary" title="Bird away — the pad opens for the next salvo (mark a damaged pad out of service in the grid above)"
                               onClick={() => SalvoService.launchPad(pad.id)}>
                               LAUNCHED
                             </button>
@@ -1141,161 +1124,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
           ))}
         </Column>
 
-        {/* 7 · Launched — out on recovery monitor (elapsed + net, per section) */}
-        <Column stage="launched" count={counts.launched} kicker="OUT ON RECOVERY"
-          hint={`${launchedWaiting.length} waiting in the pits · ${launchedOut.length} out — no clock, just elapsed`}>
-          {columns.launched.length === 0 && <Empty label="nothing in the air" />}
-          {launchedWaiting.length > 0 && <SubHead>Waiting in the pits · radios on</SubHead>}
-          {launchedWaiting.map((e) => {
-            const a = e.assignment;
-            const f = e.flight!;
-            const secs = sectionsOf(e);
-            return (
-              <TeamCard
-                key={e.team.id}
-                e={e}
-                meta={
-                  <>
-                    <span>launched {minsSince(f.launchTime ?? f.createdAt, now)}m ago</span>
-                    {e.channel && <span className="sv-chip gold">NET CH {e.channel}</span>}
-                  </>
-                }
-                actions={
-                  <>
-                    {a && (
-                      <select className="sv-select" aria-label="Recovery net channel" value={a.radioChannel ?? ''}
-                        onChange={(ev) => SalvoService.setChannel(a.id, ev.target.value ? Number(ev.target.value) : undefined)}>
-                        <option value="">CH {e.channel} (auto)</option>
-                        {RECOVERY_CHANNELS.map((c) => (<option key={c} value={c}>CH {c}</option>))}
-                      </select>
-                    )}
-                    {secs.map((sec) => (
-                      <button key={sec.section} className="sv-btn primary"
-                        title={`Call the crew out to recover the ${SECTION_LABELS[sec.section].toLowerCase()}`}
-                        onClick={() => SalvoService.dispatchSection(f.id, sec.section)}>
-                        DISPATCH{secs.length > 1 ? ` ${SECTION_LABELS[sec.section].toUpperCase()}` : ''}
-                      </button>
-                    ))}
-                  </>
-                }
-              />
-            );
-          })}
-          {launchedOut.length > 0 && <SubHead>Out on recovery · per section</SubHead>}
-          {launchedOut.map((e) => {
-            const f = e.flight!;
-            const secs = sectionsOf(e);
-            return (
-              <TeamCard
-                key={e.team.id}
-                e={e}
-                meta={e.channel ? <span className="sv-chip gold">NET CH {e.channel}</span> : undefined}
-                actions={
-                  <div className="sv-secgrid">
-                    {secs.map((sec) => (
-                      <div className="sv-secrow" key={sec.section}>
-                        <span className="sv-seclabel">{SECTION_LABELS[sec.section]}</span>
-                        {sec.state === 'pits' ? (
-                          <>
-                            <span className="sv-secstate">in pits</span>
-                            <button className="sv-btn primary" onClick={() => SalvoService.dispatchSection(f.id, sec.section)}>DISPATCH</button>
-                          </>
-                        ) : sec.state === 'out' ? (
-                          <>
-                            <span className="sv-secstate">out {minsSince(sec.dispatchedAt, now)}m{sec.attempts ? ` · ${sec.attempts}× empty` : ''}</span>
-                            <button className="sv-btn ok" onClick={() => SalvoService.markSectionRecovered(f.id, sec.section)}>RECOVERED</button>
-                            <button className="sv-btn warn" title="Crew came back without it — stays out, freqs stay hot"
-                              onClick={() => SalvoService.sectionReturnedEmpty(f.id, sec.section)}>BACK EMPTY</button>
-                          </>
-                        ) : (
-                          <span className="sv-secstate ok">in hand ✓ — turn in →</span>
-                        )}
-                      </div>
-                    ))}
-                    <button className="sv-btn danger" title="Give up the whole rocket for now — freqs stay hot, search again later"
-                      onClick={() => SalvoService.markRecovered(f.id, 'not_recovered')}>GIVE UP FOR NOW</button>
-                  </div>
-                }
-              />
-            );
-          })}
-          {launchedNoFlight.length > 0 && <SubHead>Flight record missing — reconcile</SubHead>}
-          {launchedNoFlight.map((e) => (
-            <TeamCard key={e.team.id} e={e} row
-              meta={<span className="sv-chip danger" title="Assignment says launched but no flight record exists">NO FLIGHT RECORD</span>}
-              actions={
-                <button className="sv-btn warn" title="Send back to the launch queue to reconcile"
-                  onClick={() => QueueService.add(e.team.id, e.assignment?.rocketId ?? e.rocket?.id ?? '')}>↩ QUEUE</button>
-              }
-            />
-          ))}
-        </Column>
-
-        {/* 8 · Recovered — turn-in: surrender each section's freqs, radio in */}
-        <Column stage="recovered" count={counts.recovered} kicker="TURN-IN"
-          hint="toggle each section done — freqs surrendered · radio in · then post-flight">
-          {columns.recovered.length === 0 && <Empty />}
-          {columns.recovered.map((e) => {
-            const a = e.assignment;
-            const f = e.flight;
-            const notRecovered = f?.recoveryStatus === 'not_recovered' || f?.recoveryStatus === 'failed';
-            const radios = e.rocket?.radios ?? [];
-            const sections = [...new Set(radios.map((u) => u.section))];
-            const radioOut = !!a?.radioIssuedAt && !a.radioReturnedAt;
-            const allSurrendered = radios.every((u) => !(u.assignedSlotId || u.assignedMhz) || u.surrenderedAt);
-            return (
-              <TeamCard
-                key={e.team.id}
-                e={e}
-                meta={
-                  <>
-                    {notRecovered && (
-                      <span className="sv-chip danger" title="Bird still out — radios presumably transmitting, freqs stay assigned">
-                        NOT RECOVERED · FREQS HOT
-                      </span>
-                    )}
-                    {!notRecovered && sections.map((sec) => {
-                      const units = radios.filter((u) => u.section === sec && (u.assignedSlotId || u.assignedMhz));
-                      const done = units.length === 0 || units.every((u) => u.surrenderedAt);
-                      return (
-                        <span key={sec} className={`sv-chip ${done ? 'struck' : 'warn'}`}
-                          title={units.map((u) => `${txLabel(u)} (${u.model ?? u.kind})`).join(' · ') || 'no 33cm/high-band transmitters'}>
-                          {SECTION_LABELS[sec]} {units.length ? units.map((u) => u.txNumber ?? '·').join('/') : '—'}{done ? ' ✓' : ''}
-                        </span>
-                      );
-                    })}
-                    <span className={`sv-chip ${radioOut ? 'warn' : 'struck'}`}>RADIO {radioOut ? '' : '✓'}</span>
-                  </>
-                }
-                actions={
-                  <>
-                    {!notRecovered && sections.map((sec) => {
-                      const units = radios.filter((u) => u.section === sec && (u.assignedSlotId || u.assignedMhz) && !u.surrenderedAt);
-                      if (!units.length) return null;
-                      return (
-                        <button key={sec} className="sv-btn"
-                          title={`Surrender the ${SECTION_LABELS[sec].toLowerCase()}'s transmitters (${units.map((u) => txLabel(u)).join(', ')})`}
-                          onClick={() => FreqService.surrenderSection(e.rocket!.id, sec)}>
-                          SURRENDER {sections.length > 1 ? SECTION_LABELS[sec].toUpperCase() : 'FREQS'}
-                        </button>
-                      );
-                    })}
-                    {notRecovered && f && (
-                      <button className="sv-btn warn" title="Another search party goes out — maybe another day"
-                        onClick={() => SalvoService.resumeSearch(f.id)}>SEARCH AGAIN</button>
-                    )}
-                    {radioOut && a && (
-                      <button className="sv-btn" onClick={() => SalvoService.returnRadio(a.id)}>RADIO IN</button>
-                    )}
-                    {f && !notRecovered && allSurrendered && !radioOut && (
-                      <button className="sv-btn primary" onClick={() => SalvoService.completePostFlight(f.id)}>POST-FLIGHT ✓</button>
-                    )}
-                  </>
-                }
-              />
-            );
-          })}
-        </Column>
+        <RecoveryColumns state={state} now={now} open={setPreviewId} disabled={!mayFly} />
 
         {/* 9 · Post-flight complete */}
         <Column stage="complete" count={counts.complete} kicker="DONE">
@@ -1306,6 +1135,7 @@ export function SalvoBoard({ state }: { state: EventState }) {
               return (
                 <span
                   key={e.team.id}
+                  role="button" tabIndex={0} onClick={() => openPreview(e)} onKeyDown={(ev) => { if (ev.key === 'Enter') openPreview(e); }}
                   className={`sv-dot sv-stage-${radioOut ? 'launched' : 'complete'}`}
                   data-glyph={radioOut ? '!' : '✓'}
                   title={`#${e.team.teamNumber} ${e.team.teamName}${radioOut ? ' — RADIO NOT RETURNED' : ' — complete'}`}

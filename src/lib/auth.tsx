@@ -150,7 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    const me = await authClient.me();
+    const me = await authClient.me().catch(() => null);
     if (me) {
       setUser(me.user);
       setMemberships(me.memberships);

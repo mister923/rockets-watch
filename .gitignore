@@ -3,6 +3,9 @@ dist/
 tsconfig.tsbuildinfo
 .gstack/
 
+# Generated unlisted video packages: keep URLs and media out of Git.
+public/watch/
+
 # secrets / local env — NEVER commit
 .env
 .env.*

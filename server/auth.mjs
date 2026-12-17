@@ -34,12 +34,15 @@ const SECRET = getEnv('AUTH_SECRET') || 'dev-insecure-auth-secret-change-me'
 const BOOTSTRAP_ADMINS = {
   'matt@advancedpropulsion.org': ['superAdmin'],
   'matthewryan923@gmail.com': ['superAdmin'],
-  'jimjarvis51@austin.rr.com': ['superAdmin', 'rso'],
 }
 
 function ensureBootstrapAdmin(user) {
   const roles = BOOTSTRAP_ADMINS[String(user.email).toLowerCase()]
-  if (!roles) return
+  if (!roles) {
+    const mems = listMembershipsForUser(user.id)
+    if (!mems.some((m) => m.role === 'viewer' && m.eventId === 'irec-2026')) upsertMembership({ id: `viewer-${user.id}-irec-2026`, userId: user.id, role: 'viewer', eventId: 'irec-2026', status: 'active', createdAt: new Date().toISOString() })
+    return
+  }
   const mems = listMembershipsForUser(user.id)
   for (const role of roles) {
     if (mems.some((m) => m.role === role && m.eventId == null)) continue
@@ -66,7 +69,7 @@ export function signToken(user) {
 }
 
 export function verifyToken(token) {
-  if (!token || typeof token !== 'string' || !token.includes('.')) return null
+  if (!token || typeof token !== 'string' || token.split('.').length !== 2) return null
   const [body, sig] = token.split('.')
   try {
     const expected = b64url(hmac(body))
@@ -103,7 +106,10 @@ export function verifyCode(email, code) {
 export function authenticate(req) {
   const header = req.headers?.authorization || req.headers?.Authorization || ''
   const m = /^Bearer\s+(.+)$/i.exec(String(header))
-  return m ? verifyToken(m[1]) : null
+  const principal = m ? verifyToken(m[1]) : null
+  if (!principal) return null
+  const user = getUserByEmail(principal.email)
+  return user && user.id === principal.userId && user.active !== false ? principal : null
 }
 
 // ---- HTTP -----------------------------------------------------------------
@@ -171,6 +177,7 @@ export async function handleAuthHttp(req, res, url) {
       if (!email || !code) return send(res, 400, { ok: false, error: 'email and code required' }), true
       if (!verifyCode(email, String(code))) return send(res, 401, { ok: false, error: 'invalid code' }), true
       let user = getUserByEmail(email)
+      if (user?.active === false) return send(res, 403, { ok: false, error: 'account disabled' }), true
       if (!user) {
         user = upsertUser({ email, displayName, kind: 'org', authProvider: 'local', active: true, createdAt: new Date().toISOString() })
       } else {

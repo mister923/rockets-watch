@@ -12,7 +12,7 @@ import {
 
 /**
  * Auth seam (prod / Workers) — the ONE place identity is verified. Mirror of
- * server/auth.mjs; token format + code derivation are identical.
+ * server/auth.mjs shares the token format; production codes are single-use D1 challenges.
  *
  * "Clerk later" is a swap of `verifyToken` + the request-code/verify endpoints
  * for Clerk JWKS verification — no call site changes.
@@ -24,18 +24,23 @@ const CODE_WINDOW_MS = 10 * 60 * 1000;
 /**
  * Emails that get platform roles auto-granted (global, eventId:null) on sign-in,
  * so they can never be locked out (even with AUTHZ_ENFORCE on) and need no seed
- * step. Keep in sync with server/auth.mjs. Jim is the RSO + an admin.
+ * step. Only the repository owner's existing bootstrap accounts belong here.
  */
 const BOOTSTRAP_ADMINS: Record<string, string[]> = {
   'matt@advancedpropulsion.org': ['superAdmin'],
   'matthewryan923@gmail.com': ['superAdmin'],
-  'jimjarvis51@austin.rr.com': ['superAdmin', 'rso'],
 };
 
 /** Ensure the listed global roles exist for a bootstrap owner on sign-in. */
 async function ensureBootstrapAdmin(env: Env, user: { id: string; email: string }): Promise<void> {
   const roles = BOOTSTRAP_ADMINS[user.email.toLowerCase()];
-  if (!roles) return;
+  if (!roles) {
+    const existing = await listMembershipsForUser(env, user.id);
+    if (!existing.some((m) => m.role === 'viewer' && m.eventId === 'irec-2026')) {
+      await upsertMembership(env, { id: `viewer-${user.id}-irec-2026`, userId: user.id, role: 'viewer', eventId: 'irec-2026', status: 'active', createdAt: new Date().toISOString() });
+    }
+    return;
+  }
   const mems = await listMembershipsForUser(env, user.id);
   for (const role of roles) {
     if (mems.some((m) => (m as { role?: string }).role === role && (m as { eventId?: unknown }).eventId == null)) continue;
@@ -67,7 +72,8 @@ function b64urlToString(s: string): string {
 }
 
 function secret(env: Env): string {
-  return env.AUTH_SECRET || 'dev-insecure-auth-secret-change-me';
+  if (!env.AUTH_SECRET) throw new Error('Authentication is not configured');
+  return env.AUTH_SECRET;
 }
 
 async function hmac(env: Env, data: string): Promise<Uint8Array> {
@@ -90,7 +96,7 @@ export async function verifyToken(env: Env, token: string | null): Promise<Princ
   // token against Clerk's JWKS and map claims → Principal here. This is the ONLY
   // function that changes to adopt Clerk; every caller is unaffected.
   // if (env.CLERK_JWKS_URL) return verifyClerkJwt(env, token);
-  if (!token || !token.includes('.')) return null;
+  if (!token || token.split('.').length !== 2) return null;
   const [body, sig] = token.split('.');
   try {
     const expected = b64url(await hmac(env, body));
@@ -106,25 +112,26 @@ export async function verifyToken(env: Env, token: string | null): Promise<Princ
   }
 }
 
-// ---- one-time login codes (stateless) -------------------------------------
+// ---- single-use, expiring login challenges --------------------------------
 
-async function deriveCode(env: Env, email: string, windowIndex: number): Promise<string> {
-  const h = await hmac(env, `code:${email.toLowerCase()}:${windowIndex}`);
-  const n = ((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0;
-  return String(n % 1000000).padStart(6, '0');
-}
-function currentWindow(): number {
-  return Math.floor(Date.now() / CODE_WINDOW_MS);
-}
 async function verifyCode(env: Env, email: string, code: string): Promise<boolean> {
-  const w = currentWindow();
-  return code === (await deriveCode(env, email, w)) || code === (await deriveCode(env, email, w - 1));
+  if (!/^\d{6}$/.test(code)) return false;
+  const digest = b64url(await hmac(env, `otp:${email}:${code}`));
+  const attempt = await env.DB.prepare('UPDATE auth_challenges SET attempts=attempts+1 WHERE email=? AND consumed=0 AND expiresAt>? AND attempts<5 RETURNING digest')
+    .bind(email, Date.now()).first<{ digest: string }>();
+  if (!attempt || attempt.digest !== digest) return false;
+  const consumed = await env.DB.prepare('UPDATE auth_challenges SET consumed=1 WHERE email=? AND digest=? AND consumed=0 AND expiresAt>? RETURNING email')
+    .bind(email, digest, Date.now()).first();
+  return !!consumed;
 }
 
 export async function authenticate(env: Env, req: Request): Promise<Principal | null> {
   const header = req.headers.get('authorization') || '';
   const m = /^Bearer\s+(.+)$/i.exec(header);
-  return m ? verifyToken(env, m[1]) : null;
+  const principal = m ? await verifyToken(env, m[1]) : null;
+  if (!principal) return null;
+  const user = await getUserByEmail(env, principal.email);
+  return user && user.id === principal.userId && user.active !== false ? principal : null;
 }
 
 // ---- HTTP -----------------------------------------------------------------
@@ -153,10 +160,9 @@ function otpEmailHtml(code: string): string {
 }
 
 async function sendCodeEmail(env: Env, email: string, code: string): Promise<void> {
-  console.log(`[auth] login code for ${email}: ${code}`);
-  if (!env.RESEND_API_KEY) return;
+  if (!env.RESEND_API_KEY) throw new Error('Email delivery is not configured');
   try {
-    await fetch('https://api.resend.com/emails', {
+    const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -167,8 +173,9 @@ async function sendCodeEmail(env: Env, email: string, code: string): Promise<voi
         html: otpEmailHtml(code),
       }),
     });
+    if (!response.ok) throw new Error('Unable to send sign-in email');
   } catch {
-    /* best-effort */
+    throw new Error('Unable to send sign-in email. Please try again later.');
   }
 }
 
@@ -177,16 +184,27 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
   const route = url.pathname.slice('/api/auth/'.length);
   try {
     if (route === 'request-code' && req.method === 'POST') {
-      const { email } = (await req.json()) as { email?: string };
-      if (!email) return json({ ok: false, error: 'email required' }, 400);
-      await sendCodeEmail(env, email.toLowerCase(), await deriveCode(env, email, currentWindow()));
+      const body = await req.json<{ email?: string }>();
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ ok: false, error: 'valid email required' }, 400);
+      const bytes = crypto.getRandomValues(new Uint32Array(1));
+      const code = String(bytes[0] % 1000000).padStart(6, '0');
+      const digest = b64url(await hmac(env, `otp:${email}:${code}`));
+      const now = Date.now();
+      const challenge = await env.DB.prepare(`INSERT INTO auth_challenges(email,digest,expiresAt,requestedAt) VALUES(?,?,?,?)
+        ON CONFLICT(email) DO UPDATE SET digest=excluded.digest, expiresAt=excluded.expiresAt, requestedAt=excluded.requestedAt, attempts=0, consumed=0
+        WHERE auth_challenges.requestedAt < ? RETURNING email`).bind(email, digest, now + CODE_WINDOW_MS, now, now - 60000).first();
+      if (!challenge) return json({ ok: false, error: 'Please wait a minute before requesting another code' }, 429);
+      await sendCodeEmail(env, email, code);
       return json({ ok: true });
     }
     if (route === 'verify' && req.method === 'POST') {
-      const { email, code, displayName } = (await req.json()) as { email?: string; code?: string; displayName?: string };
+      const { email: rawEmail, code, displayName } = (await req.json()) as { email?: string; code?: string; displayName?: string };
+      const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
       if (!email || !code) return json({ ok: false, error: 'email and code required' }, 400);
       if (!(await verifyCode(env, email, String(code)))) return json({ ok: false, error: 'invalid code' }, 401);
       let user = await getUserByEmail(env, email);
+      if (user?.active === false) return json({ ok: false, error: 'account disabled' }, 403);
       if (!user) {
         user = await upsertUser(env, { email, displayName, kind: 'org', authProvider: 'local', active: true, createdAt: new Date().toISOString() });
       } else {
@@ -212,6 +230,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
       if (!token) return json({ ok: false, error: 'token required' }, 400);
       const invite = await getInviteByToken(env, token);
       if (!invite || invite.status !== 'pending') return json({ ok: false, error: 'invalid or used invite' }, 404);
+      if (!['teamMember', 'teamCaptain'].includes(String(invite.role)) || (invite.expiresAt && Date.parse(String(invite.expiresAt)) <= Date.now())) return json({ ok: false, error: 'invalid or expired invite' }, 410);
       if (String(invite.email).toLowerCase() !== principal.email.toLowerCase()) {
         return json({ ok: false, error: 'invite is for a different email' }, 403);
       }
@@ -220,7 +239,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
       const userId = user.id as string;
       const now = new Date().toISOString();
       const existing = (await listMembershipsForUser(env, userId)).find(
-        (m) => String(m.teamId) === String(invite.teamId) && String(m.role) === String(invite.role),
+        (m) => String(m.teamId) === String(invite.teamId) && String(m.eventId) === String(invite.eventId) && String(m.role) === String(invite.role),
       );
       const membership = existing
         ? { ...existing, status: 'active' }

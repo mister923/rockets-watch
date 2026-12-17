@@ -160,6 +160,13 @@ export interface Rocket {
    * surrenders live on the /freq console.
    */
   radios?: RadioUnit[];
+  /** PR3 attributes, independent of whether a section carries a transmitter. */
+  deployedPayload?: boolean;
+  payloadDeployment?: string;
+  activeControls?: string;
+  sradChargeAltimeter?: boolean;
+  liveVideo?: boolean;
+  launchAnnouncement?: string;
   approvedForBroadcast: boolean;
   createdAt: ISODate;
   updatedAt: ISODate;
@@ -216,6 +223,8 @@ export interface RadioUnit {
 export interface SalvoPlan {
   number: number;
   builtAt?: ISODate;
+  requestedAt?: ISODate;
+  requestedTeamIds?: string[];
   acceptedAt?: ISODate;
   acceptedBy?: string;
   padsVerifiedAt?: ISODate;
@@ -292,6 +301,10 @@ export interface LaunchAssignment {
   // --- surrendered after recovery; tracker frequency assigned in the on-deck salvo).
   radioIssuedAt?: ISODate;
   radioReturnedAt?: ISODate;
+  radioSerial?: string;
+  radioHistory?: { at: ISODate; action: 'issued' | 'returned'; serial?: string }[];
+  flightCardAltitudeFt?: number;
+  liveVideoStatus?: 'unknown' | 'connected' | 'no_signal';
   /**
    * IREC initial flight-safety-check outcome, shown on the Not-Yet-Reported
    * hunt list. Not everyone completes it at the convention center, so the
@@ -378,6 +391,17 @@ export interface Flight {
   sectionsDispatched?: Partial<Record<RocketSection, ISODate>>;
   /** Per-section recovery stamps — the section is in hand (rocket / booster / payload). */
   sectionsRecovered?: Partial<Record<RocketSection, ISODate>>;
+  sectionsPostFlight?: Partial<Record<RocketSection, ISODate>>;
+  sectionRadios?: Partial<Record<RocketSection, {
+    channel?: number;
+    serial?: string;
+    issuedAt?: ISODate;
+    returnedAt?: ISODate;
+    history?: { at: ISODate; action: 'issued' | 'returned'; serial?: string; channel?: number }[];
+  }>>;
+  flightCardAltitudeFt?: number;
+  damageSummary?: string;
+  gpsCoordinates?: string;
   /** Per-section empty-handed searches (that section still out, freqs stay hot). */
   sectionSearchAttempts?: Partial<Record<RocketSection, number>>;
   score?: string;

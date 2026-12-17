@@ -1,0 +1,13 @@
+/watch/*
+  X-Robots-Tag: noindex, nofollow, noarchive, nosnippet
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+  Cache-Control: private, max-age=0, must-revalidate, no-transform
+
+/watch/*.m3u8
+  Content-Type: application/vnd.apple.mpegurl
+
+/watch/*.m4s
+  Content-Type: video/mp4
