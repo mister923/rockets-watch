@@ -235,7 +235,7 @@ export const TeamProfileTemplate = registerTemplate<TeamProfileData>({
   defaultDurations: { in: 1.6, hold: 'infinite', out: 0.6 },
   supportsTransparent: true,
   supportsChromaKey: true,
-  thumbnail: '🪪',
+  thumbnail: '👥',
   sampleData: () => ({
     teamNumber: '042',
     teamName: 'TEAM ASTRA',

@@ -74,7 +74,7 @@ export function ScoringTab({ state }: { state: EventState }) {
                     <td className="cx-num">{c ? fmt(c.components.flight.points) : '—'}</td>
                     <td className="cx-num"><strong>{c ? c.finalScore.toFixed(1) : '—'}</strong> {c?.disqualified && <span className="cx-pill danger">DQ</span>}</td>
                     <td onClick={(e) => e.stopPropagation()}>
-                      <button className="cx-btn ghost sm" disabled={!c} onClick={() => void exportTeam(team.id)}>Export ↓</button>
+                      <button className="cx-btn ghost sm cx-nowrap" disabled={!c} onClick={() => void exportTeam(team.id)}>Export ↓</button>
                     </td>
                   </tr>
                 );

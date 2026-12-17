@@ -525,7 +525,7 @@ function LaunchedSection({ state }: { state: EventState }) {
                 </div>
                 <div className="sp-board-badges">
                   <StatusChip status={f.status} />
-                  {recovery ? (
+                  {recovery && RECOVERY_LABELS[recovery]?.toLowerCase() !== f.status ? (
                     <StatusChip status={recovery} label={RECOVERY_LABELS[recovery]} />
                   ) : null}
                 </div>

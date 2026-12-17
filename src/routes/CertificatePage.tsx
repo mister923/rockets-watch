@@ -93,6 +93,9 @@ const STATUS_LABEL: Record<Attendee['status'], string> = {
   failed: 'Failed',
 };
 
+/** An 11 in page at 96 dpi plus the PDF viewer's own margin. */
+const PREVIEW_W = 1084;
+
 export function CertificatePage() {
   const [template, setTemplate] = useState<CertificateTemplate>(loadTemplate);
   const [attendees, setAttendees] = useState<Attendee[]>([]);
@@ -190,17 +193,14 @@ export function CertificatePage() {
     return () => clearTimeout(handle);
   }, [template]);
 
-  // Measure the preview frame while arranging so overlay pixels map to page fractions.
+  // The preview is scaled to its frame, and dragged logos map frame pixels to page fractions.
   useEffect(() => {
-    if (!arranging) return;
-    const measure = () => {
-      const el = frameRef.current;
-      if (el) setFrameSize({ w: el.clientWidth, h: el.clientHeight });
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [arranging]);
+    const el = frameRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setFrameSize({ w: el.clientWidth, h: el.clientHeight }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [tab]);
 
   const refreshHistory = useCallback(async () => {
     setHistoryBusy(true);
@@ -613,7 +613,12 @@ export function CertificatePage() {
               {previewError ? (
                 <div className="cert-preview-error">Preview error: {previewError}</div>
               ) : previewUrl ? (
-                <iframe title="Certificate preview" src={`${previewUrl}#toolbar=0&navpanes=0&view=Fit`} />
+                // The browser's PDF viewer ignores view=Fit and opens at full size, so give it a full-size page and scale that.
+                <iframe
+                  title="Certificate preview"
+                  src={`${previewUrl}#toolbar=0&navpanes=0&view=Fit`}
+                  style={{ width: PREVIEW_W, height: PREVIEW_W * (8.5 / 11), transform: `scale(${(frameSize.w || 600) / PREVIEW_W})` }}
+                />
               ) : (
                 <div className="cert-preview-loading">Rendering preview…</div>
               )}

@@ -17,7 +17,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditPage } from './app-walk-audit.mjs';
-import { arg, BASE, captainToken, flag, GATE, launch, openAs, tokens, watch } from './app-walk-lib.mjs';
+import { arg, BASE, captainToken, flag, launch, openAs, tokens, watch } from './app-walk-lib.mjs';
 
 const only = arg('only', '');
 const shots = arg('shots');

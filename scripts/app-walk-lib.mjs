@@ -36,12 +36,13 @@ export async function captainToken() {
 
 export async function openAs(browser, role, { theme = 'dark', viewport = { width: 1366, height: 768 } } = {}) {
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
-  await context.addInitScript(([token, t]) => {
+  await context.addInitScript(([token, t, gate]) => {
+    if (gate) localStorage.setItem('rw-gate-v1', gate);
     if (token) localStorage.setItem('rw-auth-token', token);
     localStorage.setItem('rockets.theme', t);
     // Coach-mark tours are a first-visit popover; the walk is about the page.
     for (const id of ['manage-console', 'judge-overview', 'judge-score', 'team-inbox']) localStorage.setItem(`rw-coach-${id}`, '1');
-  }, [role ? tokens[role] : null, theme]);
+  }, [role ? tokens[role] : null, theme, GATE]);
   // A state snapshot carries no uploaded files, so stand in for the ones it misses.
   await context.route('**/api/files/**', async (route) => {
     const res = await route.fetch().catch(() => null);

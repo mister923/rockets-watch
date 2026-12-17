@@ -124,6 +124,10 @@
   flex-wrap: wrap;
 }
 
+.in-card > .in-bar + .in-bar {
+  margin-top: 8px;
+}
+
 .in-bar.wrap {
   margin-bottom: 4px;
 }

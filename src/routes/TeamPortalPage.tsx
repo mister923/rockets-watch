@@ -19,6 +19,7 @@ import { TeamFeesPanel } from './portal/TeamFeesPanel';
 import { MediaChallengesPanel } from './portal/MediaChallengesPanel';
 import { TeamAccountService, type TeamMemberAccount } from '../eventData/services';
 import { useAuth } from '../lib/auth';
+import { NOT_KEPT, wasKept } from '../lib/wasKept';
 import { useActiveEvent } from '../eventData/ActiveEventProvider';
 import { membershipsForEvent } from '../eventData/roles';
 import type {
@@ -1114,9 +1115,14 @@ function ManageStatus({ team, pads, state }: { team: Team; pads: LaunchPad[]; st
     return null;
   }, [assignment, currentPad, flight]);
 
-  const apply = (status: TeamLaunchStatus) => {
+  const apply = async (status: TeamLaunchStatus) => {
     const r = TeamSelfService.setLaunchStatus(team.id, status, status === 'at_pad' ? padId || currentPad?.id : undefined);
-    setMsg(r.ok ? `Status updated — ${STATUS_STEPS.find((s) => s.key === status)?.label}.` : r.error ?? 'Could not update.');
+    if (!r.ok) { setMsg(r.error ?? 'Could not update.'); return; }
+    setMsg('Saving…');
+    setMsg(await wasKept((s) => {
+      const now = s.assignments.find((a) => a.teamId === team.id);
+      return !!now && now.updatedAt !== assignment?.updatedAt;
+    }) ? `Status updated — ${STATUS_STEPS.find((s) => s.key === status)?.label}.` : NOT_KEPT);
   };
 
   const grouped = padsByGroup(pads);
@@ -1216,16 +1222,22 @@ function stepReached(current: TeamLaunchStatus | null, step: TeamLaunchStatus): 
 
 function ManageTeamInfo({ team }: { team: Team }) {
   const [draft, setDraft] = useState<Partial<Team>>({});
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState('');
   const v = <K extends keyof Team>(k: K): Team[K] => (k in draft ? (draft[k] as Team[K]) : team[k]);
   const set = <K extends keyof Team>(k: K, val: Team[K]) => {
     setDraft((d) => ({ ...d, [k]: val }));
-    setSaved(false);
+    setSaved('');
   };
-  const save = () => {
-    TeamSelfService.updateProfile(team.id, draft);
-    setDraft({});
-    setSaved(true);
+  const save = async () => {
+    const sent = draft;
+    TeamSelfService.updateProfile(team.id, sent);
+    setSaved('Saving…');
+    const kept = await wasKept((s) => {
+      const row = s.teams.find((x) => x.id === team.id);
+      return !!row && Object.entries(sent).every(([key, value]) => row[key as keyof typeof row] === value);
+    });
+    if (kept) setDraft((d) => (d === sent ? {} : d));
+    setSaved(kept ? 'Saved ✓' : NOT_KEPT);
   };
 
   return (
@@ -1282,8 +1294,8 @@ function ManageTeamInfo({ team }: { team: Team }) {
           ))}
         </div>
         <div className="portal-navrow">
-          {saved && <span className="portal-savemsg">Saved ✓</span>}
-          <button className="portal-btn primary" disabled={Object.keys(draft).length === 0} onClick={save}>
+          {saved && <span className="portal-savemsg" role="status">{saved}</span>}
+          <button className="portal-btn primary" disabled={Object.keys(draft).length === 0} onClick={() => void save()}>
             Save team info
           </button>
         </div>
@@ -1298,7 +1310,7 @@ function ManageTeamInfo({ team }: { team: Team }) {
 
 function ManageRocketInfo({ team, rocket }: { team: Team; rocket: Rocket | null }) {
   const [draft, setDraft] = useState<Partial<Rocket>>({});
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState('');
   if (!rocket) {
     return (
       <section className="portal-card">
@@ -1310,12 +1322,18 @@ function ManageRocketInfo({ team, rocket }: { team: Team; rocket: Rocket | null 
   const v = <K extends keyof Rocket>(k: K): Rocket[K] => (k in draft ? (draft[k] as Rocket[K]) : rocket[k]);
   const set = <K extends keyof Rocket>(k: K, val: Rocket[K]) => {
     setDraft((d) => ({ ...d, [k]: val }));
-    setSaved(false);
+    setSaved('');
   };
-  const save = () => {
-    TeamSelfService.updateRocket(team.id, draft);
-    setDraft({});
-    setSaved(true);
+  const save = async () => {
+    const sent = draft;
+    TeamSelfService.updateRocket(team.id, sent);
+    setSaved('Saving…');
+    const kept = await wasKept((s) => {
+      const row = s.rockets.find((x) => x.teamId === team.id);
+      return !!row && Object.entries(sent).every(([key, value]) => row[key as keyof typeof row] === value);
+    });
+    if (kept) setDraft((d) => (d === sent ? {} : d));
+    setSaved(kept ? 'Saved ✓' : NOT_KEPT);
   };
 
   return (
@@ -1357,8 +1375,8 @@ function ManageRocketInfo({ team, rocket }: { team: Team; rocket: Rocket | null 
         </label>
       </div>
       <div className="portal-navrow">
-        {saved && <span className="portal-savemsg">Saved ✓</span>}
-        <button className="portal-btn primary" disabled={Object.keys(draft).length === 0} onClick={save}>
+        {saved && <span className="portal-savemsg" role="status">{saved}</span>}
+        <button className="portal-btn primary" disabled={Object.keys(draft).length === 0} onClick={() => void save()}>
           Save rocket info
         </button>
       </div>
@@ -1383,8 +1401,9 @@ function ManagePhotos({ team }: { team: Team }) {
         setNote('Upload failed — please try that image again.');
         return;
       }
-      TeamSelfService.addPhoto(team.id, { type: role, url, fileName: m.fileName, mimeType: m.mimeType, byteSize: m.byteSize });
-      setNote('Uploaded — your photo is now live.');
+      const added = TeamSelfService.addPhoto(team.id, { type: role, url, fileName: m.fileName, mimeType: m.mimeType, byteSize: m.byteSize });
+      setNote('Saving…');
+      setNote(await wasKept((s) => s.media.some((x) => x.id === added.id)) ? 'Uploaded — your photo is now live.' : NOT_KEPT);
     } finally {
       setBusy(false);
     }
