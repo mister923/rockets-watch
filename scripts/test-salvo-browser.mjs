@@ -343,7 +343,7 @@ await check('G2 G3 G8 C3', 'typed entries survive Escape and a reload; returning
   assert.deepEqual(await modal.locator('.sv-note p').allInnerTexts(), ['Check the fins. Pat']);
   assert.ok(!/@|rso|admin/i.test(await modal.locator('.sv-note').innerText()));
   await modal.locator('.sv-flag').click();
-  assert.match(await modal.locator('.sv-flag').innerText(), /NR – No Radio/);
+  assert.match(await modal.locator('.sv-flag').innerText(), /NR\s+– No Radio/);
   assert.equal(await field('Range radio serial number').inputValue(), '');
   await p.keyboard.press('Escape');
 });

@@ -8,6 +8,7 @@ import { standings } from '../../eventData/awardService';
 import { categoryLabel } from '../../eventData/categories';
 import { CheckpointService } from '../../eventData/checkpointService';
 import type { EventState } from '../../eventData/types';
+import { can, type Permission } from '../../eventData/roles';
 import { LightboxProvider, TeamsTab, SubmissionsTab } from '../InputPage';
 import { FeesTab } from '../input/FeesTab';
 import { CheckpointsTab } from '../input/CheckpointsTab';
@@ -33,6 +34,8 @@ type SectionId =
 
 interface SectionDef {
   id: SectionId;
+  /** Any one of these shows the section. Absent: everybody who can open this page. */
+  perms?: Permission[];
   label: string;
   title: string;
   desc: string;
@@ -50,18 +53,18 @@ const NAV: { group: string; items: SectionId[] }[] = [
 
 const SECTIONS: Record<SectionId, SectionDef> = {
   overview: { id: 'overview', label: 'Overview', title: 'Overview', desc: 'Where the competition stands right now.', Body: Overview },
-  teams: { id: 'teams', label: 'Teams', title: 'Teams & roster', desc: 'The registered teams — identity, category, and broadcast profile.', Body: TeamsTab },
-  rockets: { id: 'rockets', label: 'Rockets', title: 'Rockets', desc: 'Create and edit each team’s rocket — specs, photos, and .ork flight data.', Body: RocketsManage },
-  submissions: { id: 'submissions', label: 'Submissions', title: 'Registration review', desc: 'Review and approve team-portal submissions into the roster.', Body: SubmissionsTab },
-  fees: { id: 'fees', label: 'Fees', title: 'Fees & payments', desc: 'The fee schedule and each team’s payment + registration status.', Body: FeesTab },
-  checkpoints: { id: 'checkpoints', label: 'Checkpoints', title: 'Checkpoints', desc: 'The progress-report schedule and each checkpoint’s review queue.', Body: CheckpointsTab },
-  rubrics: { id: 'rubrics', label: 'Rubrics', title: 'Rubrics', desc: 'The scoring rubrics judges use, validated against the scoring engine.', Body: RubricsTab },
-  judges: { id: 'judges', label: 'Judge assignment', title: 'Judges & assignment', desc: 'Add judges and assign which teams each one scores.', Body: JudgeAssign },
-  scoring: { id: 'scoring', label: 'Scoring', title: 'Scoring & standings', desc: 'Consolidated multi-judge scores, penalties, and publishing.', Body: ScoringTab },
-  routing: { id: 'routing', label: 'Launch routes', title: 'Launch-day routes', desc: 'Choose the path each type of rocket follows, from flight safety review to the pads.', Body: RoutingConsole },
-  sessions: { id: 'sessions', label: 'Sessions', title: 'Poster & podium sessions', desc: 'Schedule sessions and select the podium teams.', Body: SessionsTab },
-  awards: { id: 'awards', label: 'Awards', title: 'Awards', desc: 'Score-derived and manual awards for the ceremony.', Body: AwardsTab },
-  staff: { id: 'staff', label: 'Staff & roles', title: 'Staff & access', desc: 'Grant and revoke org roles (RSO, launch ops, admins…). Sign-in is passwordless, so a grant is the invite.', Body: StaffConsole },
+  teams: { id: 'teams', perms: ['team.edit', 'team.approve'], label: 'Teams', title: 'Teams & roster', desc: 'The registered teams — identity, category, and broadcast profile.', Body: TeamsTab },
+  rockets: { id: 'rockets', perms: ['team.edit'], label: 'Rockets', title: 'Rockets', desc: 'Create and edit each team’s rocket — specs, photos, and .ork flight data.', Body: RocketsManage },
+  submissions: { id: 'submissions', perms: ['submission.review'], label: 'Submissions', title: 'Registration review', desc: 'Review and approve team-portal submissions into the roster.', Body: SubmissionsTab },
+  fees: { id: 'fees', perms: ['fee.manage'], label: 'Fees', title: 'Fees & payments', desc: 'The fee schedule and each team’s payment + registration status.', Body: FeesTab },
+  checkpoints: { id: 'checkpoints', perms: ['checkpoint.signoff'], label: 'Checkpoints', title: 'Checkpoints', desc: 'The progress-report schedule and each checkpoint’s review queue.', Body: CheckpointsTab },
+  rubrics: { id: 'rubrics', perms: ['rubric.manage'], label: 'Rubrics', title: 'Rubrics', desc: 'The scoring rubrics judges use, validated against the scoring engine.', Body: RubricsTab },
+  judges: { id: 'judges', perms: ['event.manage'], label: 'Judge assignment', title: 'Judges & assignment', desc: 'Add judges and assign which teams each one scores.', Body: JudgeAssign },
+  scoring: { id: 'scoring', perms: ['award.manage'], label: 'Scoring', title: 'Scoring & standings', desc: 'Consolidated multi-judge scores, penalties, and publishing.', Body: ScoringTab },
+  routing: { id: 'routing', perms: ['event.manage'], label: 'Launch routes', title: 'Launch-day routes', desc: 'Choose the path each type of rocket follows, from flight safety review to the pads.', Body: RoutingConsole },
+  sessions: { id: 'sessions', perms: ['session.manage'], label: 'Sessions', title: 'Poster & podium sessions', desc: 'Schedule sessions and select the podium teams.', Body: SessionsTab },
+  awards: { id: 'awards', perms: ['award.manage'], label: 'Awards', title: 'Awards', desc: 'Score-derived and manual awards for the ceremony.', Body: AwardsTab },
+  staff: { id: 'staff', perms: ['user.manage'], label: 'Staff & roles', title: 'Staff & access', desc: 'Add people by email, choose what they can do, and send their invitation.', Body: StaffConsole },
 };
 
 function initialSection(): SectionId {
@@ -76,8 +79,11 @@ function initialSection(): SectionId {
 
 export function ManageConsole() {
   const state = useEventState();
-  const { user, signOut } = useAuth();
-  const [section, setSection] = useState<SectionId>(initialSection);
+  const { user, memberships, signOut } = useAuth();
+  const [wanted, setSection] = useState<SectionId>(initialSection);
+  const shown = (id: SectionId) => !SECTIONS[id].perms || SECTIONS[id].perms.some((perm) => can(memberships, state.eventId, perm));
+  const section = shown(wanted) ? wanted : 'overview';
+  const nav = NAV.map((grp) => ({ ...grp, items: grp.items.filter(shown) })).filter((grp) => grp.items.length > 0);
   const pending = pendingSubmissions(state);
   const def = SECTIONS[section];
   const Body = def.Body;
@@ -115,7 +121,7 @@ export function ManageConsole() {
             <ViewAsPicker />
           </div>
           <nav className="cx-nav">
-            {NAV.map((grp) => (
+            {nav.map((grp) => (
               <div key={grp.group}>
                 <div className="cx-nav-label">{grp.group}</div>
                 {grp.items.map((id) => (

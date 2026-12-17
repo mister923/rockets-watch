@@ -191,7 +191,7 @@ try {
     if (i > 120) throw new Error(`the stack did not start\n${log}`);
     await new Promise((r) => setTimeout(r, 500));
   }
-  const current = (await request('GET', `/api/db/state?event=${EVENT}`)).body;
+  const current = await (await fetch(`${base}/api/db/state?event=${EVENT}`, { headers: { Authorization: `Bearer ${tokens.superAdmin}` } })).json();
   const teams = [['One', 'cedar-comet', '101'], ['Two', 'amber-arrow', '102']].map(([n, joinCode, teamNumber]) => ({ id: `t-${teamNumber}`, teamNumber, teamName: `Team ${n}`, universityName: 'Sample University', joinCode }));
   const version = current?.version ?? 1;
   const seeded = await fetch(`${base}/api/db/state?event=${EVENT}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens.superAdmin}`, 'If-Match': String(version) }, body: JSON.stringify({ ...current, eventId: EVENT, version: version + 1, meta: { ...(current?.meta ?? {}), name: 'IREC 2026' }, teams }) });
@@ -431,8 +431,9 @@ try {
     await page.context().close();
     const reg = await visitor(tokens.registration);
     await reg.goto(`${base}/manage?section=staff`);
-    await reg.locator('.acct-notice.error').waitFor();
-    await reg.screenshot({ path: join(shots, 'staff-not-allowed-1366.png') });
+    await reg.getByRole('button', { name: 'Submissions' }).waitFor();
+    for (const name of ['Staff & roles', 'Launch routes', 'Awards']) assert.equal(await reg.getByRole('button', { name }).count(), 0, name);
+    await reg.screenshot({ path: join(shots, 'registration-sections-1366.png') });
     await reg.context().close();
   });
   await test('viewing as somebody else shows their screen and saves nothing', async () => {

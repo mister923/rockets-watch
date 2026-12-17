@@ -14,6 +14,7 @@ const [base = 'http://localhost:8811', tokenFile = '.stack/tokens.json'] = proce
 assert.match(new URL(base).hostname, /^(localhost|127\.0\.0\.1)$/, 'local stacks only');
 const tokens = JSON.parse(readFileSync(tokenFile, 'utf8'));
 const EV = 'irec-2026';
+const CAT = 'select[aria-label^="Competition category, "]';
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 const contexts = [];
 const pageErrors = [];
@@ -48,28 +49,29 @@ async function open(context, path = '/salvo?ws=0') {
   page.on('pageerror', (e) => pageErrors.push(e.message));
   page.on('dialog', (d) => d.accept());
   await page.goto(base + path);
-  if (path.startsWith('/salvo')) await page.locator('.sv-cat').first().waitFor({ timeout: 30_000 });
+  if (path.startsWith('/salvo')) await page.locator(CAT).first().waitFor({ timeout: 30_000 });
   return page;
 }
 const teams = (await api('state')).teams;
 const name = (id) => teams.find((t) => t.id === id).teamName;
-const category = (page, id) => page.getByLabel(`Competition category — ${name(id)}`, { exact: true });
+/** The picker on a card in the first column. */
+const category = (page, id) => page.getByLabel(`Competition category, ${name(id)}`, { exact: true });
 /** Choose a category other than the current one, and return it. */
 async function change(page, id) {
   const select = category(page, id);
-  const next = await select.evaluate((el) => [...el.options].map((o) => o.value).filter((v) => v && v !== el.value)[0]);
+  const next = await select.evaluate((el) => [...el.options].map((o) => o.value).filter((v) => v && !v.includes(':') && v !== el.value)[0]); // COTS splits into (s) and (h), so its value is not the stored category
   await select.selectOption(next);
   return next;
 }
 const outbox = (page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('rw-outbox:')).length);
-const alertText = async (page) => (await page.locator('p[role=alert]').allTextContents())[0] ?? '';
+const alertText = async (page) => (await page.locator('[role=alert], .event-wait').allTextContents())[0] ?? '';
 async function test(what, run) {
   try { await run(); console.log(`PASS ${what}`); } catch (error) { failed++; console.log(`FAIL ${what}\n     ${String(error.message).split('\n').slice(0, 6).join('\n     ')}`); }
 }
 
 // Only teams whose name is unique and that the board lists can be picked by label.
 const a = await operator('rso'); const b = await operator('superAdmin');
-const listed = await a.page.locator('.sv-cat').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label').replace('Competition category — ', '')));
+const listed = await a.page.locator(CAT).evaluateAll((els) => els.map((el) => el.getAttribute('aria-label').replace('Competition category, ', '')));
 const ids = teams.filter((t) => listed.filter((n) => n === t.teamName).length === 1).map((t) => t.id);
 assert.ok(ids.length >= 12, 'enough teams on the board');
 const [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12] = ids;
@@ -142,12 +144,12 @@ await test('a practice edit followed at once by a reload is kept, and never reac
   for (let i = 0; i < 3; i++) {
     const x = await change(page, T10);
     await page.reload();
-    await page.locator('.sv-cat').first().waitFor();
+    await page.locator(CAT).first().waitFor();
     assert.equal(await category(page, T10).inputValue(), x);
   }
   for (let i = 0; i < 230; i++) await change(page, T11);
   const last = await category(page, T11).inputValue();
-  await page.reload(); await page.locator('.sv-cat').first().waitFor();
+  await page.reload(); await page.locator(CAT).first().waitFor();
   assert.equal(await category(page, T11).inputValue(), last);
   const kept = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('rw-practice:')).length);
   assert.ok(kept < 200, `${kept} practice entries left unfolded`);
@@ -155,19 +157,17 @@ await test('a practice edit followed at once by a reload is kept, and never reac
 });
 await test('a viewer can add a note', async () => {
   const { page } = await operator('viewer');
-  await page.locator('.sv-team').first().waitFor({ timeout: 3000 }).catch(() => {});
-  await page.getByText(name(T1), { exact: true }).first().click();
-  await page.locator('.sv-notes').evaluate((el) => { el.disabled = false; });
+  await page.locator('.sv-team', { hasText: name(T1) }).first().click();
   const text = `Viewer note ${Date.now()}`;
-  await page.locator('.sv-note-input').fill(text);
-  await page.locator('.sv-note-add').click();
+  await page.getByLabel('Add note').fill(text);
+  await page.getByRole('button', { name: 'ADD NOTE' }).click();
   const id = await until('the note on the server', async () => (await api('state')).teams.find((t) => t.notes?.some((n) => n.text === text))?.id);
   assert.ok(id); assert.equal(await alertText(page), ''); assert.equal(await outbox(page), 0);
 });
 await test('a viewer who tries to change a pad or a team is refused, told so, and not blocked', async () => {
   const { page } = await operator('viewer', '/salvo?ws=0', { as: 'rso' });
   const pad = (await api('state')).pads.find((p) => !p.currentTeamId && p.status === 'open' && !p.outOfService);
-  await page.locator(`button[title^="${pad.label} "], button[title^="${pad.label} —"]`).first().click();
+  await page.getByRole('button', { name: `${pad.label}, no team`, exact: true }).first().click();
   await until('the refusal', async () => /Not saved: Your role cannot change pads \(Pad .+\)\. That change was undone\./.test(await alertText(page)));
   const before = await category(page, T12).inputValue();
   await change(page, T12);
@@ -215,7 +215,7 @@ await test('an expired sign-in keeps edits until the next sign-in', async () => 
   await page.evaluate((t) => localStorage.setItem('rw-auth-token', `${t}x`), tokens.rso);
   await page.waitForTimeout(3500);
   const pad = (await api('state')).pads.find((p) => !p.currentTeamId && p.status === 'open' && !p.outOfService);
-  await page.locator(`button[title^="${pad.label} "], button[title^="${pad.label} —"]`).first().click();
+  await page.getByRole('button', { name: `${pad.label}, no team`, exact: true }).first().click();
   await until('the explanation', async () => /Your sign-in has expired/.test(await alertText(page)));
   assert.ok(!(await api(`pads/${pad.id}`)).outOfService);
   await page.evaluate((t) => localStorage.setItem('rw-auth-token', t), tokens.rso);
@@ -243,13 +243,13 @@ await test('with no server and no saved copy nothing is invented; with a saved c
   await fresh.route('**/api/db/**', (route) => route.abort());
   const page = await fresh.newPage(); await page.goto(`${base}/salvo?ws=0`);
   await until('an explanation', async () => /server cannot be reached/.test(await alertText(page)));
-  assert.equal(await page.locator('.sv-cat').count(), 0);
+  assert.equal(await page.locator(CAT).count(), 0);
   await fresh.unroute('**/api/db/**');
-  await page.locator('.sv-cat').first().waitFor({ timeout: 40_000 });
+  await page.locator(CAT).first().waitFor({ timeout: 40_000 });
   await until('a saved copy', () => page.evaluate(() => new Promise((r) => { const q = indexedDB.open('rw-event-data', 1); q.onsuccess = () => { const g = q.result.transaction('copies').objectStore('copies').getAllKeys(); g.onsuccess = () => { q.result.close(); r(g.result.length > 0); }; }; })));
   await fresh.route('**/api/db/**', (route) => route.abort());
   await page.reload();
-  await page.locator('.sv-cat').first().waitFor();
+  await page.locator(CAT).first().waitFor();
   assert.match(await alertText(page), /Offline: showing the copy saved on this device/);
 });
 await test('the public pages work signed out, and the overlay needs no account', async () => {

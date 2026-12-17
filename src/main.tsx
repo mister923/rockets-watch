@@ -22,6 +22,7 @@ import { CertificatePage } from './routes/CertificatePage';
 import { CertificateVerifyPage } from './routes/CertificateVerifyPage';
 import { PageGate } from './routes/PageGate';
 import { AuthGate } from './routes/AuthGate';
+import { EventGate } from './routes/EventGate';
 import { AccountPage } from './routes/AccountPage';
 import { AccountMenu } from './components/AccountMenu';
 import { ActiveEventProvider, useActiveEvent } from './eventData/ActiveEventProvider';
@@ -256,15 +257,15 @@ createRoot(document.getElementById('root')!).render(
         {/* OBS loads the overlay unattended with ?gate=<hash>; everything below is for people with an account. */}
         <Route path="/overlay" element={<PageGate><OverlayPage /></PageGate>} />
         <Route path="/field-voice" element={<AuthGate page={PAGES.fieldVoice}><FieldVoicePage /></AuthGate>} />
-        <Route path="/controller" element={<AuthGate page={PAGES.controller}><ControllerPage /></AuthGate>} />
+        <Route path="/controller" element={<AuthGate page={PAGES.controller}><EventGate><ControllerPage /></EventGate></AuthGate>} />
         <Route path="/control" element={<AuthGate page={PAGES.control}><ControlPage /></AuthGate>} />
-        <Route path="/companion" element={<AuthGate page={PAGES.companion}><CompanionPage /></AuthGate>} />
-        <Route path="/dev-preview" element={<AuthGate page={PAGES.devPreview}><DevPreviewPage /></AuthGate>} />
-        <Route path="/input" element={<AuthGate page={PAGES.input}><InputPage /></AuthGate>} />
-        <Route path="/salvo" element={<AuthGate page={PAGES.salvo}><SalvoBoardPage /></AuthGate>} />
-        <Route path="/freq" element={<AuthGate page={PAGES.freq}><FreqDeskPage /></AuthGate>} />
-        <Route path="/judge" element={<AuthGate page={PAGES.judge}><JudgePage /></AuthGate>} />
-        <Route path="/manage" element={<AuthGate page={PAGES.manage}><ManageConsole /></AuthGate>} />
+        <Route path="/companion" element={<AuthGate page={PAGES.companion}><EventGate><CompanionPage /></EventGate></AuthGate>} />
+        <Route path="/dev-preview" element={<AuthGate page={PAGES.devPreview}><EventGate><DevPreviewPage /></EventGate></AuthGate>} />
+        <Route path="/input" element={<AuthGate page={PAGES.input}><EventGate><InputPage /></EventGate></AuthGate>} />
+        <Route path="/salvo" element={<AuthGate page={PAGES.salvo}><EventGate ownStatus><SalvoBoardPage /></EventGate></AuthGate>} />
+        <Route path="/freq" element={<AuthGate page={PAGES.freq}><EventGate><FreqDeskPage /></EventGate></AuthGate>} />
+        <Route path="/judge" element={<AuthGate page={PAGES.judge}><EventGate><JudgePage /></EventGate></AuthGate>} />
+        <Route path="/manage" element={<AuthGate page={PAGES.manage}><EventGate><ManageConsole /></EventGate></AuthGate>} />
         <Route path="/competition-manager" element={<Navigate to="/manage" replace />} />
         <Route path="/admin/events" element={<AuthGate page={PAGES.events}><EventsAdminPage /></AuthGate>} />
         {/* Certificate Studio is deliberately not on the landing page. */}

@@ -19,6 +19,7 @@
     "test:auth": "node server/auth.test.mjs",
     "test:feedback": "node scripts/test-jim-feedback.mjs && node scripts/test-account-access.mjs && node scripts/test-event-revisions.mjs",
     "test:salvo:browser": "node scripts/test-salvo-browser.mjs",
+    "test:companion:browser": "node scripts/test-companion-browser.mjs",
     "test:accounts:browser": "node scripts/test-account-browser.mjs",
     "test:fuzzy": "node --experimental-strip-types src/lib/fuzzy.test.ts",
     "test:app": "node scripts/test-app-walk.mjs",

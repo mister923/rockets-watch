@@ -262,3 +262,11 @@
   .cx-app:has(.staff) .cx-side { width: auto; height: auto; max-height: 45vh; overflow-y: auto; border-right: 0; border-bottom: 1px solid var(--border); }
   .cx-app:has(.staff) .cx-main { overflow: visible; }
 }
+
+/* ---- event loading and save problems, on every staff page ---- */
+.event-wait { margin: 20vh auto; font-size: 17px; text-align: center; color: var(--text); }
+.event-problem {
+  position: fixed; z-index: 900; left: 50%; bottom: 16px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 14px; max-width: min(720px, calc(100vw - 32px)); padding: 12px 16px;
+  font-size: 15px; font-weight: 600; background: var(--bg-raised); color: var(--lower); border: 2px solid var(--lower); border-radius: var(--radius);
+}
