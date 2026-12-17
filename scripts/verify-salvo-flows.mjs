@@ -7,23 +7,16 @@
  * non-zero on any failed check.
  */
 import { chromium } from 'playwright-core';
-import { createHmac } from 'node:crypto';
+import { devSession } from '../server/auth.mjs';
 
 const base = process.argv[2] || 'http://localhost:5173';
 const EVENT = 'salvo-demo';
 const GATE_HASH = 'a5445a415105c40dfcf90d79ca3d97d769f17df0b333897b7abf32b6bfbc342a';
 const ADMIN_EMAIL = process.argv[3] || 'matthewryan923@gmail.com';
 
-// Sign in (dev passwordless code is derived from the shared dev secret) so the
-// AuthGate lets us in and writes pass server-side enforcement.
-const DEV_SECRET = 'dev-insecure-auth-secret-change-me';
-const loginCode = (email) => {
-  const w = Math.floor(Date.now() / 600000);
-  return String(createHmac('sha256', DEV_SECRET).update(`code:${email.toLowerCase()}:${w}`).digest().readUInt32BE(0) % 1000000).padStart(6, '0');
-};
-const verifyRes = await (await fetch(`${base}/api/auth/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: ADMIN_EMAIL, code: loginCode(ADMIN_EMAIL) }) })).json();
-const AUTH_TOKEN = verifyRes.token;
-if (!AUTH_TOKEN) { console.error('login failed — run scripts/seed-staff.mjs first'); process.exit(1); }
+// A session for the dev database, so the AuthGate lets us in and writes pass
+// server-side enforcement. Run this on the machine that runs the dev server.
+const AUTH_TOKEN = devSession(ADMIN_EMAIL);
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--use-gl=angle', '--use-angle=gl-egl', '--enable-gpu'] });
 const ctx = await browser.newContext({ viewport: { width: 3200, height: 1400 } });
