@@ -18,6 +18,7 @@ import { AwardsTab } from '../input/AwardsTab';
 import { JudgeAssign } from './JudgeAssign';
 import { StaffConsole } from './StaffConsole';
 import { RocketsManage } from './RocketsManage';
+import { RoutingConsole } from './RoutingConsole';
 import { ViewAsPicker } from '../../components/ViewAsPicker';
 import { CoachMarks, CoachTipsButton } from '../../components/CoachMarks';
 import { getPreset, PresetService, DEFAULT_PRESET_ID } from '../../eventData/presets';
@@ -28,7 +29,7 @@ import '../../styles/console.css';
 type SectionId =
   | 'overview' | 'teams' | 'rockets' | 'submissions' | 'fees'
   | 'checkpoints' | 'rubrics' | 'judges' | 'scoring'
-  | 'sessions' | 'awards' | 'staff';
+  | 'sessions' | 'awards' | 'staff' | 'routing';
 
 interface SectionDef {
   id: SectionId;
@@ -42,6 +43,7 @@ const NAV: { group: string; items: SectionId[] }[] = [
   { group: 'Overview', items: ['overview'] },
   { group: 'Registration', items: ['teams', 'rockets', 'submissions', 'fees'] },
   { group: 'Pre-event judging', items: ['checkpoints', 'rubrics', 'judges', 'scoring'] },
+  { group: 'Launch day', items: ['routing'] },
   { group: 'Ceremony', items: ['sessions', 'awards'] },
   { group: 'Staff & access', items: ['staff'] },
 ];
@@ -56,6 +58,7 @@ const SECTIONS: Record<SectionId, SectionDef> = {
   rubrics: { id: 'rubrics', label: 'Rubrics', title: 'Rubrics', desc: 'The scoring rubrics judges use, validated against the scoring engine.', Body: RubricsTab },
   judges: { id: 'judges', label: 'Judge assignment', title: 'Judges & assignment', desc: 'Add judges and assign which teams each one scores.', Body: JudgeAssign },
   scoring: { id: 'scoring', label: 'Scoring', title: 'Scoring & standings', desc: 'Consolidated multi-judge scores, penalties, and publishing.', Body: ScoringTab },
+  routing: { id: 'routing', label: 'Launch routes', title: 'Launch-day routes', desc: 'Choose the path each type of rocket follows, from flight safety review to the pads.', Body: RoutingConsole },
   sessions: { id: 'sessions', label: 'Sessions', title: 'Poster & podium sessions', desc: 'Schedule sessions and select the podium teams.', Body: SessionsTab },
   awards: { id: 'awards', label: 'Awards', title: 'Awards', desc: 'Score-derived and manual awards for the ceremony.', Body: AwardsTab },
   staff: { id: 'staff', label: 'Staff & roles', title: 'Staff & access', desc: 'Grant and revoke org roles (RSO, launch ops, admins…). Sign-in is passwordless, so a grant is the invite.', Body: StaffConsole },
@@ -141,7 +144,7 @@ export function ManageConsole() {
           </div>
           <div className="cx-page wide">
             <div className="cx-page-head">
-              <div className="cx-eyebrow">Pre-event</div>
+              <div className="cx-eyebrow">{NAV.find((g) => g.items.includes(def.id))?.group}</div>
               <h1>{def.title}</h1>
               <p className="cx-page-desc">{def.desc}</p>
             </div>

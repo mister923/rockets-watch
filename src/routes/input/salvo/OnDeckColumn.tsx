@@ -27,12 +27,16 @@ function PadRow({ slot: { pad, entry }, first = [] }: { slot: SalvoSlot; first?:
   }
   const solidPad = pad.group === 'solid';
   const toComplete = <button type="button" className="sv-btn" onClick={() => SalvoService.deckBackToQueue(entry.team.id)}>← FFSR COMPLETE</button>;
+  const toWaiting = (
+    <button type="button" className="sv-btn" aria-label={`Take ${entry.team.teamName} off ${pad.label}`}
+      title="Back to the teams waiting for a pad" onClick={() => SalvoService.clearSlot(entry.team.id)}>↓</button>
+  );
   return (
     <TeamCard e={entry} pad={pad.label} disabled={!edit}>
       {pad.outOfService && <div className="sv-finding">{pad.label} is out of service. Choose another pad.</div>}
       <div className="sv-actions">
         <FreqToggle entry={entry} />
-        {solidPad && toComplete}
+        {solidPad && (entry.group === 'solid' ? toComplete : toWaiting)}
       </div>
       <div className="sv-actions">
         {solidPad ? (
@@ -44,10 +48,7 @@ function PadRow({ slot: { pad, entry }, first = [] }: { slot: SalvoSlot; first?:
             const result = SalvoService.sendToPad(entry.team.id, pad.id);
             if (!result.ok) notify(result.error ?? 'That team could not be moved.');
           }}>SEND TO {pad.label}</button>
-          {entry.group === 'solid' ? toComplete : (
-            <button type="button" className="sv-btn" aria-label={`Take ${entry.team.teamName} off ${pad.label}`}
-              title="Back to the teams waiting for a pad" onClick={() => SalvoService.clearSlot(entry.team.id)}>↓</button>
-          )}
+          {entry.group === 'solid' ? toComplete : toWaiting}
         </>}
       </div>
     </TeamCard>

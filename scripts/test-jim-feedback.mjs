@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 
 const state = { eventId: 'irec-2026', version: 1, teams: [], rockets: [], assignments: [], pads: [], flights: [], audit: [], meta: {}, range: {}, opsPipelines: [] };
 globalThis.feedbackTestStore = { get: () => state, update(fn) { fn(state); state.version++; } };
-const bundle = await build({ stdin: { contents: `export * from './src/eventData/salvo.ts'; export * from './src/eventData/salvoService.ts'; export * from './src/eventData/categories.ts'; export * from './src/eventData/padAllocation.ts'; export * from './src/eventData/feedbackImport.ts'; export * from './src/eventData/roles.ts'; export * from './src/eventData/pads.ts';`, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'esm', write: false,
+const bundle = await build({ stdin: { contents: `export * from './src/eventData/salvo.ts'; export * from './src/eventData/salvoService.ts'; export * from './src/eventData/categories.ts'; export * from './src/eventData/padAllocation.ts'; export * from './src/eventData/feedbackImport.ts'; export * from './src/eventData/roles.ts'; export * from './src/eventData/pads.ts'; export * from './src/eventData/opsCategory.ts'; export * from './src/eventData/routingService.ts';`, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'esm', write: false,
   plugins: [{ name: 'memory-store', setup(b) { b.onResolve({ filter: /(^|\/)EventStore$/ }, () => ({ path: 'test-store', namespace: 'test' })); b.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export const getEventStore=()=>globalThis.feedbackTestStore; export const nowISO=()=>new Date().toISOString(); export const newId=()=>crypto.randomUUID(); export const DEFAULT_EVENT_ID="irec-2026"; export const resolveActiveEventId=()=>DEFAULT_EVENT_ID;' })); } }] });
 const m = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 let passed = 0;
@@ -47,8 +47,8 @@ test('16 Sep: a motor type stored as the category resolves from the PR3 division
 test('16 Sep: COTS splits by motor, a manual choice beats PR3, the competition category is the same', () => {
   const t = { category: '30k-cots' };
   assert.equal(m.teamOpsCategory(t, { propulsionType: 'Solid' }).label, '30K COTS (s)'); assert.equal(m.teamOpsCategory(t, { propulsionType: 'Hybrid' }).label, '30K COTS (h)');
-  assert.equal(m.padGroupForTeam(t, { propulsionType: 'Hybrid' }), 'hybrid'); assert.equal(m.padGroupForTeam({ ...t, motorSubtype: 's' }, { propulsionType: 'Hybrid' }), 'solid');
-  assert.equal(m.padGroupForTeam({ category: '5k-liquid' }), 'hybrid');
+  assert.equal(m.padGroupForTeam({}, t, { propulsionType: 'Hybrid' }), 'hybrid'); assert.equal(m.padGroupForTeam({}, { ...t, motorSubtype: 's' }, { propulsionType: 'Hybrid' }), 'solid');
+  assert.equal(m.padGroupForTeam({}, { category: '5k-liquid' }), 'hybrid');
 });
 test('16 Sep: pads are A1-D5, H1-H8 and MS1-MS4', () => {
   const labels = m.standardPads().map((p) => p.label); assert.equal(labels.length, 32); for (const l of ['D5', 'H8', 'MS4']) assert.ok(labels.includes(l)); assert.ok(!labels.includes('A6'));
@@ -69,5 +69,20 @@ test('16 Sep: a two-stage team leaving the deck waits for RECALL at the prep are
 });
 test('16 Sep: PR3 import accepts its own category wording', () => {
   const plan = m.planFeedbackImport(state, [{ teamNumber: 603, category: '30K COTS (h)' }]); assert.deepEqual(plan.errors, []); assert.equal(plan.teams[0].patch.category, '30k-cots'); assert.equal(plan.teams[0].patch.motorSubtype, 'h');
+});
+test('routes: defaults hold, an event can change one type, the booster stays, and reset restores it', () => {
+  state.teams.push({ id: 't5', teamNumber: 5, teamName: 'Fifth', category: '30k-twostage' }, { id: 't6', teamNumber: 6, teamName: 'Sixth', category: '10k-liquid' });
+  const entry = (id) => m.salvoBoard(state).entries.find((x) => x.team.id === id);
+  assert.deepEqual([entry('t5').group, entry('t6').group], ['multistage', 'hybrid']);
+  m.RoutingService.set('30k-twostage', 'hybrid'); m.RoutingService.set('10k-liquid', 'solid');
+  assert.deepEqual([entry('t5').group, entry('t5').twoStage, entry('t6').group], ['hybrid', true, 'solid']);
+  assert.ok(m.recoverySections(undefined, undefined, entry('t5').twoStage).some((x) => x.section === 'booster'));
+  assert.throws(() => m.RoutingService.set('nonsense', 'solid'), /Unknown/);
+  m.RoutingService.set('10k-liquid', 'hybrid'); assert.deepEqual(state.opsPipelines[0].routes, { '30k-twostage': 'hybrid' });
+  m.RoutingService.reset(); assert.deepEqual([entry('t5').group, entry('t6').group], ['multistage', 'hybrid']);
+});
+test('routes: only event administrators may change them', () => {
+  for (const role of ['rso', 'launchOps', 'queueManager', 'padManager', 'registration', 'viewer']) assert.equal(m.authorizeDbWrite([{ role, eventId: 'one' }], 'one', 'opsPipelines'), false, role);
+  assert.equal(m.authorizeDbWrite([{ role: 'eventAdmin', eventId: 'one' }], 'one', 'opsPipelines'), true);
 });
 console.log(`${passed} feedback regression checks passed`);

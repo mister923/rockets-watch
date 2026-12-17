@@ -103,7 +103,7 @@ export function TeamPanel({ entry: e, onClose }: { entry: SalvoEntry; onClose: (
   const controls = rocket?.activeControlsFitted ?? (!!rocket?.activeControls?.trim() && !/^(no|none|n\/?a|false)\.?$/i.test(rocket.activeControls.trim()));
   const locked = !!a?.lockConfirmedAt;
   const notes = teamNotes(team.notes);
-  const sections = f ? recoverySections(rocket, f, e.group) : [];
+  const sections = f ? recoverySections(rocket, f, e.twoStage) : [];
   const radios = rocket?.radios ?? [];
   const ops = teamOpsCategory(team, rocket);
   const desk = may.fly || may.queue || may.pad;

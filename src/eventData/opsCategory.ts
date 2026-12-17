@@ -12,7 +12,7 @@
  * ONE competition category ('10k-cots'); only Team.motorSubtype differs.
  */
 import { IREC2026_CATEGORIES } from '../scoring/irec2026';
-import type { PadGroup, Rocket, Team } from './types';
+import type { EventState, PadGroup, Rocket, Team } from './types';
 
 export type MotorSubtype = 's' | 'h';
 
@@ -23,8 +23,16 @@ export interface OpsCategory {
   category: string;
   motor?: MotorSubtype;
   label: string;
-  group: PadGroup;
+  /** Standard route. Unset = decided by the rocket itself (demonstrations). */
+  group?: PadGroup;
 }
+
+/** The launch-day routes, named after the pads they end at. */
+export const ROUTES: { group: PadGroup; label: string; steps: string }[] = [
+  { group: 'solid', label: 'Solids', steps: 'review tables, FFSR complete, then pads A1 to D5 as a salvo' },
+  { group: 'multistage', label: 'Two-stage', steps: 'prep area, on deck, then pads MS1 to MS4 one at a time' },
+  { group: 'hybrid', label: 'Hybrids', steps: 'prep area, on deck, then pads H1 to H8 one at a time' },
+];
 
 /** The one order used by the NOT YET REPORTED list and by every category picker. */
 export const OPS_CATEGORIES: OpsCategory[] = [
@@ -40,7 +48,7 @@ export const OPS_CATEGORIES: OpsCategory[] = [
   { key: '30k-srad-hybrid', category: '30k-srad-hybrid', label: '30K SRAD - H', group: 'hybrid' },
   { key: '5k-liquid', category: '5k-liquid', label: '5K LIQUIDS', group: 'hybrid' },
   { key: '10k-liquid', category: '10k-liquid', label: '10K LIQUIDS', group: 'hybrid' },
-  { key: 'demo', category: 'demo', label: 'DEMO', group: 'solid' },
+  { key: 'demo', category: 'demo', label: 'DEMO' },
 ];
 
 const IDS = new Set(IREC2026_CATEGORIES.map((c) => c.id));
@@ -94,9 +102,22 @@ export function teamOpsCategory(team?: CategoryTeam, rocket?: Rocket): OpsCatego
   return options.find((c) => c.motor === motor);
 }
 
-/** Which route and pads a team uses. Follows the category, then the rocket. */
-export function padGroupForTeam(team?: CategoryTeam, rocket?: Rocket): PadGroup {
-  const ops = teamOpsCategory(team, rocket);
-  if (ops && ops.category !== 'demo') return ops.group;
-  return isStaged(rocket) ? 'multistage' : isHybridMotor(rocket) ? 'hybrid' : 'solid';
+/** Anything carrying the event's pipeline, where an administrator's route choices are kept. */
+export type RouteSettings = Pick<EventState, 'opsPipelines'>;
+
+/** A type's route: the event's own choice, else the standard one. */
+export function routeForType(s: RouteSettings, type: OpsCategory): PadGroup | undefined {
+  const chosen = s.opsPipelines?.[0]?.routes?.[type.key];
+  return ROUTES.some((r) => r.group === chosen) ? chosen : type.group;
+}
+
+/** Which route and pads a team uses at this event. */
+export function padGroupForTeam(s: RouteSettings, team?: CategoryTeam, rocket?: Rocket): PadGroup {
+  const type = teamOpsCategory(team, rocket);
+  return (type && routeForType(s, type)) ?? (isStaged(rocket) ? 'multistage' : isHybridMotor(rocket) ? 'hybrid' : 'solid');
+}
+
+/** Does the rocket have a booster to recover? A fact about the rocket, whatever route it takes. */
+export function isTwoStage(team?: CategoryTeam, rocket?: Rocket): boolean {
+  return !!teamCategory(team, rocket)?.endsWith('twostage') || isStaged(rocket);
 }

@@ -1,6 +1,6 @@
 import type { EventState } from '../../eventData/types';
 import { OpsService } from '../../eventData/opsService';
-import { eligiblePads, padGroupForRocket, recoveryClock } from '../../eventData/padAllocation';
+import { eligiblePads, padGroupForTeam, recoveryClock } from '../../eventData/padAllocation';
 import { PadService } from '../../eventData/services';
 
 /** Launch-day pipeline board — one row per team, advancing through ops steps. */
@@ -37,7 +37,7 @@ export function OpsTab({ state }: { state: EventState }) {
               {state.teams.map((team) => {
                 const a = OpsService.assignmentFor(team.id);
                 const rocket = state.rockets.find((r) => r.teamId === team.id);
-                const bank = padGroupForRocket(rocket, team.category);
+                const bank = padGroupForTeam(state, team, rocket);
                 const atPad = stepKind(a?.opsStepKey) === 'pad';
                 const flight = flightFor(team.id);
                 const rc = recoveryClock(flight);

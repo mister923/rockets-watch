@@ -273,6 +273,34 @@ await check('J6 K1-K3', 'hybrid pads H1 to H8; a solid can be planned on one and
   await card.getByRole('button', { name: '← FFSR COMPLETE' }).click();
   await inCol(p, DONE, solid).waitFor();
 });
+await check('ROUTES', 'an event admin changes a type\'s route, teams in progress move after a confirmation, reset restores it', async () => {
+  await saved(p);
+  const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  context.setDefaultTimeout(8000);
+  await context.addInitScript((t) => localStorage.setItem('rw-auth-token', t), tokens.eventAdmin);
+  const admin = await context.newPage();
+  admin.on('pageerror', (e) => pageErrors.push(`eventAdmin /manage: ${e.message}`));
+  await admin.goto(`${base}/manage?section=routing`);
+  const row = admin.locator('tr[data-type="30k-cots:h"]');
+  await row.waitFor({ timeout: 30000 });
+  assert.equal(await admin.locator('tr[data-type]').count(), KEYS.length);
+  for (const type of ['5k-liquid', '10k-liquid']) assert.equal(await admin.locator(`tr[data-type="${type}"] select`).inputValue(), 'hybrid');
+  if (shots) await admin.screenshot({ path: `${shots}/routes-1366.png` });
+  await row.locator('select').selectOption('solid');
+  await row.getByText(/will move now/).waitFor();
+  await row.getByRole('button', { name: 'Change route' }).click();
+  await cardIn(p.locator('[aria-label="Solids pads"]'), cotsH).waitFor({ timeout: 20000 });
+  await admin.getByRole('button', { name: 'Return all to standard' }).click();
+  await cardIn(group(p, 'Hybrid pads').locator('.sv-unslotted'), cotsH).waitFor({ timeout: 20000 });
+  await context.close();
+  const rso = await browser.newContext();
+  await rso.addInitScript((t) => localStorage.setItem('rw-auth-token', t), tokens.rso);
+  const other = await rso.newPage();
+  await other.goto(`${base}/manage?section=routing`);
+  await other.waitForTimeout(2500);
+  assert.equal(await other.locator('tr[data-type]').count(), 0, 'an RSO cannot open it');
+  await rso.close();
+});
 const modal = p.locator('.sv-modal');
 const field = (label) => modal.getByLabel(label, { exact: true }).last();
 await check('G1 G2 G4-G7', 'panel: plain zero, layout, wording, same category list, no ABOUT', async () => {

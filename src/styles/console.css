@@ -475,3 +475,7 @@ th.cx-num { text-align: right; }
 .cx-chip-x:hover { opacity: 1; color: var(--lower, #d64545); }
 .cx-card.cx-warn { border-color: var(--lower, #d64545); }
 .cx-card.cx-warn h2 { color: var(--lower, #d64545); }
+
+/* ---- launch-day routes ---- */
+.cx-routes { margin: 0.6rem 0 1rem; padding-left: 1.2rem; line-height: 1.6; }
+.cx-table select { min-height: 32px; padding: 0.2rem 0.4rem; font-size: 0.88rem; background: var(--bg-raised); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius); }

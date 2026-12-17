@@ -30,4 +30,6 @@ export interface OpsPipeline {
   steps: OpsStep[];
   createdAt: ISODate;
   updatedAt: ISODate;
+  /** Route per rocket type (OPS_CATEGORIES key) where the event differs from the standard one. */
+  routes?: Record<string, 'solid' | 'hybrid' | 'multistage'>;
 }

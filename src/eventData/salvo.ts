@@ -31,7 +31,7 @@ import type {
   SalvoPlan,
   Team,
 } from './types';
-import { padGroupForTeam } from './padAllocation';
+import { isTwoStage, padGroupForTeam } from './opsCategory';
 
 export type SalvoStage =
   | 'registered'    // not yet reported for FFSR
@@ -112,7 +112,10 @@ export interface SalvoEntry {
   flight?: Flight;
   /** The pad the team is on (on_pad/launched) or hand-slotted for (on_deck). */
   pad?: LaunchPad;
+  /** The route this team follows at this event. */
   group: PadGroup;
+  /** Has a booster to recover, whatever its route. */
+  twoStage: boolean;
   stage: SalvoStage;
   /** Recovery net (Ch 3–6) once launched; earlier stages carry no channel chip. */
   channel?: number;
@@ -257,10 +260,10 @@ export interface RecoverySection {
  * back, and surrenders on its own. A rocket with no declared radios still has
  * one implicit "rocket" section so single-section teams read the same way.
  */
-export function recoverySections(rocket?: Rocket, flight?: Flight, group?: PadGroup): RecoverySection[] {
+export function recoverySections(rocket?: Rocket, flight?: Flight, twoStage = false): RecoverySection[] {
   const declared = [...new Set((rocket?.radios ?? []).map((u) => u.section))];
   const sections: RocketSection[] = [...new Set<RocketSection>(['rocket', ...declared,
-    ...(group === 'multistage' || /[2-9]\s*[- ]?stage/i.test(rocket?.staging ?? '') || (rocket?.ork?.rocket?.stageCount ?? 1) > 1 ? ['booster' as const] : []),
+    ...(twoStage || /[2-9]\s*[- ]?stage/i.test(rocket?.staging ?? '') || (rocket?.ork?.rocket?.stageCount ?? 1) > 1 ? ['booster' as const] : []),
     ...(rocket?.deployedPayload ? ['payload' as const] : []),
     ...Object.keys(flight?.sectionsRecovered ?? {}) as RocketSection[],
     ...Object.keys(flight?.sectionsDispatched ?? {}) as RocketSection[],
@@ -355,7 +358,7 @@ export function salvoBoard(s: EventState): SalvoBoardModel {
     const assignment = s.assignments.find((a) => a.teamId === team.id);
     const rocket = s.rockets.find((r) => r.teamId === team.id);
     const flight = salvoFlightForTeam(s, team.id);
-    const group = padGroupForTeam(team, rocket);
+    const group = padGroupForTeam(s, team, rocket);
     const stage = stageFor(s, ffsrKey, group, assignment, flight);
     const padId = flight?.padId ?? assignment?.padId;
     const pad = padId ? s.pads.find((p) => p.id === padId) : undefined;
@@ -366,6 +369,7 @@ export function salvoBoard(s: EventState): SalvoBoardModel {
       flight,
       pad,
       group,
+      twoStage: isTwoStage(team, rocket),
       stage,
       // A solid back at the review tables is in review again, whatever its history.
       ffsrFailed: !!assignment?.ffsrFailedAt && (stage === 'ffsr_ready' || (stage === 'ffsr_in' && group !== 'solid')),

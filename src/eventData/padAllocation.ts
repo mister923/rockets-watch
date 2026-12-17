@@ -8,9 +8,9 @@ import type { EventState, Flight, LaunchPad, PadGroup, Rocket } from './types';
 
 export { padGroupForTeam } from './opsCategory';
 
-/** Route for a rocket given a raw category id. Prefer padGroupForTeam when you have the team. */
+/** Standard route for a raw category id, with no event settings (seeding scripts). Use padGroupForTeam in the app. */
 export function padGroupForRocket(rocket?: Rocket, category?: string): PadGroup {
-  return padGroupForTeam({ category }, rocket);
+  return padGroupForTeam({}, { category }, rocket);
 }
 
 /**
@@ -27,7 +27,7 @@ export function padIsOccupied(pad: LaunchPad): boolean {
 }
 
 export function eligiblePads(state: EventState, teamId: string): LaunchPad[] {
-  const group = padGroupForTeam(state.teams.find((t) => t.id === teamId), state.rockets.find((r) => r.teamId === teamId));
+  const group = padGroupForTeam(state, state.teams.find((t) => t.id === teamId), state.rockets.find((r) => r.teamId === teamId));
   return state.pads.filter((p) => p.group === group && padIsFree(p));
 }
 

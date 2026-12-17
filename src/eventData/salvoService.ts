@@ -23,6 +23,7 @@ import { getEventStore, newId, nowISO } from './EventStore';
 import { OpsService } from './opsService';
 import { LaunchService, PadService, QueueService } from './services';
 import { FFSR_START_STAMP, ffsrStepKey, initialSafetyStatus, recoverySections, recoveryRadio } from './salvo';
+import { isTwoStage } from './opsCategory';
 import { padGroupForTeam, padIsFree, padIsOccupied } from './padAllocation';
 import type { EventState, Flight, LaunchAssignment, RocketSection } from './types';
 
@@ -54,7 +55,7 @@ function patchFlight(id: string, fn: (f: Flight) => void): void {
 }
 
 const groupOf = (s: EventState, teamId?: string) =>
-  padGroupForTeam(s.teams.find((t) => t.id === teamId), s.rockets.find((r) => r.teamId === teamId));
+  padGroupForTeam(s, s.teams.find((t) => t.id === teamId), s.rockets.find((r) => r.teamId === teamId));
 
 /** Teams can have panel entries (altitude, radio, video) before they check in. */
 function ensureAssignment(teamId: string): LaunchAssignment | undefined {
@@ -613,7 +614,7 @@ export const SalvoService = {
       f.sectionsDispatched = dispatched;
       f.updatedAt = nowISO();
       const rocket = s.rockets.find((r) => r.id === f.rocketId);
-      const list = recoverySections(rocket, f, groupOf(s, f.teamId)).map((sec) => sec.section);
+      const list = recoverySections(rocket, f, isTwoStage(s.teams.find((t) => t.id === f.teamId), rocket)).map((sec) => sec.section);
       allDone = list.every((sec) => f.sectionsRecovered?.[sec]);
       for (const unit of rocket?.radios ?? []) {
         if (unit.section === section) unit.surrenderedAt = nowISO();
@@ -641,7 +642,8 @@ export const SalvoService = {
 
   completeSectionPostFlight(flightId: string, section: RocketSection): void {
     const f = store().get().flights.find((x) => x.id === flightId);
-    if (!f || !recoverySections(store().get().rockets.find((r) => r.id === f.rocketId), f, groupOf(store().get(), f.teamId)).some((x) => x.section === section && x.state === 'in_hand')) return;
+    const rocket = store().get().rockets.find((r) => r.id === f?.rocketId);
+    if (!f || !recoverySections(rocket, f, isTwoStage(store().get().teams.find((t) => t.id === f.teamId), rocket)).some((x) => x.section === section && x.state === 'in_hand')) return;
     const radio = recoveryRadio(f, store().get().assignments.find((a) => a.teamId === f.teamId), section);
     if (radio?.channel && !radio.returnedAt) throw new Error('Return this section’s radio before post-flight completion');
     patchFlight(flightId, (x) => { x.sectionsPostFlight = { ...x.sectionsPostFlight, [section]: nowISO() }; });

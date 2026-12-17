@@ -109,3 +109,4 @@ page and the team information panel. Each row is one checkable requirement.
 | L1 | Everything legible on a laptop (1366x768 and 1440x900): nothing clipped, overlapped or tiny. |
 | L2 | A proper sign-in for people; no shared code on pages a person operates. |
 | L3 | The rest of the application is tested and works. |
+| L4 | Event administrators choose the route (solids, two-stage, hybrids) for each rocket type, in Competition Management under Launch routes. Standard routes are the defaults. Confirmed: 5K and 10K Liquids follow the hybrid route by default. |

@@ -12,7 +12,7 @@ export function RecoveryColumns() {
   const rows = board.entries.flatMap((e) => {
     const flight = e.flight;
     if (!flight || flight.status === 'complete') return [];
-    return recoverySections(e.rocket, flight, e.group).filter((s) => !flight.sectionsPostFlight?.[s.section]).map((s) => {
+    return recoverySections(e.rocket, flight, e.twoStage).filter((s) => !flight.sectionsPostFlight?.[s.section]).map((s) => {
       const radio = recoveryRadio(flight, e.assignment, s.section);
       return { e, flight, ...s, channel: radio?.returnedAt ? undefined : radio?.channel };
     });
