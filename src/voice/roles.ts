@@ -25,13 +25,13 @@ export const VOICE_ROLE_LIST: VoiceRoleInfo[] = [
   {
     id: 'hybrids',
     label: 'Hybrids Manager',
-    blurb: 'Manages the hybrid pads (HA1–HB4).',
-    examples: ['team 88 hybrid A 1', 'team 88 launched'],
+    blurb: 'Manages the hybrid pads.',
+    examples: ['team 88 to hybrid pad 1', 'team 88 launched'],
   },
   {
     id: 'twostage',
     label: '2-Stage Manager',
-    blurb: 'Manages the multi-stage pads (MS1–MS3).',
+    blurb: 'Manages the two-stage pads.',
     examples: ['team 12 multistage 2', 'team 12 recovered'],
   },
   {

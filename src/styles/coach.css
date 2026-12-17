@@ -22,7 +22,7 @@
 .coach-card-title { font-weight: 800; font-size: 0.98rem; margin-bottom: 0.3rem; }
 .coach-card-body { margin: 0 0 0.75rem; font-size: 0.86rem; line-height: 1.5; color: #43596b; }
 .coach-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
-.coach-card-count { font-size: 0.72rem; color: #7a8ea0; font-variant-numeric: tabular-nums; }
+.coach-card-count { font-size: 0.75rem; color: #7a8ea0; font-variant-numeric: tabular-nums; }
 .coach-card-btns { display: flex; gap: 0.4rem; }
 .coach-btn {
   border: 1px solid #dce6ec; background: none; color: #43596b;

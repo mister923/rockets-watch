@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { EventState, PaymentStatus } from '../../eventData/types';
 import { FeeService, PaymentService, RegistrationService } from '../../eventData/services';
 import { searchTeams } from '../../lib/fuzzy';
+import { statusText } from '../../lib/display';
 
 const STATUSES: PaymentStatus[] = ['unpaid', 'paid', 'waived', 'refunded'];
 const money = (n: number, cur = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur }).format(n);
@@ -26,7 +27,7 @@ export function FeesTab({ state }: { state: EventState }) {
               <strong>{fee.label}</strong> <span className="in-muted">({fee.key})</span> — {money(fee.amount, fee.currency)}{' '}
               {fee.refundable ? <span className="in-pill ok">refundable</span> : <span className="in-pill warn">non-refundable</span>}
             </span>
-            <button className="in-btn" onClick={() => FeeService.remove(fee.id)}>
+            <button className="in-btn" onClick={() => { if (window.confirm(`Remove the ${fee.label} fee? Payments already recorded are kept.`)) FeeService.remove(fee.id); }}>
               Remove
             </button>
           </div>
@@ -76,24 +77,32 @@ export function FeesTab({ state }: { state: EventState }) {
                     return (
                       <td key={fee.id}>
                         <select
+                          aria-label={`${fee.label} for ${team.teamName}`}
                           value={p?.status ?? 'unpaid'}
                           onChange={(e) => PaymentService.record(team.id, fee.key, { status: e.target.value as PaymentStatus })}
                         >
                           {STATUSES.map((s) => (
                             <option key={s} value={s}>
-                              {s}
+                              {statusText(s)}
                             </option>
                           ))}
                         </select>
                       </td>
                     );
                   })}
-                  <td>
+                  <td className="in-nowrap">
                     <span className={`in-pill ${team.registrationStatus === 'withdrawn' ? 'warn' : 'ok'}`}>
-                      {team.registrationStatus ?? 'pending'}
+                      {statusText(team.registrationStatus ?? 'pending')}
                     </span>{' '}
-                    {team.registrationStatus !== 'withdrawn' && (
-                      <button className="in-btn" onClick={() => RegistrationService.withdraw(team.id)}>
+                    {team.registrationStatus === 'withdrawn' ? (
+                      <button className="in-btn sm" onClick={() => RegistrationService.reinstate(team.id)}>Reinstate</button>
+                    ) : (
+                      <button
+                        className="in-btn sm"
+                        onClick={() => {
+                          if (window.confirm(`Withdraw #${team.teamNumber} ${team.teamName} from the event?`)) RegistrationService.withdraw(team.id);
+                        }}
+                      >
                         Withdraw
                       </button>
                     )}

@@ -126,7 +126,7 @@
 }
 
 .devp__count {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 1px;
   color: var(--text-muted);
   background: var(--bg-elevated);
@@ -220,7 +220,7 @@
   color: var(--text);
   font-family: inherit;
   font-weight: 700;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 1.2px;
   cursor: pointer;
   white-space: nowrap;
@@ -344,7 +344,7 @@
   flex-direction: column;
   gap: 6px;
   min-width: 160px;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 1.5px;
   text-transform: uppercase;
   color: var(--text-secondary);
@@ -383,7 +383,7 @@
 .devp-slider > span {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 1px;
   color: var(--text-secondary);
 }

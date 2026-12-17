@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { EventState, Team } from '../../eventData/types';
 import { TeamScoreService } from '../../eventData/scoringService';
 
+const COMPONENT_LABEL: Record<string, string> = { technicalReport: 'Technical Report', designImplementation: 'Design & Implementation', podium: 'Podium' };
+
 /**
  * Team-facing transparency: the team's own score breakdown, the apogee formula
  * with their numbers, judge notes, and the score-inquiry form. Scores appear
@@ -38,7 +40,7 @@ export function TeamScorePanel({ team, state }: { team: Team; state: EventState 
           <h3>Judge feedback</h3>
           {feedback.map((f, i) => (
             <div key={i} style={{ marginBottom: '0.75rem' }}>
-              <div className="in-muted" style={{ textTransform: 'uppercase', fontSize: '0.7rem', letterSpacing: '0.06em' }}>{f.component}</div>
+              <div className="in-muted" style={{ textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: '0.06em' }}>{COMPONENT_LABEL[f.component] ?? f.component}</div>
               <p style={{ margin: '0.25rem 0' }}>{f.text}</p>
             </div>
           ))}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { processVoiceCommand } from './voicePipeline.mjs';
+import { parseVoiceCommand, processVoiceCommand } from './voicePipeline.mjs';
 
 const snapshot = {
   teams: [
@@ -16,6 +16,21 @@ const snapshot = {
   ],
   assignments: [],
 };
+
+// Spoken pads → labels, for both the numbered hybrids (H1) and the older banks (HA1).
+for (const [said, pad, team] of [
+  ['team 88 to hybrid pad three', 'H3', 88],
+  ['team 88 hybrid 3', 'H3', 88],
+  ['team 88 hybrid a one', 'HA1', 88],
+  ['team 12 two stage pad four', 'MS4', 12],
+  ['team 12 to two-stage 2', 'MS2', 12],
+  ['team 12 multistage two', 'MS2', 12],
+  ['team 42 to h5', 'H5', 42],
+  ['team 7 bank d pad five', 'D5', 7],
+]) {
+  const got = parseVoiceCommand(said);
+  assert.deepEqual([got.padLabel, got.teamNumber], [pad, team], said);
+}
 
 function actionShape(record) {
   return record.actions.map((a) => ({ teamNumber: a.teamNumber, padLabel: a.padLabel, status: a.status, decision: a.decision }));

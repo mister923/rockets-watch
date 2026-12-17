@@ -19,6 +19,7 @@
     "test:feedback": "node scripts/test-jim-feedback.mjs && node scripts/test-account-access.mjs && node scripts/test-event-revisions.mjs",
     "test:feedback:browser": "node scripts/test-feedback-browser.mjs",
     "test:fuzzy": "node --experimental-strip-types src/lib/fuzzy.test.ts",
+    "test:app": "node scripts/test-app-walk.mjs",
     "cf:typecheck": "tsc -p tsconfig.worker.json",
     "cf:dev": "npm run build && wrangler dev",
     "cf:deploy": "npm run build && wrangler deploy",

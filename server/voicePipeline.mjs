@@ -147,6 +147,7 @@ export function normalizeTranscript(raw) {
     .replace(/[.,!?;:"]/g, ' ')
     // strip filler — but NOT bare "a" (it's the Bank-A letter)
     .replace(/\b(uh|um|er|please|copy|over)\b/g, ' ')
+    .replace(/\b(two|2)[ -]stage\b/g, 'multistage')
     .replace(/\s+/g, ' ')
     .trim();
   return { text, tokens: text ? text.split(' ') : [] };
@@ -209,12 +210,12 @@ export function parseVoiceCommand(rawText) {
   }
 
   // --- pad ------------------------------------------------------------------
-  // hybrids: "hybrid a one" → HA1 ; multistage: "multistage two" → MS2 ;
+  // hybrids: "hybrid one" → H1 (or "hybrid a one" → HA1) ; "two stage two" → MS2 ;
   // solids: "bank a pad three" / "alpha three" / "a3" → A3
   const padIdx = tokens.findIndex((t) => /^(pad|bank|alpha|alfa|bravo|charlie|delta|hybrid|multistage|multi)$/.test(t));
   const isHybrid = tokens.some((t) => t === 'hybrid');
   const isMulti = tokens.some((t) => t === 'multistage' || t === 'multi');
-  const compact = tokens.find((t) => /^[a-d]\d{1,2}$/.test(t));
+  const compact = tokens.find((t) => /^([a-d]|h[ab]?|ms)\d{1,2}$/.test(t));
 
   // Scan forward from fromIdx for the first number (digit or number-word run).
   const numAfter = (fromIdx) => {
@@ -237,7 +238,7 @@ export function parseVoiceCommand(rawText) {
     const hi = tokens.findIndex((t) => t === 'hybrid');
     const letter = bankLetter(tokens[hi + 1]) || bankLetter(tokens[hi + 2]);
     const n = numAfter(hi + 1);
-    if (letter && n != null) out.padLabel = `H${letter.toUpperCase()}${n}`;
+    if (n != null) out.padLabel = `H${letter ? letter.toUpperCase() : ''}${n}`;
   } else if (compact) {
     out.padLabel = compact.toUpperCase();
   } else if (padIdx >= 0) {

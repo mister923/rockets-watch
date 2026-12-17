@@ -129,7 +129,7 @@ export const AwardService = {
     const generated: Award[] = [];
     let order = 1;
     const mk = (kind: AwardKind, patch: Partial<Award>) =>
-      generated.push({ id: `award-${kind}-${patch.categoryId ?? patch.place ?? newId()}`, eventId: state.eventId, kind, name: AWARD_NAMES[kind], order: order++, status: 'draft', createdAt: nowISO(), updatedAt: nowISO(), ...patch });
+      generated.push({ id: ['award', kind, patch.categoryId, patch.place].filter(Boolean).join('-'), eventId: state.eventId, kind, name: AWARD_NAMES[kind], order: order++, status: 'draft', createdAt: nowISO(), updatedAt: nowISO(), ...patch });
 
     const winners = categoryWinners(state);
     for (const cat of IREC2026_CATEGORIES) {

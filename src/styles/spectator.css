@@ -102,7 +102,7 @@
 
 .sp-range-label {
   text-transform: uppercase;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 1.5px;
   color: var(--sp-ink-faint);
 }
@@ -274,7 +274,7 @@
 
 .sp-stat-label {
   text-transform: uppercase;
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 1px;
   color: var(--sp-ink-faint);
 }
@@ -351,7 +351,7 @@
 .sp-weather-label,
 .sp-weather-detail,
 .sp-weather-error {
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 1px;
   text-transform: uppercase;
   color: var(--sp-ink-faint);
@@ -438,7 +438,7 @@
 }
 
 .sp-padgroup-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: 0.6px;
   text-transform: uppercase;
   color: var(--sp-ink-faint);
@@ -460,7 +460,7 @@
 
 .sp-bank-head {
   margin-bottom: 8px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 1.2px;
   text-transform: uppercase;
@@ -495,7 +495,7 @@
 
 .sp-pad-vacant {
   --sp-tone: var(--sp-stroke-strong);
-  opacity: 0.55;
+  background: transparent;
 }
 
 /* Tone variables — shared with the legend swatches below. */
@@ -554,7 +554,7 @@
 
 .sp-pad-teamno {
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--sp-accent);
   letter-spacing: 0.3px;
 }
@@ -562,14 +562,12 @@
 .sp-pad-teamname {
   font-size: 12.5px;
   font-weight: 600;
-  line-height: 1.15;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .sp-pad-statusword {
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.8px;
   text-transform: uppercase;
@@ -578,7 +576,7 @@
 
 .sp-pad-vacant-label {
   margin-top: auto;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.6px;
   text-transform: uppercase;
   color: var(--sp-ink-faint);
@@ -598,7 +596,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: 0.4px;
   text-transform: uppercase;
   color: var(--sp-ink-dim);
@@ -640,7 +638,7 @@
 }
 
 .sp-queue-pos {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.6px;
   color: var(--sp-ink-faint);
   text-transform: uppercase;
@@ -656,7 +654,7 @@
 .sp-ondeck-tag {
   font-family: var(--sp-display);
   font-weight: 700;
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 1px;
   text-transform: uppercase;
   color: var(--bg-raised);
@@ -879,7 +877,7 @@
 
 .sp-division-tag {
   display: inline-block;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.5px;
   text-transform: uppercase;
   color: var(--sp-recovered);
@@ -973,7 +971,7 @@
 }
 
 .sp-rocket-stat dt {
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 1px;
   text-transform: uppercase;
   color: var(--sp-ink-faint);
@@ -1083,7 +1081,7 @@
 
 .sp-brand-label {
   margin-left: 4px;
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 1px;
   text-transform: uppercase;
   color: var(--sp-ink-faint);
@@ -1223,7 +1221,7 @@
 }
 
 .sp-traj-node-label b {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--sp-ink);
@@ -1231,14 +1229,14 @@
 
 .sp-traj-node-label i {
   font-style: normal;
-  font-size: 9.5px;
+  font-size: 12px;
   font-family: var(--mono);
   color: var(--sp-ink-faint);
 }
 
 .sp-traj-node-label em {
   font-style: normal;
-  font-size: 10px;
+  font-size: 12px;
   font-family: var(--mono);
   color: var(--sp-accent);
 }
@@ -1278,7 +1276,7 @@
 }
 
 .sp-traj-chip-k {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 1px;
   text-transform: uppercase;
   color: var(--sp-ink-faint);

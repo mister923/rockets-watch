@@ -145,7 +145,7 @@
 }
 
 .comp-key__label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: 0.4px;
@@ -177,7 +177,7 @@
 }
 
 .comp-key__hint {
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 1.5px;
   text-transform: uppercase;
 }
@@ -287,7 +287,7 @@
 
 .comp-btn--mini {
   padding: 5px 10px;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 1px;
 }
 
@@ -325,7 +325,7 @@
   background: var(--bg-sunken);
   color: var(--text-secondary);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   resize: vertical;
 }
@@ -366,7 +366,7 @@
 }
 
 .comp__urlkey {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;

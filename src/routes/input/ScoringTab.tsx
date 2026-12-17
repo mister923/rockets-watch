@@ -4,6 +4,7 @@ import { LedgerService, ScoringService, TeamScoreService, consolidate } from '..
 import { IREC2026_PENALTY_CATALOG, IREC2026_CATEGORIES } from '../../scoring';
 import { buildTeamAuditWorkbook, downloadWorkbook } from '../../scoring/excelExport';
 import { categoryLabel } from '../../eventData/categories';
+import { teamCategoryText } from '../../lib/display';
 import { searchTeams } from '../../lib/fuzzy';
 import { ScoreBreakdown } from './ScoreBreakdown';
 
@@ -38,7 +39,7 @@ export function ScoringTab({ state }: { state: EventState }) {
           <input className="cx-search" placeholder="Search teams…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ minWidth: 220 }} />
           <div className="cx-row">
             <button className="cx-btn primary" onClick={() => ScoringService.recomputeAll()}>Recompute all</button>
-            <button className="cx-btn" onClick={() => ScoringService.publishAll()}>Publish all</button>
+            <button className="cx-btn" onClick={() => { if (window.confirm(`Publish the scores of all ${state.teams.length} teams? Every team will see its result.`)) ScoringService.publishAll(); }}>Publish all</button>
           </div>
         </div>
         <div style={{ overflowX: 'auto' }}>
@@ -66,7 +67,7 @@ export function ScoringTab({ state }: { state: EventState }) {
                       <strong>{team.teamName}</strong> <span className="cx-muted">#{team.teamNumber}</span>
                       {ts?.published && <span className="cx-pill ok" style={{ marginLeft: 6 }}>published</span>}
                     </td>
-                    <td className="cx-muted">{categoryLabel(ts?.category ?? team.category)}</td>
+                    <td className="cx-muted">{ts && IREC2026_CATEGORIES.some((x) => x.id === ts.category) ? categoryLabel(ts.category) : teamCategoryText(team, state.rockets.find((r) => r.teamId === team.id))}</td>
                     <td className="cx-num">{c ? fmt(c.components.progress.points) : '—'}</td>
                     <td className="cx-num">{c ? fmt(c.components.technicalReport.points) : '—'}</td>
                     <td className="cx-num">{c ? fmt(c.components.designImplementation.points) : '—'}</td>
@@ -100,7 +101,7 @@ function ScoreDetail({ state, teamId }: { state: EventState; teamId: string }) {
         <h2 style={{ margin: 0 }}>{team.teamName} <span className="cx-muted">#{team.teamNumber}</span></h2>
         <div className="cx-row">
           <button className="cx-btn primary" onClick={() => ScoringService.recompute(teamId)}>Recompute</button>
-          <button className="cx-btn" onClick={() => ScoringService.publish(teamId)}>Publish</button>
+          <button className="cx-btn" onClick={() => { if (window.confirm(`Publish this score? ${team.teamName} will see it.`)) ScoringService.publish(teamId); }}>Publish</button>
         </div>
       </div>
 
@@ -115,7 +116,7 @@ function ScoreDetail({ state, teamId }: { state: EventState; teamId: string }) {
         <div className="cx-pane">
           <div className="cx-pane-head">Inputs &amp; consolidation</div>
           <div className="cx-pane-body">
-            <TeamInputsCard teamId={teamId} ts={ts} />
+            <TeamInputsCard teamId={teamId} ts={ts} guess={teamCategoryText(team, state.rockets.find((r) => r.teamId === teamId))} />
             <ProgressCard teamId={teamId} ts={ts} />
             {RUBRIC_COMPONENTS.map((comp) => (
               <ConsolidationCard key={comp.key} state={state} teamId={teamId} component={comp.key} label={comp.label} />
@@ -128,20 +129,22 @@ function ScoreDetail({ state, teamId }: { state: EventState; teamId: string }) {
   );
 }
 
-function TeamInputsCard({ teamId, ts }: { teamId: string; ts?: TeamScore }) {
+function TeamInputsCard({ teamId, ts, guess }: { teamId: string; ts?: TeamScore; guess: string }) {
+  const known = IREC2026_CATEGORIES.some((c) => c.id === ts?.category);
   return (
     <div className="cx-card">
       <h4 className="cx-mini-h">Team inputs</h4>
       <div className="cx-mini-grid">
         <label className="cx-field-inline">
           <span className="cx-muted">Category</span>
-          <select value={ts?.category ?? ''} onChange={(e) => TeamScoreService.setInputs(teamId, { category: e.target.value })}>
+          <select value={known ? ts?.category : ''} onChange={(e) => TeamScoreService.setInputs(teamId, { category: e.target.value })}>
+            {!known && <option value="" disabled>From the rocket: {guess}</option>}
             {IREC2026_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
           </select>
         </label>
         <label className="cx-field-inline">
           <span className="cx-muted">Declared apogee (ft)</span>
-          <input type="number" value={ts?.declaredApogeeFt ?? ''} disabled={ts?.declaredApogeeLocked} onChange={(e) => TeamScoreService.setInputs(teamId, { declaredApogeeFt: Number(e.target.value) })} />
+          <input type="number" value={ts?.declaredApogeeFt ?? ''} disabled={ts?.declaredApogeeLocked} onChange={(e) => TeamScoreService.setInputs(teamId, { declaredApogeeFt: e.target.value === '' ? undefined : Number(e.target.value) })} />
         </label>
         <label className="cx-row" style={{ alignItems: 'center', gap: 6 }}>
           <input type="checkbox" checked={ts?.dtegCompliant ?? true} onChange={(e) => TeamScoreService.setInputs(teamId, { dtegCompliant: e.target.checked })} />
@@ -153,18 +156,20 @@ function TeamInputsCard({ teamId, ts }: { teamId: string; ts?: TeamScore }) {
 }
 
 const PF_KEYS = ['correctness', 'completeness', 'timeliness', 'namingCorrect'] as const;
+const PF_LABELS = { correctness: 'Correct', completeness: 'Complete', timeliness: 'On time', namingCorrect: 'File named correctly' };
 
 function ProgressCard({ teamId, ts }: { teamId: string; ts?: TeamScore }) {
   return (
     <div className="cx-card">
       <h4 className="cx-mini-h">Progress (Component A)</h4>
+      {!ts && <p className="cx-muted">Recompute once to open this team's progress sheet.</p>}
       {(ts?.progress ?? []).map((p) => (
         <div key={p.key} className="cx-prow">
           <span className="cx-prow-key">{p.key}</span>
           <div className="cx-prow-btns">
             {PF_KEYS.map((k) => (
               <button key={k} className={`cx-toggle${p[k] ? ' is-on' : ''}`} onClick={() => TeamScoreService.setProgress(teamId, p.key, { [k]: !p[k] })}>
-                {k}
+                {PF_LABELS[k]}
               </button>
             ))}
           </div>
@@ -204,7 +209,10 @@ function ConsolidationCard({ state, teamId, component, label }: { state: EventSt
                       type="number"
                       defaultValue={override ?? ''}
                       placeholder="—"
-                      onBlur={(e) => TeamScoreService.setOverride(teamId, component, crit.id, e.target.value === '' ? undefined : Number(e.target.value))}
+                      onBlur={(e) => {
+                        const next = e.target.value === '' ? undefined : Number(e.target.value);
+                        if (next !== override) TeamScoreService.setOverride(teamId, component, crit.id, next);
+                      }}
                     />
                   </label>
                 </div>
@@ -240,6 +248,7 @@ function LedgerCard({ teamId }: { teamId: string }) {
         </select>
         <select
           value=""
+          aria-label="Add a penalty or bonus"
           onChange={(e) => {
             const item = catalog.find((x) => x.code === e.target.value);
             if (!item) return;

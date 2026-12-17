@@ -1,17 +1,16 @@
 /**
- * Tests the .ORK parser/extractor against the three real OpenRocket files.
+ * Tests the .ORK parser/extractor on generated OpenRocket files (orkFixture.mjs).
  * Bundles the TS pipeline with esbuild (already in the toolchain), then runs
  * extraction and asserts geometry, motor, recovery and flight data.
  *
  *   node src/ork/extract.test.mjs
  */
-import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import esbuild from 'esbuild'
+import { makeOrk } from './orkFixture.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const root = resolve(here, '..', '..')
 
 const out = await esbuild.build({
   entryPoints: [resolve(here, 'index.ts')],
@@ -21,29 +20,28 @@ const out = await esbuild.build({
   write: false,
   logLevel: 'silent',
 })
-const bundlePath = '/tmp/ork-bundle.mjs'
-writeFileSync(bundlePath, out.outputFiles[0].text)
-const { extractOrk, toRocketFields } = await import(bundlePath)
+const { extractOrk, toRocketFields } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].contents).toString('base64')}`)
 
 let pass = 0
 let fail = 0
 const ok = (c, m) => (c ? (pass++, console.log(`  ✓ ${m}`)) : (fail++, console.log(`  ✗ ${m}`)))
 
 const FILES = [
-  { file: 'Comprocket2026.ork', apogeeMin: 8000, apogeeMax: 9500, transition: true, decals: 0 },
-  { file: 'IREC_2026_V2.ork', apogeeMin: 7500, apogeeMax: 8600, transition: false, decals: 0 },
-  { file: '59_ORK_PR3.ork', apogeeMin: 3200, apogeeMax: 4000, transition: true, decals: 1 },
+  { file: 'transition.ork', build: { name: 'Tall One', apogee: 8800, designation: 'O3400IM', transition: true }, stages: 1, transition: true, decals: 0 },
+  { file: 'plain-xml.ork', build: { name: 'Two Stage', apogee: 8000, designation: 'N2000W', stages: 2, zipped: false }, stages: 2, transition: false, decals: 0 },
+  { file: 'decal.ork', build: { name: 'Painted', apogee: 3500, designation: 'M1850W', transition: true, decal: true }, stages: 1, transition: true, decals: 1 },
 ]
 
-for (const { file, apogeeMin, apogeeMax, transition, decals } of FILES) {
+for (const { file, build, stages, transition, decals } of FILES) {
   console.log(`\n=== ${file} ===`)
-  const bytes = new Uint8Array(readFileSync(`/home/m/Downloads/${file}`))
+  const bytes = makeOrk(build)
   const ex = extractOrk(bytes, file)
   const r = ex.rocket
   const f = ex.flight
 
   // rocket geometry
-  ok(!!r.name, `rocket name: ${r.name}`)
+  ok(r.name === build.name, `rocket name: ${r.name}`)
+  ok(r.stageCount === stages, `${r.stageCount} stage(s)`)
   ok(r.lengthM > 0.3 && r.lengthM < 12, `length ${r.lengthM.toFixed(2)} m`)
   ok(r.maxDiameterMm > 20 && r.maxDiameterMm < 600, `max diameter ${r.maxDiameterMm.toFixed(0)} mm`)
   ok(r.massKg > 0.5, `liftoff mass ${r.massKg.toFixed(2)} kg`)
@@ -57,8 +55,8 @@ for (const { file, apogeeMin, apogeeMax, transition, decals } of FILES) {
   ok(skin.every((c, i) => i === 0 || c.startM >= skin[i - 1].startM - 1e-6), 'skin components stack monotonically')
 
   // motor
-  ok(!!r.motor?.designation, `motor: ${r.motor?.manufacturer ?? ''} ${r.motor?.designation ?? '?'}`)
-  ok(!!r.motor?.motorClass, `motor class: ${r.motor?.motorClass} (avg ${r.motor?.avgThrustN ?? '?'} N)`)
+  ok(r.motor?.designation === build.designation, `motor: ${r.motor?.manufacturer ?? ''} ${r.motor?.designation ?? '?'}`)
+  ok(r.motor?.motorClass === build.designation[0], `motor class: ${r.motor?.motorClass} (avg ${r.motor?.avgThrustN ?? '?'} N)`)
   ok((r.motor?.totalImpulseNs ?? 0) > 100, `total impulse ${Math.round(r.motor?.totalImpulseNs ?? 0)} N·s`)
 
   // recovery
@@ -66,7 +64,7 @@ for (const { file, apogeeMin, apogeeMax, transition, decals } of FILES) {
 
   // flight
   ok(!!f && f.hasData, 'flight data present')
-  ok(f.summary.apogeeM > apogeeMin && f.summary.apogeeM < apogeeMax, `apogee ${f.summary.apogeeM.toFixed(0)} m (${Math.round(f.summary.apogeeFt)} ft)`)
+  ok(f.summary.apogeeM === build.apogee, `apogee ${f.summary.apogeeM.toFixed(0)} m (${Math.round(f.summary.apogeeFt)} ft)`)
   ok(f.trajectory.length >= 50 && f.trajectory.length <= 260, `${f.trajectory.length} trajectory points (downsampled)`)
   ok(f.trajectory.every((p, i) => i === 0 || p.t >= f.trajectory[i - 1].t), 'trajectory time monotonic')
   const phases = new Set(f.events.map((e) => e.phase))

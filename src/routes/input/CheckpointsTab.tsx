@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { EventState } from '../../eventData/types';
 import { CheckpointService, CheckpointSubmissionService } from '../../eventData/checkpointService';
 import { searchTeams } from '../../lib/fuzzy';
+import { statusText } from '../../lib/display';
 
 /** Staff console: checkpoint schedule + a per-checkpoint review queue. */
 export function CheckpointsTab({ state }: { state: EventState }) {
@@ -15,6 +16,11 @@ export function CheckpointsTab({ state }: { state: EventState }) {
   const matchedTeamIds = new Set(searchTeams(state.teams, teamQuery).map((t) => t.id));
   const subs = teamQuery.trim() ? allSubs.filter((s) => matchedTeamIds.has(s.teamId)) : allSubs;
 
+  const decide = (id: string, decision: 'failed' | 'changes_requested', question: string) => {
+    const note = window.prompt(question);
+    if (note !== null) CheckpointSubmissionService.review(id, decision, note.trim() || undefined);
+  };
+
   return (
     <div className="in-stack">
       <div className="in-card">
@@ -25,7 +31,7 @@ export function CheckpointsTab({ state }: { state: EventState }) {
             const pending = count.filter((x) => x.status === 'submitted' || x.status === 'under_review').length;
             return (
               <button key={c.id} className={`in-btn ${selected === c.id ? 'primary' : ''}`} onClick={() => setSelected(c.id)}>
-                {c.name} <span className="in-muted">({count.length}{pending ? ` · ${pending} pending` : ''})</span>
+                {c.name} <span className="in-btn-count">({count.length}{pending ? ` · ${pending} pending` : ''})</span>
               </button>
             );
           })}
@@ -35,7 +41,7 @@ export function CheckpointsTab({ state }: { state: EventState }) {
       {cp && (
         <div className="in-card">
           <h3>
-            {cp.name} — review queue <span className="in-muted">({cp.submissionType})</span>
+            {cp.name} — review queue <span className="in-muted">({cp.submissionType === 'passfail' ? 'pass / fail' : cp.submissionType})</span>
           </h3>
           <div className="in-bar">
             <input placeholder="Search teams…" value={teamQuery} onChange={(e) => setTeamQuery(e.target.value)} style={{ minWidth: 240 }} />
@@ -46,7 +52,7 @@ export function CheckpointsTab({ state }: { state: EventState }) {
             <details key={sub.id} className="in-card">
               <summary>
                 <strong>{teamName(sub.teamId)}</strong>{' '}
-                <span className={`in-pill ${sub.status === 'failed' ? 'warn' : sub.status === 'passed' || sub.status === 'scored' ? 'ok' : ''}`}>{sub.status}</span>{' '}
+                <span className={`in-pill ${sub.status === 'failed' ? 'warn' : sub.status === 'passed' || sub.status === 'scored' ? 'ok' : ''}`}>{statusText(sub.status)}</span>{' '}
                 {sub.onTime === false && <span className="in-pill warn">LATE</span>}
                 {sub.namingOk === false && <span className="in-pill warn">NAMING</span>}
                 {sub.scoreValue != null && <span className="in-muted">· {sub.scoreValue} pts</span>}
@@ -55,7 +61,7 @@ export function CheckpointsTab({ state }: { state: EventState }) {
                 <tbody>
                   {sub.values.map((v) => (
                     <tr key={v.key}>
-                      <td>{v.key}</td>
+                      <td>{cp.fields.find((x) => x.key === v.key)?.label ?? v.key}</td>
                       <td>
                         {v.fileUrl ? (
                           <a href={v.fileUrl} target="_blank" rel="noreferrer">📄 {v.fileName ?? 'View document'}</a>
@@ -78,10 +84,10 @@ export function CheckpointsTab({ state }: { state: EventState }) {
                   >
                     Pass + apply to roster
                   </button>
-                  <button className="in-btn warn" onClick={() => CheckpointSubmissionService.review(sub.id, 'failed')}>
+                  <button className="in-btn warn" onClick={() => decide(sub.id, 'failed', 'Why did it fail? The team sees this note.')}>
                     Fail
                   </button>
-                  <button className="in-btn" onClick={() => CheckpointSubmissionService.review(sub.id, 'changes_requested')}>
+                  <button className="in-btn" onClick={() => decide(sub.id, 'changes_requested', 'What should the team change? The team sees this note.')}>
                     Request changes
                   </button>
                 </div>

@@ -1386,7 +1386,7 @@ function ManagePhotos({ team }: { team: Team }) {
     <section className="portal-card">
       <h2>Photos</h2>
       <p className="portal-help">
-        Add or replace your team photo, rocket photo or logo. New images go live only after they're approved.
+        Add or replace your team photo, rocket photo or logo. A new image goes live on the broadcast graphics straight away.
       </p>
       <div className="portal-uploads">
         {(

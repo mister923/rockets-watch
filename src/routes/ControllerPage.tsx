@@ -615,7 +615,7 @@ export function ControllerPage() {
       <footer className="ctl__state">
         <div className="ctl__state-block">
           <span className="ctl__state-h">PADS</span>
-          {state.pads.map((p) => {
+          {state.pads.filter((p) => p.currentTeamId).map((p) => {
             const team = state.teams.find((t) => t.id === p.currentTeamId);
             return (
               <span key={p.id} className={`ctl__pad pad-${p.status}`}>
@@ -623,6 +623,7 @@ export function ControllerPage() {
               </span>
             );
           })}
+          <span className="ctl__pad">{state.pads.filter((p) => !p.currentTeamId).length} of {state.pads.length} open</span>
         </div>
         <div className="ctl__state-block">
           <span className="ctl__state-h">QUEUE</span>

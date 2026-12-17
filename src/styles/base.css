@@ -38,6 +38,11 @@ body,
   background: transparent;
 }
 
+/* Browsers give form controls their own font; zero specificity so any class wins. */
+:where(button, input, select, textarea) {
+  font-family: inherit;
+}
+
 body {
   font-family: var(--font-tech);
   -webkit-font-smoothing: antialiased;
@@ -238,7 +243,7 @@ body {
 .landing-route-group h3 {
   margin: 0 0 6px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;

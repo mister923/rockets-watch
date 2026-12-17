@@ -21,6 +21,19 @@
   font-family: var(--ui-sans);
 }
 
+/* Form controls inside the light consoles that carry no class of their own.
+   Zero specificity, so any component style still wins. */
+:where(.cx-app, .portal-page) :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), select, textarea) {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: 0.88rem;
+}
+:where(.cx-app) :where(input, select, textarea):focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+:where(.cx-app, .portal-page) ::placeholder { color: var(--text-muted); opacity: 1; }
+
 /* --- sidebar --------------------------------------------------------------- */
 .cx-side {
   width: 250px;
@@ -45,7 +58,7 @@
 }
 .cx-side-brand span {
   display: block;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--text-muted);
   margin-top: 2px;
 }
@@ -65,7 +78,7 @@
   flex: 1;
 }
 .cx-nav-label {
-  font-size: 0.66rem;
+  font-size: 0.75rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   font-weight: 700;
@@ -100,7 +113,7 @@
 }
 .cx-nav-link .cx-nav-badge {
   margin-left: auto;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--live);
   background: var(--live-soft);
@@ -130,7 +143,7 @@
 .cx-page.wide { max-width: 1480px; }
 .cx-page-head { margin-bottom: 1.5rem; }
 .cx-eyebrow {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   font-weight: 700;
@@ -178,7 +191,7 @@
 .cx-pane-head {
   padding: 0.7rem 1rem;
   border-bottom: 1px solid var(--border);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   font-weight: 700;
@@ -203,10 +216,10 @@
 .cx-feedback, .cx-private { border-radius: var(--radius); padding: 0.9rem 1rem; margin-top: 0.75rem; }
 .cx-feedback { border: 1px solid color-mix(in srgb, var(--upper) 40%, var(--border)); background: var(--upper-soft); }
 .cx-private { border: 1px solid color-mix(in srgb, var(--mid) 45%, var(--border)); background: var(--gold-tint-soft); }
-.cx-note-label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.4rem; }
+.cx-note-label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.4rem; }
 .cx-feedback .cx-note-label { color: var(--upper); }
 .cx-private .cx-note-label { color: var(--gold-soft); }
-.cx-note-label .tag { font-weight: 600; font-size: 0.66rem; padding: 0.05rem 0.4rem; border-radius: var(--radius-pill); }
+.cx-note-label .tag { font-weight: 600; font-size: 0.75rem; padding: 0.05rem 0.4rem; border-radius: var(--radius-pill); }
 .cx-feedback textarea, .cx-private textarea, .cx-feedback input, .cx-private input {
   width: 100%; background: var(--bg-raised); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 0.6rem; font-family: var(--ui-sans); font-size: 0.9rem; color: var(--text); resize: vertical; min-height: 4.5rem;
@@ -227,10 +240,11 @@
 .cx-btn:hover { background: var(--bg-sunken); }
 .cx-btn.primary { background: var(--gold); border-color: var(--gold); color: #fff; }
 .cx-btn.primary:hover { background: var(--gold-hover); }
+.cx-row > .ts-root, .cx-row > label > .ts-root { width: 260px; }
 .cx-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .cx-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-.cx-table th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); }
+.cx-table th { text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); }
 .cx-table td { padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .cx-table tr:hover td { background: var(--bg-elevated); }
 
@@ -284,7 +298,7 @@ th.cx-num { text-align: right; }
 .va-opt { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; width: 100%; text-align: left; padding: 0.45rem 0.6rem; background: none; border: 0; cursor: pointer; color: var(--text); }
 .va-opt:hover { background: var(--gold-tint-soft); }
 .va-opt-name { font-size: 0.85rem; }
-.va-opt-role { font-size: 0.72rem; color: var(--text-muted); text-transform: capitalize; }
+.va-opt-role { font-size: 0.75rem; color: var(--text-muted); text-transform: capitalize; }
 .va-empty { padding: 0.7rem; color: var(--text-muted); font-size: 0.82rem; }
 
 .va-bar {
@@ -298,17 +312,17 @@ th.cx-num { text-align: right; }
 
 /* ---- Scoring console (ScoringTab / ScoreBreakdown) -------------------- */
 .cx-search { padding: 0.4rem 0.6rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-sunken); color: var(--text); }
-.cx-standings th .cx-th-max { display: block; font-size: 0.68rem; font-weight: 400; color: var(--text-muted); }
+.cx-standings th .cx-th-max { display: block; font-size: 0.75rem; font-weight: 400; color: var(--text-muted); }
 .cx-row-click { cursor: pointer; }
 .cx-row-click:hover { background: var(--gold-tint-soft); }
 .cx-row-click.is-active { background: var(--gold-tint-pill); }
-.cx-pill { display: inline-block; padding: 0.05rem 0.5rem; border-radius: var(--radius-pill); font-size: 0.7rem; background: var(--bg-sunken); border: 1px solid var(--border); color: var(--text-secondary); }
+.cx-pill { display: inline-block; padding: 0.05rem 0.5rem; border-radius: var(--radius-pill); font-size: 0.75rem; background: var(--bg-sunken); border: 1px solid var(--border); color: var(--text-secondary); }
 .cx-pill.ok { background: var(--upper-soft); color: var(--upper); border-color: transparent; }
 .cx-pill.warn { background: var(--gold-tint-pill); color: var(--gold-hover); border-color: transparent; }
 .cx-pill.danger { background: rgba(200,60,60,0.15); color: #c83c3c; border-color: transparent; }
 .cx-neg { color: #c83c3c; }
 .cx-pos { color: var(--upper); }
-.cx-mini-h { margin: 0 0 0.5rem; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.cx-mini-h { margin: 0 0 0.5rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
 .cx-mini-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0.6rem; }
 .cx-plain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 .cx-score-final { display: flex; align-items: baseline; gap: 0.5rem; margin-bottom: 0.6rem; }
@@ -330,8 +344,8 @@ th.cx-num { text-align: right; }
 .cx-crit-body { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.2rem; }
 .cx-crit-value { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 2.5rem; }
 .cx-crit-judges { display: flex; gap: 0.25rem; }
-.cx-crit-chip { padding: 0.02rem 0.4rem; border-radius: var(--radius-pill); background: var(--bg-sunken); border: 1px solid var(--border); font-size: 0.72rem; }
-.cx-crit-override { display: flex; align-items: center; gap: 0.3rem; margin-left: auto; font-size: 0.72rem; }
+.cx-crit-chip { padding: 0.02rem 0.4rem; border-radius: var(--radius-pill); background: var(--bg-sunken); border: 1px solid var(--border); font-size: 0.75rem; }
+.cx-crit-override { display: flex; align-items: center; gap: 0.3rem; margin-left: auto; font-size: 0.75rem; }
 .cx-crit-override input { width: 62px; }
 .cx-ledger-row { padding: 0.25rem 0; }
 
@@ -379,7 +393,7 @@ th.cx-num { text-align: right; }
   display: flex;
   gap: 2px;
   margin-top: 3px;
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;

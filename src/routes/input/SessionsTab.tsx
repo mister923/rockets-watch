@@ -34,7 +34,7 @@ export function SessionsTab({ state }: { state: EventState }) {
         <div className="in-bar" style={{ flexWrap: 'wrap' }}>
           {sessions.map((s) => (
             <button key={s.id} className={`in-btn ${open === s.id ? 'primary' : ''}`} onClick={() => setOpen(s.id)}>
-              {s.name} <span className="in-muted">({s.kind} · {s.selectedTeamIds?.length ?? 0})</span>
+              {s.name} <span className="in-btn-count">({s.kind} · {s.selectedTeamIds?.length ?? 0})</span>
             </button>
           ))}
         </div>
