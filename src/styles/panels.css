@@ -146,6 +146,8 @@
   filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.45))
     drop-shadow(0 0 26px color-mix(in srgb, var(--glow-color) 38%, transparent));
   padding-right: 0.14em;
+  -webkit-box-decoration-break: clone; /* every line of a wrapped name keeps its last letter */
+  box-decoration-break: clone;
 }
 
 .team-underline {
