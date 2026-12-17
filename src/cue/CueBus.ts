@@ -3,7 +3,7 @@ import { BroadcastChannelCueBus } from './BroadcastChannelCueBus';
 import { WebSocketCueBus } from './WebSocketCueBus';
 
 export type CueListener = (msg: CueMessage) => void;
-export type WsStatus = 'connected' | 'connecting' | 'disconnected' | 'disabled';
+export type WsStatus = 'connected' | 'connecting' | 'disconnected' | 'disabled' | 'signed-out';
 
 export interface CueBus {
   send(msg: CueMessage): void;

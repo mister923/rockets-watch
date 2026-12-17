@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getCueBus } from '../cue/CueBus';
 import type { WsStatus } from '../cue/CueBus';
+import { CompanionKeys } from './CompanionKeys';
 import { useEventState } from '../eventData/useEventState';
 import {
   companionExport,
@@ -98,6 +99,7 @@ export function CompanionPage() {
   const [wsStatus, setWsStatus] = useState<WsStatus>(() => bus.current.wsStatus());
   const [exportText, setExportText] = useState('');
   const [copied, setCopied] = useState<string | null>(null);
+  const [buttonKey, setButtonKey] = useState<string | null>(null);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
@@ -163,10 +165,10 @@ export function CompanionPage() {
   }, []);
 
   const buildExport = useCallback(() => {
-    const text = companionExport(origin, buttons, catalog);
+    const text = companionExport(origin, buttons, catalog, buttonKey);
     setExportText(text);
     copy(text, 'config');
-  }, [origin, buttons, catalog, copy]);
+  }, [origin, buttons, catalog, buttonKey, copy]);
 
   const assignedButtons = useMemo(
     () =>
@@ -226,6 +228,7 @@ export function CompanionPage() {
       </section>
 
       <section className="comp__setup">
+        <CompanionKeys newKey={buttonKey} onNewKey={setButtonKey} />
         <div className="comp-card">
           <h2>HTTP Trigger Endpoint</h2>
           <p className="comp-hint">
@@ -260,7 +263,7 @@ export function CompanionPage() {
               <p className="comp-hint">No keys assigned yet.</p>
             )}
             {assignedButtons.map(({ button, action }) => {
-              const url = cueUrl(origin, httpMessage(action));
+              const url = cueUrl(origin, httpMessage(action), buttonKey);
               const tag = `url-${button.key}`;
               return (
                 <div className="comp__urlrow" key={button.key}>

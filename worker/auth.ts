@@ -326,20 +326,14 @@ async function membershipsOf(env: Env, userId: string): Promise<Membership[]> {
   return (await listMembershipsForUser(env, userId)) as unknown as Membership[];
 }
 
-/** Owner accounts keep their platform role; everyone else can at least view the event. */
-async function ensureStartingRoles(env: Env, user: UserRow): Promise<void> {
-  const mems = await membershipsOf(env, user.id);
-  const createdAt = new Date().toISOString();
+/** Owner accounts keep their platform role. Everyone else has the roles an administrator gave them, which may be none. */
+async function ensureOwnerRoles(env: Env, user: UserRow): Promise<void> {
   const owner = BOOTSTRAP_ADMINS[user.email.toLowerCase()];
-  if (!owner) {
-    if (!mems.some((m) => m.role === 'viewer' && m.eventId === DEFAULT_EVENT_ID)) {
-      await upsertMembership(env, { id: `viewer-${user.id}-${DEFAULT_EVENT_ID}`, userId: user.id, role: 'viewer', eventId: DEFAULT_EVENT_ID, status: 'active', createdAt });
-    }
-    return;
-  }
+  if (!owner) return;
+  const mems = await membershipsOf(env, user.id);
   for (const role of owner) {
     if (mems.some((m) => m.role === role && m.eventId == null)) continue;
-    await upsertMembership(env, { id: newRowId('mem'), userId: user.id, role, eventId: null, status: 'active', createdAt });
+    await upsertMembership(env, { id: newRowId('mem'), userId: user.id, role, eventId: null, status: 'active', createdAt: new Date().toISOString() });
   }
 }
 
@@ -359,7 +353,7 @@ async function setUserField(env: Env, userId: string, field: 'lastLoginAt' | 'di
 
 async function signedIn(env: Env, user: UserRow, sessionVersion: number): Promise<Response> {
   await setUserField(env, user.id, 'lastLoginAt', new Date().toISOString());
-  await ensureStartingRoles(env, user);
+  await ensureOwnerRoles(env, user);
   const fresh = await getUserByEmail(env, user.email);
   return json({ ok: true, token: await signToken(env, user, sessionVersion), user: fresh, memberships: await membershipsOf(env, user.id) });
 }
@@ -603,7 +597,7 @@ export async function handleAuth(req: Request, env: Env, url: URL): Promise<Resp
     switch (route) {
       case 'GET me': {
         const user = (await getUserByEmail(env, principal.email)) as UserRow;
-        await ensureStartingRoles(env, user);
+        await ensureOwnerRoles(env, user);
         return json({ ok: true, user, memberships: await membershipsOf(env, user.id), hasPassword: !!(await getCredential(env, user.id)).passwordHash });
       }
       case 'POST profile': {

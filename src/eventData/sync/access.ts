@@ -65,7 +65,7 @@ export function authorizeOps(writer: Writer, eventId: string, ops: Op[], rowOf: 
     const row = rowOf(op.e, op.id);
     if (op.e === 'assignments' && row && op.p.length === 1 && may('graphics.control')
       && (op.p[0] === 'liveVideoStatus' || (op.p[0] === 'updatedAt' && typeof op.v === 'string'))) continue;
-    if (op.e === 'teams' && may('read')) {
+    if (op.e === 'teams' && scopeFor(memberships, eventId).kind === 'staff') {
       if (isNoteAddition(op, row)) {
         if (isOwnNote(op, writer, eventId)) continue;
         return 'A note must be posted under your own name and role';

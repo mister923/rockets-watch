@@ -6,13 +6,17 @@ import WebSocket from 'ws'
  *  - HTTP  GET /api/catalog|state      → templates + teams/pads/flights/divisions
  *  - WS    /cues                       → live GRAPHIC_REPORT for feedbacks/variables
  *
- * The relay is the Vite dev/preview server (port 5173) or the standalone
+ * On the public site every cue needs a button key, made on its /companion page
+ * by somebody with the Livestream role. The key goes in a header, not the address.
+ *
+ * The relay is app.rockets.watch (port 443), the Vite dev/preview server (port 5173) or the standalone
  * cue-server (port 7777). WS reconnects with backoff.
  */
 export class RelayApi {
-	constructor(host, port, logger) {
-		this.host = host
+	constructor(host, port, logger, key) {
+		this.host = String(host).trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '')
 		this.port = port
+		this.headers = key ? { Authorization: `Bearer ${String(key).trim()}` } : {}
 		this.log = logger || (() => {})
 		this.ws = null
 		this.disposed = false
@@ -23,15 +27,17 @@ export class RelayApi {
 	}
 
 	base() {
-		return `http://${this.host}:${this.port}`
+		return this.port === 443 ? `https://${this.host}` : `http://${this.host}:${this.port}`
 	}
 	wsUrl() {
-		return `ws://${this.host}:${this.port}/cues`
+		return `${this.base().replace(/^http/, 'ws')}/cues`
 	}
 
 	async sendCue(msg) {
 		const url = `${this.base()}/api/cue?cue=${encodeURIComponent(JSON.stringify(msg))}`
-		const res = await fetch(url)
+		const res = await fetch(url, { headers: this.headers })
+		if (res.status === 401) throw new Error('The button key is missing or turned off. Make a new one on the Companion page.')
+		if (res.status === 403) throw new Error('The account behind this button key no longer has the Livestream role.')
 		if (!res.ok) throw new Error(`cue ${res.status}`)
 		return res.json().catch(() => ({}))
 	}
@@ -45,7 +51,7 @@ export class RelayApi {
 	connect() {
 		if (this.disposed) return
 		try {
-			this.ws = new WebSocket(this.wsUrl())
+			this.ws = new WebSocket(this.wsUrl(), { headers: this.headers })
 		} catch (e) {
 			this.scheduleRetry()
 			return

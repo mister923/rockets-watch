@@ -1,10 +1,23 @@
 /// <reference types="@cloudflare/workers-types" />
 import type { Env } from './types';
+import { cueAccess, cueCredential } from './cueAccess';
+
+/** What an OBS overlay says about itself. It needs no account; everything else does. */
+const REPORTS = new Set(['STATE_REPORT', 'GRAPHIC_REPORT', 'PING']);
+/** An open connection is checked again this often, so removing a role takes effect mid-show. */
+const RECHECK_MS = 60_000;
+
+interface Peer {
+  credential: string | null;
+  allowed: boolean;
+  checkedAt: number;
+}
 
 /**
  * Cue-relay WebSocket fan-out as a Durable Object (one global instance). The
- * Cloudflare equivalent of the dev server's WS relay: every message a client
- * sends is rebroadcast to all the others. Uses the hibernatable WebSocket API
+ * Cloudflare equivalent of the dev server's WS relay: a cue from one client is
+ * rebroadcast to all the others. Anyone may listen, which is how OBS works, but
+ * only an account or button key with graphics.control may send a cue. Uses the hibernatable WebSocket API
  * so idle connections cost nothing. Also sniffs CATALOG_ANNOUNCE / GRAPHIC_REPORT
  * to answer /catalog and /status without a database round-trip.
  *
@@ -18,9 +31,12 @@ export class CueRelay {
   private state: DurableObjectState;
   private catalog: unknown[] = [];
   private layers: unknown[] = [];
+  private env: Env;
+  private checking = new WeakMap<WebSocket, Promise<boolean>>();
 
-  constructor(state: DurableObjectState, _env: Env) {
+  constructor(state: DurableObjectState, env: Env) {
     this.state = state;
+    this.env = env;
   }
 
   async fetch(req: Request): Promise<Response> {
@@ -30,7 +46,10 @@ export class CueRelay {
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
       this.state.acceptWebSocket(server);
-      return new Response(null, { status: 101, webSocket: client });
+      const peer: Peer = { credential: cueCredential(req, url), allowed: false, checkedAt: 0 };
+      server.serializeAttachment(peer);
+      const named = req.headers.get('sec-websocket-protocol')?.split(',')[0].trim() === 'rw-cues';
+      return new Response(null, { status: 101, webSocket: client, headers: named ? { 'Sec-WebSocket-Protocol': 'rw-cues' } : {} });
     }
 
     if (url.pathname === '/inject' && req.method === 'POST') {
@@ -44,8 +63,44 @@ export class CueRelay {
     return new Response('rocket-broadcast cue relay (DO)');
   }
 
-  webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
+  /** May this connection send cues? Messages that arrive during a check share it, so they stay in order. */
+  private maySend(ws: WebSocket): Promise<boolean> {
+    const peer = ws.deserializeAttachment() as Peer | null;
+    if (!peer?.credential) return Promise.resolve(false);
+    const running = this.checking.get(ws);
+    if (running) return running;
+    if (Date.now() - peer.checkedAt < RECHECK_MS) return Promise.resolve(peer.allowed);
+    const check = cueAccess(this.env, peer.credential)
+      .then((access) => access === 'ok')
+      // The database did not answer. Somebody already approved keeps working; nobody new is let in.
+      .catch(() => peer.allowed)
+      .then((allowed) => {
+        ws.serializeAttachment({ ...peer, allowed, checkedAt: Date.now() } satisfies Peer);
+        return allowed;
+      })
+      .finally(() => this.checking.delete(ws));
+    this.checking.set(ws, check);
+    return check;
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const str = typeof message === 'string' ? message : new TextDecoder().decode(message);
+    let type: unknown;
+    try {
+      type = (JSON.parse(str) as { msg?: { type?: unknown } } | null)?.msg?.type;
+    } catch {
+      return;
+    }
+    // Whole events used to travel this way. They hold contact details and everybody can listen here.
+    if (typeof type !== 'string' || type.startsWith('EVENT_STATE_')) return;
+    if (!REPORTS.has(type) && !(await this.maySend(ws))) {
+      try {
+        ws.send(JSON.stringify({ denied: type }));
+      } catch {
+        /* dropped peer */
+      }
+      return;
+    }
     this.observe(str);
     for (const peer of this.state.getWebSockets()) {
       if (peer !== ws && peer.readyState === WebSocket.READY_STATE_OPEN) {

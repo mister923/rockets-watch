@@ -121,8 +121,8 @@ export function httpMessage(action: CompanionAction): CueMessage {
 }
 
 /** Build the /api/cue trigger URL Companion's HTTP module should call. */
-export function cueUrl(origin: string, msg: CueMessage): string {
-  return `${origin}/api/cue?cue=${encodeURIComponent(JSON.stringify(msg))}`;
+export function cueUrl(origin: string, msg: CueMessage, key: string | null): string {
+  return `${origin}/api/cue?key=${key ?? 'YOUR_KEY'}&cue=${encodeURIComponent(JSON.stringify(msg))}`;
 }
 
 export interface DeckButton {
@@ -140,6 +140,7 @@ export function companionExport(
   origin: string,
   buttons: DeckButton[],
   catalog: CompanionAction[],
+  buttonKey: string | null,
 ): string {
   const byId = new Map(catalog.map((a) => [a.id, a]));
   const pages = buttons
@@ -153,7 +154,7 @@ export function companionExport(
         text: a.label,
         color: a.color,
         action: 'HTTP GET',
-        url: cueUrl(origin, httpMessage(a)),
+        url: cueUrl(origin, httpMessage(a), buttonKey),
       };
     });
   return JSON.stringify(

@@ -33,7 +33,7 @@
 .pill.phase-out { border-color: var(--mid); color: var(--mid); }
 .pill.phase-empty { border-color: var(--border-strong); color: var(--text-secondary); }
 .pill.ws-connected { border-color: var(--upper); color: var(--upper); }
-.pill.ws-connecting, .pill.ws-disconnected { border-color: var(--mid); color: var(--mid); }
+.pill.ws-connecting, .pill.ws-disconnected, .pill.ws-signed-out { border-color: var(--mid); color: var(--mid); }
 
 .ctl__body { display: grid; grid-template-columns: 250px minmax(0, 1fr) 540px; flex: 1; min-height: 0; }
 /* Laptop: narrow the monitors so PREVIEW, TAKE and PROGRAM are all in view at once. */

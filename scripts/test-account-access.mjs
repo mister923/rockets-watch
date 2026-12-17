@@ -32,7 +32,7 @@ const DB = {
 };
 const SECRET = 'isolated-test-secret-not-for-deployment';
 const env = { DB, AUTH_SECRET: SECRET, RESEND_API_KEY: 'mock', EMAIL_FROM: 'test@example.com', AUTHZ_ENFORCE: '1' };
-const bundle = await build({ stdin: { contents: `export * from './worker/auth.ts'; export * from './worker/accountAccess.ts'; export * from './worker/db.ts'; export { default as worker } from './worker/index.ts';`, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'esm', write: false });
+const bundle = await build({ stdin: { contents: `export * from './worker/auth.ts'; export * from './worker/accountAccess.ts'; export * from './worker/db.ts'; export { default as worker, CueRelay } from './worker/index.ts';`, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'esm', write: false });
 const m = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 const outbox = [];
@@ -91,7 +91,7 @@ await m.persistState(env, 'irec-2026', {
 
 let viewer;
 const PASS = 'orbit lantern 42';
-await test('a new person proves their address, chooses a password and is signed in as a viewer', async () => {
+await test('a new person proves their address, chooses a password and is signed in with no role', async () => {
   assert.equal((await auth('request-code', { email: '  REVIEWER@example.com  ' })).status, 200);
   assert.equal(outbox.at(-1).to, 'reviewer@example.com');
   viewer = (await auth('set-password', { email: 'REVIEWER@example.com', code: lastCode(), password: PASS, displayName: '  Rey   Viewer ' })).body;
@@ -100,7 +100,9 @@ await test('a new person proves their address, chooses a password and is signed 
   const r = (await me(viewer.token)).body;
   assert.equal(r.user.email, 'reviewer@example.com');
   assert.equal(r.hasPassword, true);
-  assert.deepEqual(r.memberships.map((x) => [x.role, x.eventId]), [['viewer', 'irec-2026']]);
+  assert.deepEqual(r.memberships.map((x) => [x.role, x.eventId]), [], 'signing up grants nothing');
+  // The rest of this file uses them as a viewer, so an administrator's grant is added here.
+  await m.upsertMembership(env, { id: `viewer-${viewer.user.id}-irec-2026`, userId: viewer.user.id, role: 'viewer', eventId: 'irec-2026', status: 'active', createdAt: new Date().toISOString() });
 });
 await test('after that, email and password are enough, for 30 days', async () => {
   const r = await login('Reviewer@Example.com ', PASS);
@@ -600,6 +602,57 @@ await test('a payment notice is believed only when Stripe signed it', async () =
   for (const bad of [null, sign('other'), sign('whsec', t - 4000)]) assert.equal((await send(bad)).status, 400);
   assert.equal((await send(sign('whsec'))).status, 200);
   delete env.STRIPE_WEBHOOK_SECRET;
+});
+
+const liveT = await tokenFor('livestream', 5);
+const aired = [];
+env.RELAY = { idFromName: () => 'x', get: () => ({ fetch: async (r) => { aired.push(JSON.parse(await r.text()).msg.type); return Response.json({ delivered: 1 }); } }) };
+const press = (key, token) => call('GET', `/api/cue?${key ? `key=${key}&` : ''}type=ANIMATE_OUT`, { token });
+let buttonKey, buttonId;
+await test('a cue needs the livestream role, from a person or from a button key', async () => {
+  assert.equal((await press()).status, 401);
+  for (const token of [viewerT, padT, regT]) assert.equal((await press(null, token)).status, 403);
+  assert.equal((await press(null, liveT)).status, 200);
+  assert.equal((await call('POST', '/api/device-keys', { body: { label: 'Desk' } })).status, 401);
+  assert.equal((await call('POST', '/api/device-keys', { body: { label: 'Desk' }, token: padT })).status, 403);
+  const made = await call('POST', '/api/device-keys', { body: { label: 'Desk' }, token: liveT });
+  buttonKey = made.body.key; buttonId = made.body.row.id;
+  assert.equal((await press(buttonKey)).status, 200);
+  assert.equal((await press(`${buttonKey.slice(0, -1)}${buttonKey.endsWith('A') ? 'B' : 'A'}`)).status, 401);
+  assert.equal(aired.length, 2, 'refused cues never reach the relay');
+  assert.ok(!JSON.stringify(sqlite.prepare('SELECT * FROM device_keys').all()).includes(buttonKey), 'only a digest is stored');
+  assert.ok(!JSON.stringify((await call('GET', '/api/device-keys', { token: liveT })).body).includes(buttonKey));
+});
+await test('a button key opens nothing else', async () => {
+  for (const [method, path] of [['GET', '/api/auth/me'], ['GET', '/api/device-keys'], ['GET', '/api/voice-commands'], ['GET', '/api/db/users']]) assert.equal((await call(method, path, { token: buttonKey })).status, 401, path);
+});
+await test('a key stops when its account loses the role, is turned off, or the key is revoked', async () => {
+  const role = (status) => sqlite.prepare("UPDATE memberships SET doc=json_set(doc,'$.status',?) WHERE id='route-mem-5'").run(status);
+  role('pending'); assert.equal((await press(buttonKey)).status, 403);
+  role('active'); assert.equal((await press(buttonKey)).status, 200);
+  const on = (v) => sqlite.prepare("UPDATE users SET doc=json_set(doc,'$.active',json(?)) WHERE id='route-5'").run(v);
+  on('false'); assert.equal((await press(buttonKey)).status, 401);
+  on('true'); assert.equal((await press(buttonKey)).status, 200);
+  assert.equal((await call('DELETE', `/api/device-keys/${buttonId}`, { token: adminT })).status, 404, "nobody else's key");
+  assert.equal((await call('DELETE', `/api/device-keys/${buttonId}`, { token: liveT })).status, 200);
+  assert.equal((await press(buttonKey)).status, 401);
+});
+await test('the relay lets anyone listen, and only a livestream connection send', async () => {
+  const socket = (credential) => { let a = { credential, allowed: false, checkedAt: 0 }; return { got: [], readyState: 1, send(v) { this.got.push(JSON.parse(v)); }, serializeAttachment: (v) => { a = v; }, deserializeAttachment: () => a }; };
+  globalThis.WebSocket = { READY_STATE_OPEN: 1 };
+  const overlay = socket(null), desk = socket(liveT), pad = socket(padT);
+  const relay = new m.CueRelay({ getWebSockets: () => [overlay, desk, pad] }, env);
+  const send = (from, type) => relay.webSocketMessage(from, JSON.stringify({ id: '1', msg: { type, payload: { layers: [] } } }));
+  await send(overlay, 'CLEAR_OVERLAY'); await send(pad, 'CLEAR_OVERLAY');
+  assert.equal(desk.got.length, 0);
+  assert.equal(overlay.got[0].denied, 'CLEAR_OVERLAY');
+  await Promise.all([send(desk, 'TAKE_GRAPHIC'), send(desk, 'ANIMATE_OUT')]);
+  assert.deepEqual(overlay.got.slice(1).map((x) => x.msg.type), ['TAKE_GRAPHIC', 'ANIMATE_OUT'], 'in order');
+  await send(overlay, 'GRAPHIC_REPORT');
+  assert.equal(desk.got[0].msg.type, 'GRAPHIC_REPORT');
+  const before = overlay.got.length;
+  await send(desk, 'EVENT_STATE_SYNC');
+  assert.equal(overlay.got.length, before, 'whole events never cross the relay');
 });
 
 console.log(`${passed} account/auth checks passed; no real emails sent`);

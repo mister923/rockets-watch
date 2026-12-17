@@ -50,6 +50,8 @@ The module talks to the cue **relay** (built into the app's `npm run dev` /
 2. Add a connection: **Rocket Broadcast Graphics**.
 3. Set **Relay host** (e.g. `127.0.0.1`) and **Relay port** (`5173` for the Vite
    relay, `7777` for the standalone cue-server).
+   For the live site use host `app.rockets.watch`, port `443`, and a **Button key**
+   made on its `/companion` page by somebody with the Livestream role.
 4. Add your Stream Deck XL as a surface, then drop in the module's **presets** or
    build buttons from its **actions** + **feedbacks**.
 

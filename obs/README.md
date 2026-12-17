@@ -95,7 +95,8 @@ Add your existing transparent overlay as the **top** browser source — it's alr
 branded, cue-driven 1920×1080 broadcast overlay:
 - OBS → add **Browser** source → `http://localhost:5173/overlay` (1920×1080), above the
   layout video. Trigger nameplates / lower-thirds for call-ins via the HTTP cue API you
-  already have, e.g. `GET /api/cue?type=TAKE_GRAPHIC&templateId=lower-third-team&...`.
+  already have, e.g. `GET /api/cue?key=<button key>&type=TAKE_GRAPHIC&templateId=lower-third-team&...`
+  (make the key on the `/companion` page).
 
 Box frames/borders around each cam (rounded corners, shadows, name labels) are a
 follow-on `frames.html` overlay — see the plan's Phase 2.

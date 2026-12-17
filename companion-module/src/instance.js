@@ -35,7 +35,7 @@ export class RocketInstance extends InstanceBase {
 
 		this.updateStatus(InstanceStatus.Connecting)
 
-		this.api = new RelayApi(config.host || '127.0.0.1', Number(config.port) || 5173, (m) => this.log('debug', m))
+		this.api = new RelayApi(config.host || '127.0.0.1', Number(config.port) || 5173, (m) => this.log('debug', m), config.key)
 		this.api.onStatus = (s) => {
 			this.relayStatus = s
 			this.updateStatus(s === 'connected' ? InstanceStatus.Ok : InstanceStatus.Disconnected, s === 'connected' ? undefined : 'relay link down')
@@ -73,10 +73,11 @@ export class RocketInstance extends InstanceBase {
 				width: 12,
 				label: 'Rocket Broadcast Graphics',
 				value:
-					'Point this at the cue relay — the Vite dev/preview server (port 5173) or the standalone cue-server (port 7777). Keep the /controller page open so data-bound graphics resolve against live event state.',
+					'For the live site use host app.rockets.watch, port 443 and a button key from its Companion page. For local use, point this at the Vite dev/preview server (port 5173) or the standalone cue-server (port 7777). Keep the /controller page open so data-bound graphics resolve against live event state.',
 			},
 			{ type: 'textinput', id: 'host', label: 'Relay host', width: 6, default: '127.0.0.1' },
 			{ type: 'number', id: 'port', label: 'Relay port', width: 6, default: 5173, min: 1, max: 65535 },
+			{ type: 'textinput', id: 'key', label: 'Button key', width: 12, default: '' },
 		]
 	}
 

@@ -1,5 +1,6 @@
 import type { CueMessage } from './cueTypes';
 import type { WsStatus } from './CueBus';
+import { authClient } from '../lib/auth';
 
 interface Envelope {
   id: string;
@@ -18,6 +19,8 @@ export class WebSocketCueBus {
   private disposed = false;
   private retryDelay = 1000;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The sign-in this connection was opened with. */
+  private token: string | null = null;
 
   constructor(
     private url: string,
@@ -30,7 +33,9 @@ export class WebSocketCueBus {
     if (this.disposed) return;
     this.status = 'connecting';
     try {
-      this.socket = new WebSocket(this.url);
+      // The sign-in token only ever goes to this site, never to another relay named in ?ws=.
+      this.token = new URL(this.url).host === window.location.host ? authClient.getToken() : null;
+      this.socket = this.token ? new WebSocket(this.url, ['rw-cues', this.token]) : new WebSocket(this.url);
     } catch {
       this.scheduleRetry();
       return;
@@ -44,6 +49,12 @@ export class WebSocketCueBus {
     this.socket.onmessage = (ev: MessageEvent) => {
       try {
         const envelope = JSON.parse(String(ev.data)) as Envelope;
+        if (envelope && 'denied' in envelope) {
+          this.status = 'signed-out';
+          // Signed in again since connecting, for example after a password change.
+          if (authClient.getToken() !== this.token) this.socket?.close();
+          return;
+        }
         if (envelope && typeof envelope === 'object' && 'msg' in envelope) {
           this.onMessage(envelope.msg, envelope.id);
         }

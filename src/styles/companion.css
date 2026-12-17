@@ -79,10 +79,12 @@
   background: var(--mid);
 }
 
+.comp__pill--ws-signed-out,
 .comp__pill--ws-disconnected {
   border-color: var(--lower);
   color: var(--lower);
 }
+.comp__pill--ws-signed-out .comp__dot,
 .comp__pill--ws-disconnected .comp__dot {
   background: var(--lower);
 }
@@ -508,3 +510,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ---- button keys ---- */
+.comp__keyform { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 12px 0; }
+.comp__keyform label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
+.comp__keyform input { min-height: 36px; min-width: 240px; padding: 0 10px; font-size: 14px; background: var(--bg-raised); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius); }
+.comp__keyerror { margin: 8px 0; font-size: 14px; font-weight: 600; color: var(--lower); }
+.comp__newkey { margin: 12px 0; padding: 12px; border: 1px solid var(--gold); border-radius: var(--radius); font-size: 14px; }
+.comp__newkey code { display: block; margin: 8px 0; font-size: 14px; overflow-wrap: anywhere; user-select: all; }
+.comp__keys { margin: 0; padding: 0; list-style: none; }
+.comp__keys li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.comp__keys span { color: var(--text-secondary); margin-right: auto; }

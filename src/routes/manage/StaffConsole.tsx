@@ -24,7 +24,7 @@ interface Person {
 type Message = { kind: 'ok' | 'error'; text: string; link?: string; undo?: () => void };
 
 const isTeamRole = (m: Membership) => m.role === 'teamCaptain' || m.role === 'teamMember';
-const isStaffRole = (m: Membership) => !isTeamRole(m) && m.role !== 'viewer';
+const isStaffRole = (m: Membership) => !isTeamRole(m);
 const nameOf = (p: Person) => p.displayName || p.email;
 const when = (iso: string) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -148,7 +148,7 @@ export function StaffConsole({ state }: { state: EventState }) {
           ? <p className="acct-hint">{query ? 'Nobody matches that search.' : 'No staff yet. Add the first person above.'}</p>
           : <ul className="staff-list">{listed.map((p) => <PersonRow key={p.id} p={p} {...row} />)}</ul>}
         <button className="acct-link" onClick={() => setEveryone((v) => !v)}>
-          {everyone ? 'Show staff only' : `Show everyone with an account, including viewers and teams (${people.length})`}
+          {everyone ? 'Show staff only' : `Show everyone with an account, including teams (${people.length})`}
         </button>
       </section>
 
@@ -220,7 +220,7 @@ function PersonRow({ p, me, busy, globalAdmin, grantable, addRole, removeRole, s
   const isMe = p.id === me;
   const roles = useMemo(() => p.memberships.filter((m) => m.status !== 'pending' && (m.role !== 'viewer' || !p.memberships.some((x) => x.role !== 'viewer' && x.status !== 'pending'))), [p.memberships]);
   const fixed = (m: Membership) =>
-    m.role === 'viewer' || isTeamRole(m) || (m.eventId == null && !globalAdmin) || (isMe && (m.role === 'superAdmin' || m.role === 'eventAdmin'));
+    isTeamRole(m) || (m.eventId == null && !globalAdmin) || (isMe && (m.role === 'superAdmin' || m.role === 'eventAdmin'));
   return (
     <li className={p.active ? '' : 'off'}>
       <div className="staff-who">
@@ -238,7 +238,7 @@ function PersonRow({ p, me, busy, globalAdmin, grantable, addRole, removeRole, s
         {p.active && (
           <select className="staff-more" aria-label={`Add a role to ${nameOf(p)}`} value="" disabled={busy} onChange={(e) => void addRole(p, e.target.value as OrgRole)}>
             <option value="" disabled>Add a role</option>
-            {grantable.filter((r) => r !== 'viewer' && !p.memberships.some((m) => m.role === r && m.status !== 'pending')).map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
+            {grantable.filter((r) => !p.memberships.some((m) => m.role === r && m.status !== 'pending')).map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
           </select>
         )}
       </div>

@@ -8,6 +8,7 @@ import { authorizeOps } from '../src/eventData/sync/access';
 import { diffState, type Row } from '../src/eventData/sync/ops';
 import { REDACTED_ERROR, isRedacted } from '../src/eventData/sync/server';
 import type { Membership } from '../src/eventData/types';
+import { cueAccess, cueCredential, handleDeviceKeys } from './cueAccess';
 import { handlePayments } from './payments';
 import { handleWeather } from './weather';
 import { handleFiles } from './files';
@@ -136,6 +137,8 @@ export default {
 
     // HTTP cue injection → DO broadcast
     if (path === '/api/cue') {
+      const access = await cueAccess(env, cueCredential(req, url));
+      if (access !== 'ok') return json({ ok: false, error: access === 'forbidden' ? 'This account no longer has the Livestream role.' : 'A button key is needed. Make one on the Companion page.' }, access === 'forbidden' ? 403 : 401);
       const env_ = await buildEnvelope(req, url);
       if (!env_) return json({ ok: false, error: 'no valid cue' }, 400);
       const r = await relay().fetch(new Request('https://relay/inject', { method: 'POST', body: JSON.stringify(env_) }));
@@ -154,6 +157,7 @@ export default {
       return json(s ? deriveEntities(s) : { ok: true, teams: [], pads: [], flights: [], divisions: [] });
     }
 
+    if (path === '/api/device-keys' || path.startsWith('/api/device-keys/')) return handleDeviceKeys(req, env, url);
     if (path.startsWith('/api/auth/')) return handleAuth(req, env, url);
     if (path.startsWith('/api/payments/')) return handlePayments(req, env, url);
     if (path.startsWith('/api/db/')) {
