@@ -5,10 +5,13 @@
  *
  *   npm run test:app:flows -- --base http://localhost:8813 --tokens .stack/tokens.json
  *   --only <text>   flows whose name contains the text
+ *   --shots <dir>   on a failure, save what each open page showed
  *
  * It changes the stack's data: use a throw-away local stack (scripts/dev-stack.mjs).
  */
 import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { arg, BASE, captainToken, GATE, launch, openAs, tokens, watch } from './app-walk-lib.mjs';
 import { makeOrk } from '../src/ork/orkFixture.mjs';
 
@@ -54,7 +57,10 @@ async function visit(role, path, { size, theme = 'dark', dialogs = [], ready } =
     if (answer === false) await d.dismiss();
     else await d.accept(typeof answer === 'string' ? answer : undefined);
   });
+  // The page shows built-in sample data until the first answer; acting before that would be lost.
+  const loaded = page.waitForResponse((r) => r.url().includes('/api/db/state') && r.ok(), { timeout: 20000 }).catch(() => null);
   await page.goto(BASE + path, { waitUntil: 'load' });
+  if (!/verify|admin\/events/.test(path)) { await loaded; await page.waitForTimeout(400); }
   if (ready) await page.locator(ready).first().waitFor({ timeout: 20000 });
   page.setDefaultTimeout(12000);
   return page;
@@ -161,17 +167,15 @@ flow('pads: launch, then enter the result', async () => {
 flow('ops: hold and advance', async () => {
   const page = await visit('launchOps', '/input?tab=ops', { ready: '.in-table', dialogs: ['Wind gusts'] });
   const s0 = await db();
-  const a = s0.assignments.find((x) => x.opsStepKey) ?? null;
-  const row = a ? page.locator('tbody tr', { hasText: s0.teams.find((t) => t.id === a.teamId).teamName }).first() : page.locator('tbody tr').first();
+  const row = page.locator('tbody tr').filter({ has: page.getByRole('button', { name: 'Advance' }) }).first();
   const team = (await row.locator('strong').innerText()).trim();
   const t = s0.teams.find((x) => x.teamName === team);
-  const start = row.getByRole('button').first();
-  if (!a) { await start.click(); await stored('check-in', (s) => s.assignments.find((x) => x.teamId === t.id)?.opsStepKey); }
+  const held = page.locator('tbody tr', { hasText: team }).first();
   const step = (await db()).assignments.find((x) => x.teamId === t.id).opsStepKey;
   await row.getByRole('button', { name: 'Hold' }).click();
   await stored('hold', (s) => s.assignments.find((x) => x.teamId === t.id).status === 'hold');
-  await row.getByRole('button', { name: 'Clear hold' }).click();
-  await row.getByRole('button', { name: 'Advance' }).click();
+  await held.getByRole('button', { name: 'Clear hold' }).click();
+  await held.getByRole('button', { name: 'Advance' }).click();
   const next = await stored('next step', (s) => { const x = s.assignments.find((y) => y.teamId === t.id); return x.opsStepKey !== step && x.opsStepKey; });
   return `${team}: ${step} → ${next}`;
 });
@@ -221,7 +225,7 @@ flow('portal: submit, request changes, approve', async () => {
   await page.locator('.portal-tabs button').nth(2).click();
   await page.getByRole('button', { name: 'Submit for review' }).click();
   const sub = await stored('submission', (s) => s.submissions.find((x) => x.fields.teamName === name));
-  const desk = await visit('registration', '/manage?section=submissions', { ready: '.cx-page-head', theme: 'light' });
+  const desk = await visit('eventAdmin', '/manage?section=submissions', { ready: '.cx-page-head', theme: 'light' });
   const row = desk.locator('tr', { hasText: name });
   await row.getByRole('button', { name: 'Review' }).click();
   await desk.locator('.sd-flag').first().click();
@@ -238,7 +242,7 @@ flow('fees: record a payment', async () => {
   const s0 = await db();
   const fee = s0.fees?.[0];
   const team = s0.teams.find((t) => !(s0.payments ?? []).some((p) => p.teamId === t.id));
-  const page = await visit('registration', '/manage?section=fees', { ready: '.in-table', theme: 'light' });
+  const page = await visit('eventAdmin', '/manage?section=fees', { ready: '.in-table', theme: 'light' });
   const pay = page.getByLabel(`${fee.label} for ${team.teamName}`, { exact: true }).first();
   await pay.selectOption('paid');
   await stored('payment', (s) => s.payments.some((p) => p.teamId === team.id && p.status === 'paid'));
@@ -252,7 +256,7 @@ flow('checkpoints: a captain submits, registration passes it', async () => {
   const cp = s0.checkpoints.find((c) => c.submissionType !== 'rubric');
   const page = await visit('captain', '/team-portal', { theme: 'light' });
   if (await page.locator('.portal-mode button', { hasText: /manage/i }).count()) await page.locator('.portal-mode button', { hasText: /manage/i }).click();
-  await page.getByRole('button', { name: /checkpoints/i }).first().click();
+  await page.getByRole('button', { name: 'Progress reports' }).click();
   const box = page.locator('details.in-card', { hasText: cp.name }).first();
   if ((await box.getAttribute('open')) === null) await box.locator('summary').click();
   for (const i of await box.locator('input[type=text], input:not([type]), textarea').all()) if (!(await i.inputValue())) await i.fill('Flow answer');
@@ -271,7 +275,7 @@ flow('checkpoints: a captain submits, registration passes it', async () => {
   await page.waitForTimeout(800);
   const complaint = await box.locator('.portal-orkerr').innerText().catch(() => '');
   const sub = await stored(`checkpoint submission ${complaint}`, (s) => s.checkpointSubmissions.find((x) => x.checkpointId === cp.id && x.status === 'submitted'));
-  const desk = await visit('registration', '/manage?section=checkpoints', { ready: '.cx-page-head', theme: 'light' });
+  const desk = await visit('eventAdmin', '/manage?section=checkpoints', { ready: '.cx-page-head', theme: 'light' });
   await desk.locator('.in-btn', { hasText: cp.name }).first().click();
   const team = s0.teams.find((t) => t.id === sub.teamId);
   const card = desk.locator('details.in-card', { hasText: team.teamName }).first();
@@ -392,10 +396,18 @@ flow('view only: roles cannot edit what the server would refuse', async () => {
 // ---- run ----
 tokens.captain ??= await captainToken();
 let bad = 0;
+const shots = arg('shots');
+if (shots) mkdirSync(shots, { recursive: true });
+async function snap(name) {
+  if (!shots) return;
+  let i = 0;
+  for (const c of open) for (const p of c.pages()) await p.screenshot({ path: join(shots, `${name.replace(/[^a-z]+/gi, '-').slice(0, 24)}-${i++}.png`) }).catch(() => {});
+}
 for (const f of flows.filter((x) => x.name.includes(only))) {
   noise.length = 0;
   let line;
-  try { line = `  ok ${f.name}: ${await f.run()}`; } catch (e) { bad++; line = `  x  ${f.name}: ${e.message.split('\n').slice(0, 3).join(' ')} @ ${e.stack.match(/test-app-flows\.mjs:(\d+)/)?.[1] ?? ''}`; }
+  try { line = `  ok ${f.name}: ${await f.run()}`; } catch (e) { bad++; await snap(f.name); line = `  x  ${f.name}: ${e.message.split('\n').slice(0, 3).join(' ')} @ ${e.stack.match(/test-app-flows\.mjs:(\d+)/)?.[1] ?? ''}`; }
+  if (shots && line.startsWith('  x')) for (const c of open) for (const p of c.pages()) if (p.said?.length) line += `\n     said: ${p.said.join(' | ')}`;
   console.log(line);
   for (const m of new Set(noise)) { bad++; console.log(`     x ${m}`); }
   for (const c of open.splice(0)) await c.close();
