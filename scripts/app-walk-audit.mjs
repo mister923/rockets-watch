@@ -41,7 +41,7 @@ export function auditPage({ skip }) {
     const layers = [];
     for (let n = el; n; n = n.parentElement) {
       const s = getComputedStyle(n);
-      const stops = s.backgroundImage.includes('gradient') ? (s.backgroundImage.match(/rgba?\([^)]+\)/g) ?? []).map(rgba) : [];
+      const stops = s.backgroundImage.includes('gradient') ? (s.backgroundImage.match(/rgba?\([^)]+\)|color\(srgb [^)]+\)/g) ?? []).map(rgba) : [];
       if (s.backgroundImage.includes('url(')) return null; // photo: cannot be judged numerically
       const bg = rgba(s.backgroundColor);
       if (stops.length) layers.push(stops);

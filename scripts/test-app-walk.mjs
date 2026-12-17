@@ -44,7 +44,7 @@ const PAGES = [
   { name: 'team-portal-review', path: '/team-portal', ready: '.portal-tabs', themes: ['light'], act: (p) => p.locator('.portal-tabs button').nth(2).click() },
   { name: 'team-portal-manage', path: '/team-portal', role: 'captain', ready: '.portal-topbar', themes: ['light'] },
   { name: 'controller', path: '/controller', role: 'livestream', ready: '.preview-stage' },
-  { name: 'control', path: `/control?gate=${GATE}`, ready: '.control-page' },
+  { name: 'control', path: `/control?gate=${GATE}`, role: 'livestream', ready: '.control-page' },
   { name: 'companion', path: '/companion', role: 'livestream', ready: 'button' },
   { name: 'field-voice', path: '/field-voice', role: 'padManager', ready: 'button' },
   { name: 'certificate', path: '/certificate', role: 'eventAdmin', ready: 'button' },

@@ -253,7 +253,10 @@ flow('fees: record a payment', async () => {
 
 flow('checkpoints: a captain submits, registration passes it', async () => {
   const s0 = await db();
-  const cp = s0.checkpoints.find((c) => c.submissionType !== 'rubric');
+  const me = await (await fetch(`${BASE}/api/auth/me`, { headers: { Authorization: `Bearer ${tokens.captain}` } })).json();
+  const teamId = me.memberships[0].teamId;
+  const cp = s0.checkpoints.find((c) => c.submissionType !== 'rubric' && !(s0.checkpointSubmissions ?? []).some((x) => x.teamId === teamId && x.checkpointId === c.id));
+  assert.ok(cp, 'every checkpoint is already handed in; start the stack with --reset');
   const page = await visit('captain', '/team-portal', { theme: 'light' });
   if (await page.locator('.portal-mode button', { hasText: /manage/i }).count()) await page.locator('.portal-mode button', { hasText: /manage/i }).click();
   await page.getByRole('button', { name: 'Progress reports' }).click();
@@ -350,6 +353,29 @@ flow('graphics: preview, take, reload, out', async () => {
   await ctl.locator('.ctl__layer-row').first().getByRole('button', { name: 'OUT' }).click();
   await layers.first().waitFor({ state: 'detached' });
   return 'clock taken, survived a controller reload, taken out';
+});
+
+flow('companion and model control drive the overlay', async () => {
+  const air = await visit('livestream', `/overlay?gate=${GATE}`, { size: { width: 1920, height: 1080 } });
+  const layers = air.locator('.graphic-layer');
+  const deck = await visit('livestream', '/companion', { ready: '.comp-key' });
+  if (!(await deck.locator('.comp-key', { hasText: 'World Clock' }).count())) {
+    await deck.locator('.comp-key').first().click({ button: 'right' });
+    if (!(await deck.locator('.comp-picker').count())) await deck.locator('.comp-key--empty').first().click();
+    await deck.locator('.comp-picker__item', { hasText: 'World Clock' }).click();
+  }
+  await deck.locator('.comp-key', { hasText: 'World Clock' }).first().click();
+  await layers.first().waitFor();
+  const ctl = await visit('livestream', '/controller', { ready: '.ctl__tpl-name' });
+  await ctl.locator('.cue-clear').click();
+  await layers.first().waitFor({ state: 'detached' });
+  const model = await visit('livestream', `/control?gate=${GATE}`, { ready: '.cue-play' });
+  await model.locator('.cue-play').click();
+  await layers.first().waitFor();
+  await model.locator('.cue-reset').click();
+  await ctl.locator('.cue-clear').click();
+  await layers.first().waitFor({ state: 'detached' });
+  return 'deck key and model intro taken and cleared';
 });
 
 flow('certificate: issue without email, then verify', async () => {
