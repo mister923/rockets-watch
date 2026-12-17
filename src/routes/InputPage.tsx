@@ -521,7 +521,7 @@ function PadsTab({ state }: { state: EventState }) {
         <button
           className="in-btn primary"
           onClick={() => {
-            const label = window.prompt('Pad label (e.g. A1, HB2, MS3)?')?.trim();
+            const label = window.prompt('Pad label (e.g. A1, H2, MS3)?')?.trim();
             if (label) PadService.create({ label, displayName: `PAD ${label}` });
           }}
         >

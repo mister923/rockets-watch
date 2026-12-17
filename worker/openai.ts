@@ -103,7 +103,7 @@ function systemPrompt(): string {
   return [
     'You parse short two-way-radio voice transcripts from a collegiate rocketry launch range into structured commands for a live event-state updater.',
     'Each assignment means "put this team on this pad" or "set this team status"; incorrect team/pad extraction can mutate live state, so preserve full roster IDs and do not fragment a noisy token into separate teams.',
-    'Pads are labelled like A1..D6 (solid banks A–D), HA1..HB4 (hybrids), MS1..MS3 (multi-stage).',
+    'Pads are labelled like A1..D5 (solid banks A–D), H1..H8 (hybrids), MS1..MS4 (two-stage).',
     'Map the phonetic alphabet (alpha=A, bravo=B, charlie=C, delta=D) and spoken numbers ("one thirty five" = 135, "one twenty" = 120, "two oh eight" = 208) to labels/numbers.',
     'Team numbers are roster IDs, usually two to four digits. Speech-to-text may render one roster ID with hyphens or spaces: "team 1-35", "team 1 35", "team one thirty five", and "team one three five" can all mean team #135.',
     'When digits or number words immediately follow "team" or "team number", normalize the whole run and choose the longest matching value from valid_team_numbers. Do not drop leading groups: "team 1-35" is #135, not #35, when #135 is valid.',

@@ -126,7 +126,7 @@ export function parseVoiceCommand(rawText: string): VoiceIntent {
   const padIdx = tokens.findIndex((t) => /^(pad|bank|alpha|alfa|bravo|charlie|delta|hybrid|multistage|multi)$/.test(t));
   const isHybrid = tokens.some((t) => t === 'hybrid');
   const isMulti = tokens.some((t) => t === 'multistage' || t === 'multi');
-  const compact = tokens.find((t) => /^[a-d]\d{1,2}$/.test(t));
+  const compact = tokens.find((t) => /^(?:[a-dh]|ms)\d{1,2}$/.test(t));
 
   // Scan forward from fromIdx for the first number (digit or number-word run).
   const numAfter = (fromIdx: number): number | null => {
@@ -149,7 +149,8 @@ export function parseVoiceCommand(rawText: string): VoiceIntent {
     const hi = tokens.findIndex((t) => t === 'hybrid');
     const letter = bankLetter(tokens[hi + 1]) || bankLetter(tokens[hi + 2]);
     const n = numAfter(hi + 1);
-    if (letter && n != null) out.padLabel = `H${letter.toUpperCase()}${n}`;
+    // Pads are H1..H8. Crews used to the old banks still say "hybrid bravo one" for H5.
+    if (n != null && n >= 1) out.padLabel = `H${/^b$/i.test(letter ?? '') && n <= 4 ? n + 4 : n}`;
   } else if (compact) {
     out.padLabel = compact.toUpperCase();
   } else if (padIdx >= 0) {
